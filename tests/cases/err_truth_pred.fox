@@ -1,0 +1,8 @@
+[1, 2, 3].filter({x: {$ > x}})
+#== error
+# error: a function is not a truth value
+#  --> err_truth_pred.fox:1:1
+#   |
+# 1 | [1, 2, 3].filter({x: {$ > x}})
+#   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `filter` predicate returned func <func>
+#   = hint: the predicate should return a value; check for a `.` lambda nested in another one

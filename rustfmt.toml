@@ -1,0 +1,8 @@
+﻿reorder_imports = true
+reorder_modules = true
+imports_granularity = "Crate"
+group_imports = "StdExternalCrate"
+use_field_init_shorthand = true
+binop_separator = "Front"
+blank_lines_upper_bound = 1
+empty_item_single_line = true

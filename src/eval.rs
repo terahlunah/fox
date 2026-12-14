@@ -1,0 +1,761 @@
+//! Tree-walking evaluator.
+//!
+//! Scoping: a function call gets a `Frame` holding its captured locals, parameters and block
+//! locals in one flat vector (blocks are marks into it). The script's outermost block lives in
+//! `Interp::globals` instead, which is how functions see top-level names at call time.
+
+use std::{collections::HashMap, io::Write, rc::Rc};
+
+use indexmap::IndexSet;
+
+use crate::{
+    ast::*,
+    builtins::{self, Ctx},
+    diag::{Diag, Span, TraceFrame, closest},
+    ops::{self, IndexErr, OpErr},
+    value::{Closure, Dict, Func, RangeVal, Value},
+};
+
+/// Deepest nesting of Fox calls before a "recursion too deep" error.
+const MAX_DEPTH: usize = 100_000;
+
+pub enum Flow {
+    Break,
+    Continue,
+    Err(Box<Diag>),
+}
+
+impl From<Diag> for Flow {
+    fn from(d: Diag) -> Flow {
+        Flow::Err(Box::new(d))
+    }
+}
+
+pub type R<T = Value> = Result<T, Flow>;
+
+pub struct Frame {
+    vars: Vec<(Name, Value)>,
+    marks: Vec<usize>,
+    /// The script's own frame: its outermost block is `Interp::globals`.
+    main: bool,
+}
+
+impl Frame {
+    fn new(main: bool, cap: usize) -> Frame {
+        Frame {
+            vars: Vec::with_capacity(cap),
+            marks: Vec::new(),
+            main,
+        }
+    }
+
+    pub fn main() -> Frame {
+        Frame::new(true, 0)
+    }
+
+    fn find(&self, n: &Name) -> Option<usize> {
+        self.vars
+            .iter()
+            .rposition(|(k, _)| Rc::ptr_eq(k, n) || **k == **n)
+    }
+
+    fn enter(&mut self) {
+        self.marks.push(self.vars.len());
+    }
+
+    fn leave(&mut self) {
+        let m = self.marks.pop().unwrap();
+        self.vars.truncate(m);
+    }
+}
+
+/// How a call was written, for error messages.
+pub struct CallInfo<'a> {
+    pub site: Span,
+    pub args: &'a [Expr],
+    pub callee: Option<&'a str>,
+}
+
+pub struct Interp {
+    globals: HashMap<Name, Value>,
+    builtins: HashMap<&'static str, Value>,
+    input: Value,
+    out: Box<dyn Write>,
+    depth: usize,
+}
+
+impl Interp {
+    pub fn new(input: String, out: Box<dyn Write>) -> Interp {
+        let builtins = builtins::all()
+            .map(|b| (b.name, Value::builtin(b)))
+            .collect();
+        Interp {
+            globals: HashMap::new(),
+            builtins,
+            input: Value::str(input),
+            out,
+            depth: 0,
+        }
+    }
+
+    /// Runs the script; top-level expression statements print their value.
+    pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
+        let mut f = Frame::main();
+        for s in &prog.stmts {
+            match self.eval(s, &mut f) {
+                Ok(v) => {
+                    if !s.is_silent_statement() && !matches!(s.kind, ExprKind::If { .. }) {
+                        let mut line = String::new();
+                        v.write_display(&mut line);
+                        line.push('\n');
+                        let _ = self.out.write_all(line.as_bytes());
+                    }
+                }
+                Err(Flow::Err(d)) => return Err(d),
+                Err(_) => unreachable!("break/continue outside a loop is rejected by the parser"),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn flush(&mut self) {
+        let _ = self.out.flush();
+    }
+
+    // ---- names ----
+
+    fn lookup(&self, n: &Name, span: Span, f: &Frame) -> R {
+        if let Some(i) = f.find(n) {
+            return Ok(f.vars[i].1.clone());
+        }
+        if let Some(v) = self.globals.get(n) {
+            return Ok(v.clone());
+        }
+        if let Some(v) = self.builtins.get(&**n) {
+            return Ok(v.clone());
+        }
+        Err(self.unknown_name(n, span, f).into())
+    }
+
+    fn unknown_name(&self, n: &str, span: Span, f: &Frame) -> Diag {
+        let cands = f
+            .vars
+            .iter()
+            .map(|(k, _)| &**k)
+            .chain(self.globals.keys().map(|k| &**k))
+            .chain(self.builtins.keys().copied());
+        let mut d = Diag::new(format!("unknown name `{n}`"), span).primary_text("not defined");
+        match closest(n, cands) {
+            Some(c) => d = d.hint(format!("did you mean `{c}`?")),
+            None => d = d.hint("names must be assigned before use; names created inside a `{...}` block or function stay local to it"),
+        }
+        d
+    }
+
+    /// Binds `n` following the scoping rules: rebind a visible name, else create one.
+    fn assign_name(&mut self, f: &mut Frame, n: &Name, v: Value) {
+        if let Some(i) = f.find(n) {
+            f.vars[i].1 = v;
+        } else if f.main && (f.marks.is_empty() || self.globals.contains_key(n)) {
+            self.globals.insert(n.clone(), v);
+        } else {
+            f.vars.push((n.clone(), v));
+        }
+    }
+
+    /// Moves a variable's value out (leaving nil) so in-place updates see a unique `Rc`.
+    fn take_var(&mut self, f: &mut Frame, n: &Name) -> Option<Value> {
+        if let Some(i) = f.find(n) {
+            return Some(std::mem::replace(&mut f.vars[i].1, Value::Nil));
+        }
+        if f.main {
+            if let Some(v) = self.globals.get_mut(n) {
+                return Some(std::mem::replace(v, Value::Nil));
+            }
+            return None;
+        }
+        self.globals.get(n).cloned()
+    }
+
+    /// Mutable slot of a variable; in a function, a global is first copied into a local.
+    fn var_slot<'a>(&'a mut self, f: &'a mut Frame, n: &Name) -> Option<&'a mut Value> {
+        if let Some(i) = f.find(n) {
+            return Some(&mut f.vars[i].1);
+        }
+        if f.main {
+            return self.globals.get_mut(n);
+        }
+        let v = self.globals.get(n).cloned()?;
+        f.vars.push((n.clone(), v));
+        f.vars.last_mut().map(|(_, v)| v)
+    }
+
+    // ---- expressions ----
+
+    pub fn eval(&mut self, e: &Expr, f: &mut Frame) -> R {
+        match &e.kind {
+            ExprKind::Nil => Ok(Value::Nil),
+            ExprKind::Bool(b) => Ok(Value::Bool(*b)),
+            ExprKind::Int(n) => Ok(Value::Int(*n)),
+            ExprKind::Float(n) => Ok(Value::Float(*n)),
+            ExprKind::Str(pieces) => self.eval_str(pieces, f),
+            ExprKind::Name(n) => self.lookup(n, e.span, f),
+            ExprKind::Input => Ok(self.input.clone()),
+            ExprKind::List(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for i in items {
+                    out.push(self.eval(i, f)?);
+                }
+                Ok(Value::list(out))
+            }
+            ExprKind::Set(items) => {
+                let mut out = IndexSet::with_capacity(items.len());
+                for i in items {
+                    out.insert(self.eval(i, f)?);
+                }
+                Ok(Value::Set(Rc::new(out)))
+            }
+            ExprKind::Dict { entries, default } => self.eval_dict(entries, default.as_deref(), f),
+            ExprKind::Unary(op, x) => self.eval_unary(e, *op, x, f),
+            ExprKind::Binary {
+                op,
+                lhs,
+                rhs,
+                op_span,
+            } => self.eval_binary(*op, lhs, rhs, *op_span, f),
+            ExprKind::Ternary(c, a, b) => {
+                if truth(&self.eval(c, f)?, c.span)? {
+                    self.eval(a, f)
+                } else {
+                    self.eval(b, f)
+                }
+            }
+            ExprKind::Range {
+                start,
+                end,
+                inclusive,
+            } => self.eval_range(e, start, end.as_deref(), *inclusive, f),
+            ExprKind::Call { callee, args } => self.eval_call(e, callee, args, f),
+            ExprKind::Index { base, index } => {
+                let b = self.eval(base, f)?;
+                let i = self.eval(index, f)?;
+                ops::index(&b, &i).map_err(|er| index_diag(er, &b, &i, base.span, index.span))
+            }
+            ExprKind::Lambda(def) => {
+                let captured = def
+                    .uses
+                    .iter()
+                    .filter_map(|n| f.find(n).map(|i| (n.clone(), f.vars[i].1.clone())))
+                    .collect();
+                Ok(Value::Func(Rc::new(Func::User(Closure {
+                    def: def.clone(),
+                    captured,
+                }))))
+            }
+            ExprKind::If { cond, then, els } => {
+                if truth(&self.eval(cond, f)?, cond.span)? {
+                    self.eval_block(then, f)
+                } else if let Some(e) = els {
+                    self.eval(e, f)
+                } else {
+                    Ok(Value::Nil)
+                }
+            }
+            ExprKind::Block(b) => self.eval_block(b, f),
+            ExprKind::While { cond, body } => {
+                while truth(&self.eval(cond, f)?, cond.span)? {
+                    match self.eval_block(body, f) {
+                        Ok(_) | Err(Flow::Continue) => {}
+                        Err(Flow::Break) => break,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(Value::Nil)
+            }
+            ExprKind::For { pat, iter, body } => self.eval_for(pat, iter, body, f),
+            ExprKind::Break => Err(Flow::Break),
+            ExprKind::Continue => Err(Flow::Continue),
+            ExprKind::Assign { target, op, value } => self.eval_assign(e, target, *op, value, f),
+        }
+    }
+
+    fn eval_block(&mut self, b: &Block, f: &mut Frame) -> R {
+        f.enter();
+        let mut last = Value::Nil;
+        for s in &b.stmts {
+            match self.eval(s, f) {
+                Ok(v) => last = v,
+                Err(e) => {
+                    f.leave();
+                    return Err(e);
+                }
+            }
+        }
+        f.leave();
+        Ok(last)
+    }
+
+    fn eval_str(&mut self, pieces: &[StrPiece], f: &mut Frame) -> R {
+        let mut s = String::new();
+        for p in pieces {
+            match p {
+                StrPiece::Lit(l) => s.push_str(l),
+                StrPiece::Expr(e) => self.eval(e, f)?.write_display(&mut s),
+            }
+        }
+        Ok(Value::str(s))
+    }
+
+    fn eval_dict(&mut self, entries: &[(Expr, Expr)], default: Option<&Expr>, f: &mut Frame) -> R {
+        let mut d = Dict::default();
+        for (k, v) in entries {
+            let k = self.eval(k, f)?;
+            let v = self.eval(v, f)?;
+            d.map.insert(k, v);
+        }
+        if let Some(def) = default {
+            d.default = Some(self.eval(def, f)?);
+        }
+        Ok(Value::Dict(Rc::new(d)))
+    }
+
+    fn eval_unary(&mut self, e: &Expr, op: UnOp, x: &Expr, f: &mut Frame) -> R {
+        let v = self.eval(x, f)?;
+        match op {
+            UnOp::Not => Ok(Value::Bool(!truth(&v, x.span)?)),
+            UnOp::Neg => ops::negate(&v).map_err(|er| match er {
+                OpErr::Types { ta, .. } => Diag::new(format!("cannot negate {ta}"), e.span)
+                    .primary_text(ta)
+                    .hint("`-` negates numbers and lists of numbers")
+                    .into(),
+                OpErr::Other(msg, hint) => {
+                    with_hint(Diag::new(msg, e.span).primary_text(v.describe()), hint).into()
+                }
+            }),
+        }
+    }
+
+    fn eval_binary(
+        &mut self,
+        op: BinOp,
+        lhs: &Expr,
+        rhs: &Expr,
+        op_span: Span,
+        f: &mut Frame,
+    ) -> R {
+        match op {
+            BinOp::And => {
+                let l = self.eval(lhs, f)?;
+                if truth(&l, lhs.span)? {
+                    self.eval(rhs, f)
+                } else {
+                    Ok(l)
+                }
+            }
+            BinOp::Or => {
+                let l = self.eval(lhs, f)?;
+                if truth(&l, lhs.span)? {
+                    Ok(l)
+                } else {
+                    self.eval(rhs, f)
+                }
+            }
+            BinOp::Coalesce => {
+                let l = self.eval(lhs, f)?;
+                if matches!(l, Value::Nil) {
+                    self.eval(rhs, f)
+                } else {
+                    Ok(l)
+                }
+            }
+            _ => {
+                let l = self.eval(lhs, f)?;
+                let r = self.eval(rhs, f)?;
+                ops::binary(op, &l, &r)
+                    .map_err(|er| op_diag(op, er, &l, &r, lhs.span, rhs.span, op_span))
+            }
+        }
+    }
+
+    fn eval_range(
+        &mut self,
+        e: &Expr,
+        start: &Expr,
+        end: Option<&Expr>,
+        inclusive: bool,
+        f: &mut Frame,
+    ) -> R {
+        let s = self.eval(start, f)?;
+        let en = match end {
+            Some(x) => Some(self.eval(x, f)?),
+            None => None,
+        };
+        let bad = |v: &Value, sp: Span| {
+            Diag::new("range bounds must be integers", e.span)
+                .label(sp, v.describe())
+                .hint("use `.step(n)` for strides, and `/` for integer division")
+        };
+        let Value::Int(a) = s else {
+            return Err(bad(&s, start.span).into());
+        };
+        let b = match &en {
+            None => None,
+            Some(Value::Int(b)) => Some(*b),
+            Some(v) => return Err(bad(v, end.unwrap().span).into()),
+        };
+        Ok(Value::Range(Rc::new(RangeVal {
+            start: a,
+            end: b,
+            inclusive,
+            step: 1,
+        })))
+    }
+
+    fn eval_for(&mut self, pat: &Pattern, iter: &Expr, body: &Block, f: &mut Frame) -> R {
+        let it = self.eval(iter, f)?;
+        let Some(items) = it.iter() else {
+            return Err(Diag::new(format!("cannot iterate over {}", it.type_name()), iter.span)
+                .primary_text(it.describe())
+                .hint("`for` loops over lists, ranges, sets, dicts (keys; use `.items` for pairs) and strings")
+                .into());
+        };
+        for item in items {
+            f.enter();
+            let r = self
+                .bind(pat, item, f, false)
+                .and_then(|_| self.eval_block(body, f));
+            f.leave();
+            match r {
+                Ok(_) | Err(Flow::Continue) => {}
+                Err(Flow::Break) => break,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Value::Nil)
+    }
+
+    /// Matches `v` against a pattern; `assign` rebinds visible names, otherwise names are declared.
+    fn bind(&mut self, p: &Pattern, v: Value, f: &mut Frame, assign: bool) -> R<()> {
+        match p {
+            Pattern::Name(n, _) => {
+                if assign {
+                    self.assign_name(f, n, v);
+                } else {
+                    f.vars.push((n.clone(), v));
+                }
+                Ok(())
+            }
+            Pattern::Wild(_) => Ok(()),
+            Pattern::List(ps, span) => match &v {
+                Value::List(l) if l.len() == ps.len() => {
+                    for (p, x) in ps.iter().zip(l.iter()) {
+                        self.bind(p, x.clone(), f, assign)?;
+                    }
+                    Ok(())
+                }
+                _ => Err(Diag::new(
+                    format!("pattern `{p}` expects a list of {}", ps.len()),
+                    *span,
+                )
+                .primary_text(format!("{} names", ps.len()))
+                .hint(format!("found {}", v.describe()))
+                .into()),
+            },
+        }
+    }
+
+    fn eval_assign(
+        &mut self,
+        e: &Expr,
+        target: &Target,
+        op: Option<BinOp>,
+        value: &Expr,
+        f: &mut Frame,
+    ) -> R {
+        match (target, op) {
+            (Target::Pattern(Pattern::Name(n, _)), Some(op)) => {
+                let rhs = self.eval(value, f)?;
+                let Some(cur) = self.take_var(f, n) else {
+                    return Err(self.unknown_name(n, e.span, f).into());
+                };
+                let new = ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
+                    op_diag(op, er, &l, &rhs, target_span(target), value.span, e.span)
+                })?;
+                self.assign_name(f, n, new);
+            }
+            (Target::Pattern(p), _) => {
+                let v = self.eval(value, f)?;
+                self.bind(p, v, f, true)?;
+            }
+            (
+                Target::Index {
+                    name,
+                    name_span,
+                    indices,
+                },
+                op,
+            ) => {
+                let rhs = self.eval(value, f)?;
+                let mut idxs = Vec::with_capacity(indices.len());
+                for i in indices {
+                    idxs.push(self.eval(i, f)?);
+                }
+                let new = match op {
+                    None => rhs,
+                    Some(op) => {
+                        let mut cur = self.lookup(name, *name_span, f)?;
+                        for (n, i) in idxs.iter().enumerate() {
+                            let next = ops::index(&cur, i).map_err(|er| {
+                                index_diag(er, &cur, i, *name_span, indices[n].span)
+                            })?;
+                            cur = next;
+                        }
+                        // Drop the container's reference to the element so `cur` is
+                        // unique and `d[k] |= [x]` extends it in place instead of copying.
+                        if let Some(slot) = self.var_slot(f, name) {
+                            let _ = ops::assign_index(slot, &idxs, Value::Nil);
+                        }
+                        ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
+                            op_diag(op, er, &l, &rhs, *name_span, value.span, e.span)
+                        })?
+                    }
+                };
+                let Some(slot) = self.var_slot(f, name) else {
+                    return Err(self.unknown_name(name, *name_span, f).into());
+                };
+                if let Err((at, er)) = ops::assign_index(slot, &idxs, new) {
+                    // Rebuild the container that rejected the index, for the message.
+                    let mut base = slot.clone();
+                    for i in &idxs[..at] {
+                        base = ops::index(&base, i).unwrap_or(Value::Nil);
+                    }
+                    let base_span = if at == 0 {
+                        *name_span
+                    } else {
+                        indices[at - 1].span
+                    };
+                    return Err(index_diag(
+                        er,
+                        &base,
+                        &idxs[at],
+                        base_span,
+                        indices[at].span,
+                    ));
+                }
+            }
+        }
+        Ok(Value::Nil)
+    }
+
+    // ---- calls ----
+
+    fn eval_call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], f: &mut Frame) -> R {
+        let fv = self.eval(callee, f)?;
+        let mut vals = Vec::with_capacity(args.len());
+        for a in args {
+            vals.push(self.eval(a, f)?);
+        }
+        let name = match &callee.kind {
+            ExprKind::Name(n) => Some(&**n),
+            _ => None,
+        };
+        let info = CallInfo {
+            site: e.span,
+            args,
+            callee: name,
+        };
+        self.call(&fv, vals, &info)
+    }
+
+    /// Calls a function value from a builtin (map, filter, ...).
+    pub fn call_cb(&mut self, fv: &Value, args: Vec<Value>, ctx: &Ctx) -> R {
+        let info = CallInfo {
+            site: ctx.site,
+            args: &[],
+            callee: None,
+        };
+        self.call(fv, args, &info)
+    }
+
+    pub fn call(&mut self, fv: &Value, args: Vec<Value>, info: &CallInfo) -> R {
+        let Value::Func(func) = fv else {
+            return Err(
+                Diag::new(format!("cannot call {}", fv.type_name()), info.site)
+                    .primary_text(fv.describe())
+                    .hint("only functions can be called; `a.f(b)` is `f(a, b)`")
+                    .into(),
+            );
+        };
+        match &**func {
+            Func::Builtin(b) => {
+                if args.len() != b.arity {
+                    return Err(builtins::arity_diag(b, args.len(), info).into());
+                }
+                let ctx = Ctx {
+                    name: b.name,
+                    site: info.site,
+                    args: info.args,
+                };
+                (b.f)(self, &ctx, args)
+            }
+            Func::User(c) => self.call_user(c, args, info),
+        }
+    }
+
+    fn call_user(&mut self, c: &Closure, args: Vec<Value>, info: &CallInfo) -> R {
+        let def = &c.def;
+        let name = def.name.as_deref().or(info.callee);
+        if args.len() != def.params.len() {
+            let n = def.params.len();
+            let who = name
+                .map(|n| format!("`{n}`"))
+                .unwrap_or_else(|| "this function".into());
+            let params: Vec<String> = def.params.iter().map(|p| p.to_string()).collect();
+            let mut d = Diag::new(
+                format!(
+                    "{who} takes {n} argument{}, got {}",
+                    if n == 1 { "" } else { "s" },
+                    args.len()
+                ),
+                info.site,
+            )
+            .primary_text(format!("called with {}", args.len()))
+            .hint(format!("parameters: ({})", params.join(", ")));
+            // A lambda written inside the call itself would only overlap the primary span.
+            if !(info.site.start <= def.span.start && def.span.end <= info.site.end) {
+                d = d.label(def.span, "defined here");
+            }
+            return Err(d.into());
+        }
+        if self.depth >= MAX_DEPTH {
+            return Err(Diag::new(
+                format!("recursion too deep ({MAX_DEPTH} nested calls)"),
+                info.site,
+            )
+            .hint("check that the recursion reaches a base case; loops avoid the depth limit")
+            .into());
+        }
+        let mut fr = Frame::new(false, c.captured.len() + args.len() + 4);
+        fr.vars.extend(c.captured.iter().cloned());
+        self.depth += 1;
+        let r = self.run_body(def, args, &mut fr);
+        self.depth -= 1;
+        r.map_err(|fl| match fl {
+            Flow::Err(mut d) => {
+                d.trace.push(TraceFrame {
+                    name: name.unwrap_or("{lambda}").to_string(),
+                    site: info.site,
+                });
+                Flow::Err(d)
+            }
+            other => other,
+        })
+    }
+
+    fn run_body(&mut self, def: &LambdaDef, args: Vec<Value>, fr: &mut Frame) -> R {
+        for (p, v) in def.params.iter().zip(args) {
+            self.bind(p, v, fr, false)?;
+        }
+        let mut last = Value::Nil;
+        for s in &def.body.stmts {
+            last = self.eval(s, fr)?;
+        }
+        Ok(last)
+    }
+}
+
+/// The truth value of a condition; functions have none, which is nearly always a missing call or
+/// a `.` lambda nested in another one.
+fn truth(v: &Value, span: Span) -> Result<bool, Flow> {
+    v.truth().ok_or_else(|| {
+        Diag::new("a function is not a truth value", span)
+            .primary_text(v.describe())
+            .hint("call the function (`f(x)`), or check for a `.` lambda nested by mistake")
+            .into()
+    })
+}
+
+fn target_span(t: &Target) -> Span {
+    match t {
+        Target::Pattern(p) => p.span(),
+        Target::Index { name_span, .. } => *name_span,
+    }
+}
+
+fn with_hint(d: Diag, hint: Option<String>) -> Diag {
+    match hint {
+        Some(h) => d.hint(h),
+        None => d,
+    }
+}
+
+fn op_diag(
+    op: BinOp,
+    er: OpErr,
+    l: &Value,
+    r: &Value,
+    lspan: Span,
+    rspan: Span,
+    op_span: Span,
+) -> Flow {
+    let d = match er {
+        OpErr::Types { ta, tb, hint } => {
+            let msg = match op {
+                BinOp::Add => format!("cannot add {ta} and {tb}"),
+                BinOp::Sub => format!("cannot subtract {tb} from {ta}"),
+                BinOp::Mul => format!("cannot multiply {ta} and {tb}"),
+                BinOp::Div | BinOp::FDiv => format!("cannot divide {ta} by {tb}"),
+                BinOp::Rem => format!("cannot take the remainder of {ta} and {tb}"),
+                BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                    format!("cannot compare {ta} and {tb}")
+                }
+                BinOp::In | BinOp::NotIn => format!("cannot check whether {ta} is in {tb}"),
+                _ => format!("cannot apply `{}` to {ta} and {tb}", op.symbol()),
+            };
+            with_hint(
+                Diag::new(msg, op_span)
+                    .label(lspan, l.type_name())
+                    .label(rspan, r.type_name()),
+                hint,
+            )
+        }
+        OpErr::Other(msg, hint) => with_hint(
+            Diag::new(msg, op_span)
+                .label(lspan, l.describe())
+                .label(rspan, r.describe()),
+            hint,
+        ),
+    };
+    d.into()
+}
+
+fn index_diag(er: IndexErr, b: &Value, i: &Value, base: Span, index: Span) -> Flow {
+    let d = match er {
+        IndexErr::OutOfBounds { index: n, len } => Diag::new(
+            format!("index {n} out of bounds for {} of length {len}", b.type_name()),
+            index,
+        )
+        .primary_text(format!("index {n}"))
+        .label(base, format!("{} of {len}", b.type_name()))
+        .hint("negative indices count from the end: `xs[-1]` is the last element"),
+        IndexErr::MissingKey => Diag::new(format!("key {} not found in dict", i.preview()), index)
+            .primary_text("missing key")
+            .label(base, b.describe())
+            .hint("this dict has no default: `d.get(k)` returns nil for a missing key, and `[:0]` makes a dict that reads missing keys as 0"),
+        IndexErr::NotIndexable => Diag::new(format!("cannot index {}", b.type_name()), base)
+            .primary_text(b.describe())
+            .label(index, "index")
+            .hint("lists, strings, dicts and ranges can be indexed"),
+        IndexErr::BadIndexType => Diag::new(
+            format!("cannot index {} with {}", b.type_name(), i.type_name()),
+            index,
+        )
+        .primary_text(i.describe())
+        .label(base, b.type_name())
+        .hint("lists and strings take an integer or a range as index"),
+        IndexErr::Immutable => Diag::new("strings are immutable", base)
+            .hint("build a new string instead, e.g. with `|`, or `.chars` to get a list"),
+        IndexErr::Other(msg) => Diag::new(msg, index),
+    };
+    d.into()
+}

@@ -1,0 +1,606 @@
+//! Runtime values. All collections are `Rc` and mutated through `Rc::make_mut`, which gives
+//! value semantics with copy on first write while shared.
+
+use std::{
+    cmp::Ordering,
+    fmt::Write as _,
+    hash::{Hash, Hasher},
+    rc::Rc,
+};
+
+use indexmap::{IndexMap, IndexSet};
+
+use crate::{
+    ast::{LambdaDef, Name},
+    builtins::Builtin,
+};
+
+#[derive(Clone)]
+pub enum Value {
+    Nil,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(Rc<str>),
+    List(Rc<Vec<Value>>),
+    Dict(Rc<Dict>),
+    Set(Rc<IndexSet<Value>>),
+    Range(Rc<RangeVal>),
+    Func(Rc<Func>),
+}
+
+#[derive(Clone, Default)]
+pub struct Dict {
+    pub map: IndexMap<Value, Value>,
+    /// Value read for missing keys (`[:0]`).
+    pub default: Option<Value>,
+}
+
+pub enum Func {
+    User(Closure),
+    Builtin(&'static Builtin),
+}
+
+pub struct Closure {
+    pub def: Rc<LambdaDef>,
+    /// Locals of the creating function that the body mentions, copied at creation.
+    pub captured: Vec<(Name, Value)>,
+}
+
+/// `start`, then `start + step`, ... up to `end` (excluded unless `inclusive`).
+/// A negative step counts down (`end` is then a lower bound); no `end` is unbounded.
+#[derive(Clone, Debug)]
+pub struct RangeVal {
+    pub start: i64,
+    pub end: Option<i64>,
+    pub inclusive: bool,
+    pub step: i64,
+}
+
+impl RangeVal {
+    /// Number of elements; `None` when unbounded.
+    pub fn len(&self) -> Option<u64> {
+        let end = self.end?;
+        let (s, e, st) = (self.start as i128, end as i128, self.step as i128);
+        let inc = i128::from(self.inclusive);
+        let n = if st > 0 {
+            let lim = e + inc;
+            if lim <= s { 0 } else { (lim - s + st - 1) / st }
+        } else {
+            let lim = e - inc;
+            if lim >= s {
+                0
+            } else {
+                (s - lim - st - 1) / -st
+            }
+        };
+        Some(n as u64)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == Some(0)
+    }
+
+    pub fn get(&self, i: u64) -> Option<i64> {
+        if self.len().is_some_and(|n| i >= n) {
+            return None;
+        }
+        i64::try_from(self.start as i128 + i as i128 * self.step as i128).ok()
+    }
+
+    pub fn contains(&self, x: i64) -> bool {
+        let d = x as i128 - self.start as i128;
+        let st = self.step as i128;
+        if d % st != 0 || d / st < 0 {
+            return false;
+        }
+        let i = (d / st) as u64;
+        self.len().is_none_or(|n| i < n)
+    }
+
+    /// Reversed range in O(1); unbounded ranges have no last element.
+    pub fn rev(&self) -> Option<RangeVal> {
+        let n = self.len()?;
+        if n == 0 {
+            return Some(self.clone());
+        }
+        Some(RangeVal {
+            start: self.get(n - 1)?,
+            end: Some(self.start),
+            inclusive: true,
+            step: -self.step,
+        })
+    }
+}
+
+pub enum ValIter {
+    List(Rc<Vec<Value>>, usize),
+    Set(Rc<IndexSet<Value>>, usize),
+    Dict(Rc<Dict>, usize),
+    Str(Rc<str>, usize),
+    Range(Rc<RangeVal>, u64),
+}
+
+impl Iterator for ValIter {
+    type Item = Value;
+
+    fn next(&mut self) -> Option<Value> {
+        match self {
+            ValIter::List(l, i) => {
+                let v = l.get(*i)?.clone();
+                *i += 1;
+                Some(v)
+            }
+            ValIter::Set(s, i) => {
+                let v = s.get_index(*i)?.clone();
+                *i += 1;
+                Some(v)
+            }
+            ValIter::Dict(d, i) => {
+                let v = d.map.get_index(*i)?.0.clone();
+                *i += 1;
+                Some(v)
+            }
+            ValIter::Str(s, pos) => {
+                let c = s[*pos..].chars().next()?;
+                *pos += c.len_utf8();
+                Some(Value::str(c.to_string()))
+            }
+            ValIter::Range(r, i) => {
+                let v = r.get(*i)?;
+                *i += 1;
+                Some(Value::Int(v))
+            }
+        }
+    }
+}
+
+impl Value {
+    pub fn str(s: impl Into<Rc<str>>) -> Value {
+        Value::Str(s.into())
+    }
+
+    pub fn list(v: Vec<Value>) -> Value {
+        Value::List(Rc::new(v))
+    }
+
+    pub fn builtin(b: &'static Builtin) -> Value {
+        Value::Func(Rc::new(Func::Builtin(b)))
+    }
+
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Value::Nil => "nil",
+            Value::Bool(_) => "bool",
+            Value::Int(_) | Value::Float(_) => "num",
+            Value::Str(_) => "str",
+            Value::List(_) => "list",
+            Value::Dict(_) => "dict",
+            Value::Set(_) => "set",
+            Value::Range(_) => "range",
+            Value::Func(_) => "func",
+        }
+    }
+
+    /// `None` for functions, which have no truth value.
+    pub fn truth(&self) -> Option<bool> {
+        Some(match self {
+            Value::Nil => false,
+            Value::Bool(b) => *b,
+            Value::Int(n) => *n != 0,
+            Value::Float(n) => *n != 0.0,
+            Value::Str(s) => !s.is_empty(),
+            Value::List(l) => !l.is_empty(),
+            Value::Dict(d) => !d.map.is_empty(),
+            Value::Set(s) => !s.is_empty(),
+            Value::Range(r) => !r.is_empty(),
+            Value::Func(_) => return None,
+        })
+    }
+
+    /// Iterates lists, ranges, sets, dicts (keys) and strings (characters).
+    pub fn iter(&self) -> Option<ValIter> {
+        Some(match self {
+            Value::List(l) => ValIter::List(l.clone(), 0),
+            Value::Set(s) => ValIter::Set(s.clone(), 0),
+            Value::Dict(d) => ValIter::Dict(d.clone(), 0),
+            Value::Str(s) => ValIter::Str(s.clone(), 0),
+            Value::Range(r) => ValIter::Range(r.clone(), 0),
+            _ => return None,
+        })
+    }
+
+    /// Element count, `None` for unbounded ranges and non-collections.
+    pub fn count(&self) -> Option<usize> {
+        match self {
+            Value::List(l) => Some(l.len()),
+            Value::Set(s) => Some(s.len()),
+            Value::Dict(d) => Some(d.map.len()),
+            Value::Str(s) => Some(s.chars().count()),
+            Value::Range(r) => r.len().map(|n| n as usize),
+            _ => None,
+        }
+    }
+
+    /// Source-literal form: strings quoted, so containers re-parse.
+    pub fn repr(&self) -> String {
+        let mut s = String::new();
+        self.write_repr(&mut s);
+        s
+    }
+
+    /// Strings raw, everything else as `repr`.
+    pub fn display(&self) -> String {
+        match self {
+            Value::Str(s) => s.to_string(),
+            v => v.repr(),
+        }
+    }
+
+    pub fn write_display(&self, out: &mut String) {
+        match self {
+            Value::Str(s) => out.push_str(s),
+            v => v.write_repr(out),
+        }
+    }
+
+    pub fn write_repr(&self, out: &mut String) {
+        match self {
+            Value::Nil => out.push_str("nil"),
+            Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            Value::Int(n) => {
+                let _ = write!(out, "{n}");
+            }
+            Value::Float(f) => out.push_str(&fmt_float(*f)),
+            Value::Str(s) => write_quoted(out, s),
+            Value::List(l) => write_seq(out, "[", l.iter(), "]"),
+            Value::Set(s) => write_seq(out, "@[", s.iter(), "]"),
+            Value::Dict(d) => {
+                if d.map.is_empty() {
+                    out.push_str("[:");
+                    if let Some(def) = &d.default {
+                        def.write_repr(out);
+                    }
+                    out.push(']');
+                    return;
+                }
+                out.push('[');
+                for (i, (k, v)) in d.map.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    k.write_repr(out);
+                    out.push_str(": ");
+                    v.write_repr(out);
+                }
+                out.push(']');
+            }
+            Value::Range(r) => write_range(out, r),
+            Value::Func(f) => match &**f {
+                Func::Builtin(b) => {
+                    let _ = write!(out, "<builtin {}>", b.name);
+                }
+                Func::User(c) => match &c.def.name {
+                    Some(n) => {
+                        let _ = write!(out, "<func {n}>");
+                    }
+                    None => out.push_str("<func>"),
+                },
+            },
+        }
+    }
+
+    /// Type plus a short rendering, for error messages: `list [1, 2, 3, …] (list of 120)`.
+    pub fn describe(&self) -> String {
+        match self {
+            Value::Nil => "nil".into(),
+            Value::List(_) | Value::Set(_) | Value::Dict(_) => {
+                let p = self.preview();
+                if p.ends_with(')') {
+                    p
+                } else {
+                    format!("{} {p}", self.type_name())
+                }
+            }
+            v => format!("{} {}", v.type_name(), v.preview()),
+        }
+    }
+
+    /// Truncated literal form; collections that did not fit say how big they are.
+    pub fn preview(&self) -> String {
+        const BUDGET: usize = 28;
+        let (open, close, items): (&str, &str, Vec<String>) = match self {
+            Value::Str(s) => {
+                let mut out = String::new();
+                if s.chars().count() > 20 {
+                    let cut: String = s.chars().take(20).collect();
+                    write_quoted(&mut out, &cut);
+                    out.insert(out.len() - 1, '…');
+                } else {
+                    write_quoted(&mut out, s);
+                }
+                return out;
+            }
+            Value::List(l) => ("[", "]", take_previews(l.iter(), BUDGET)),
+            Value::Set(s) => ("@[", "]", take_previews(s.iter(), BUDGET)),
+            Value::Dict(d) => {
+                if d.map.is_empty() {
+                    return self.repr();
+                }
+                let it = d.map.iter().map(|(k, v)| (k.short(), v.short()));
+                let mut used = 0;
+                let mut v = Vec::new();
+                for (k, val) in it {
+                    let piece = format!("{k}: {val}");
+                    if used + piece.len() > BUDGET && !v.is_empty() {
+                        v.push("…".to_string());
+                        break;
+                    }
+                    used += piece.len() + 2;
+                    v.push(piece);
+                }
+                ("[", "]", v)
+            }
+            v => return v.repr(),
+        };
+        let truncated = items.last().is_some_and(|s| s == "…");
+        let body = items.join(", ");
+        if truncated {
+            let n = self.count().unwrap_or(0);
+            format!("{open}{body}{close} ({} of {n})", self.type_name())
+        } else {
+            format!("{open}{body}{close}")
+        }
+    }
+
+    /// Element rendering inside a preview: nested collections collapse.
+    fn short(&self) -> String {
+        match self {
+            Value::List(_) => "[…]".into(),
+            Value::Set(_) => "@[…]".into(),
+            Value::Dict(_) => "[…: …]".into(),
+            v => v.preview(),
+        }
+    }
+
+    /// Ordering of numbers, strings, lists (lexicographic) and bools; `None` if incomparable.
+    pub fn compare(&self, other: &Value) -> Option<Ordering> {
+        match (self, other) {
+            (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
+            (Value::Int(a), Value::Float(b)) => (*a as f64).partial_cmp(b),
+            (Value::Float(a), Value::Int(b)) => a.partial_cmp(&(*b as f64)),
+            (Value::Float(a), Value::Float(b)) => a.partial_cmp(b),
+            (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
+            (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
+            (Value::List(a), Value::List(b)) => {
+                for (x, y) in a.iter().zip(b.iter()) {
+                    match x.compare(y)? {
+                        Ordering::Equal => {}
+                        o => return Some(o),
+                    }
+                }
+                Some(a.len().cmp(&b.len()))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Forms that re-parse to the same elements: `a..b`, `(a..b).step(n)`, `(a..=b).rev`.
+fn write_range(out: &mut String, r: &RangeVal) {
+    let (lo, hi, inclusive, step) = if r.step > 0 {
+        (r.start, r.end, r.inclusive, r.step)
+    } else {
+        match r.len().filter(|n| *n > 0).and_then(|n| r.get(n - 1)) {
+            Some(last) => (last, Some(r.start), true, -r.step),
+            None => (0, Some(0), false, 1),
+        }
+    };
+    let wrapped = step != 1 || r.step < 0;
+    if wrapped {
+        out.push('(');
+    }
+    let _ = write!(out, "{lo}..");
+    if let Some(h) = hi {
+        let _ = write!(out, "{}{h}", if inclusive { "=" } else { "" });
+    }
+    if wrapped {
+        out.push(')');
+        if step != 1 {
+            let _ = write!(out, ".step({step})");
+        }
+        if r.step < 0 {
+            out.push_str(".rev");
+        }
+    }
+}
+
+fn take_previews<'a>(it: impl Iterator<Item = &'a Value>, budget: usize) -> Vec<String> {
+    let mut used = 0;
+    let mut out = Vec::new();
+    for v in it {
+        let p = v.short();
+        if used + p.len() > budget && !out.is_empty() {
+            out.push("…".to_string());
+            break;
+        }
+        used += p.len() + 2;
+        out.push(p);
+    }
+    out
+}
+
+pub fn fmt_float(f: f64) -> String {
+    if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e16 {
+        format!("{f:.1}")
+    } else {
+        format!("{f}")
+    }
+}
+
+fn write_quoted(out: &mut String, s: &str) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '{' => out.push_str("\\{"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn write_seq<'a>(
+    out: &mut String,
+    open: &str,
+    items: impl Iterator<Item = &'a Value>,
+    close: &str,
+) {
+    out.push_str(open);
+    for (i, v) in items.enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        v.write_repr(out);
+    }
+    out.push_str(close);
+}
+
+/// Exact `i64` value of an integral float.
+fn float_as_int(f: f64) -> Option<i64> {
+    // `i64::MAX as f64` is 2^63, the first float past the range.
+    ((i64::MIN as f64..i64::MAX as f64).contains(&f) && f.fract() == 0.0).then_some(f as i64)
+}
+
+impl std::fmt::Debug for Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.repr())
+    }
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Value) -> bool {
+        match (self, other) {
+            (Value::Nil, Value::Nil) => true,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Float(a), Value::Float(b)) => a == b || (a.is_nan() && b.is_nan()),
+            (Value::Int(a), Value::Float(b)) | (Value::Float(b), Value::Int(a)) => {
+                float_as_int(*b) == Some(*a)
+            }
+            (Value::Str(a), Value::Str(b)) => a == b,
+            (Value::List(a), Value::List(b)) => Rc::ptr_eq(a, b) || a == b,
+            (Value::Set(a), Value::Set(b)) => a.len() == b.len() && a.iter().all(|x| b.contains(x)),
+            (Value::Dict(a), Value::Dict(b)) => {
+                a.map.len() == b.map.len()
+                    && a.map
+                        .iter()
+                        .all(|(k, v)| b.map.get(k).is_some_and(|w| v == w))
+            }
+            (Value::Range(a), Value::Range(b)) => {
+                let (la, lb) = (a.len(), b.len());
+                la == lb && (la == Some(0) || (a.start == b.start && a.step == b.step))
+            }
+            (Value::Func(a), Value::Func(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Value {}
+
+impl Hash for Value {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Value::Nil => 0u8.hash(state),
+            Value::Bool(b) => b.hash(state),
+            // Integral floats hash like the equal integer.
+            Value::Int(n) => n.hash(state),
+            Value::Float(f) => match float_as_int(*f) {
+                Some(n) => n.hash(state),
+                None if f.is_nan() => 1u8.hash(state),
+                None => f.to_bits().hash(state),
+            },
+            Value::Str(s) => s.hash(state),
+            Value::List(l) => {
+                l.len().hash(state);
+                for v in l.iter() {
+                    v.hash(state);
+                }
+            }
+            // Unordered collections: combine element hashes commutatively.
+            Value::Set(s) => {
+                let sum = s.iter().fold(0u64, |a, v| a.wrapping_add(hash_one(v)));
+                (s.len(), sum).hash(state);
+            }
+            Value::Dict(d) => {
+                let sum = d
+                    .map
+                    .iter()
+                    .fold(0u64, |a, (k, v)| a.wrapping_add(hash_one(&(k, v))));
+                (d.map.len(), sum).hash(state);
+            }
+            Value::Range(r) => match r.len() {
+                Some(0) => 0u8.hash(state),
+                n => (r.start, r.step, n).hash(state),
+            },
+            Value::Func(f) => Rc::as_ptr(f).hash(state),
+        }
+    }
+}
+
+fn hash_one<T: Hash>(v: &T) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    v.hash(&mut h);
+    h.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set_of(vs: Vec<Value>) -> Value {
+        Value::Set(Rc::new(vs.into_iter().collect()))
+    }
+
+    #[test]
+    fn int_and_float_are_one_key() {
+        assert_eq!(Value::Int(1), Value::Float(1.0));
+        assert_eq!(hash_one(&Value::Int(1)), hash_one(&Value::Float(1.0)));
+        assert_ne!(Value::Int(1), Value::Float(1.5));
+    }
+
+    #[test]
+    fn unordered_collections_ignore_order() {
+        let a = set_of(vec![Value::Int(1), Value::Int(2)]);
+        let b = set_of(vec![Value::Int(2), Value::Float(1.0)]);
+        assert_eq!(a, b);
+        assert_eq!(hash_one(&a), hash_one(&b));
+    }
+
+    #[test]
+    fn range_len_and_rev() {
+        let r = RangeVal {
+            start: 0,
+            end: Some(10),
+            inclusive: false,
+            step: 3,
+        };
+        assert_eq!(r.len(), Some(4));
+        let rev = r.rev().unwrap();
+        assert_eq!(
+            (0..4).map(|i| rev.get(i).unwrap()).collect::<Vec<_>>(),
+            [9, 6, 3, 0]
+        );
+        assert_eq!(rev.len(), Some(4));
+    }
+
+    #[test]
+    fn repr_requotes_strings_and_keeps_float_marker() {
+        let v = Value::list(vec![Value::str("a\"b"), Value::Float(2.0)]);
+        assert_eq!(v.repr(), r#"["a\"b", 2.0]"#);
+    }
+}

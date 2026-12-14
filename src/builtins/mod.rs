@@ -1,0 +1,169 @@
+//! Builtin functions, one module per group. Every builtin is a plain function value, so
+//! `f(x, ...)` and `x.f(...)` are the same call.
+
+mod conversions;
+mod dicts;
+mod parsing;
+mod sequences;
+mod strings;
+
+use std::rc::Rc;
+
+use crate::{
+    ast::{BinOp, Expr},
+    diag::{Diag, Span},
+    eval::{CallInfo, Flow, Interp, R},
+    ops::OpErr,
+    value::{ValIter, Value},
+};
+
+pub type BuiltinFn = fn(&mut Interp, &Ctx, Vec<Value>) -> R;
+
+pub struct Builtin {
+    pub name: &'static str,
+    /// Parameter names for usage hints; the first one is the method receiver.
+    pub params: &'static str,
+    pub arity: usize,
+    pub f: BuiltinFn,
+}
+
+/// What a builtin knows about its call site, for error spans.
+pub struct Ctx<'a> {
+    pub name: &'static str,
+    pub site: Span,
+    pub args: &'a [Expr],
+}
+
+impl Ctx<'_> {
+    pub fn arg_span(&self, i: usize) -> Span {
+        self.args.get(i).map(|a| a.span).unwrap_or(self.site)
+    }
+
+    /// The truth value of a predicate's result.
+    pub fn truth(&self, v: &Value) -> Result<bool, Flow> {
+        v.truth().ok_or_else(|| {
+            Diag::new("a function is not a truth value", self.site)
+                .primary_text(format!("`{}` predicate returned {}", self.name, v.describe()))
+                .hint("the predicate should return a value; check for a `.` lambda nested in another one")
+                .into()
+        })
+    }
+
+    pub fn err(&self, msg: impl Into<String>) -> Flow {
+        Diag::new(format!("`{}`: {}", self.name, msg.into()), self.site).into()
+    }
+
+    /// Argument `i` has the wrong type or value.
+    pub fn arg_err(&self, i: usize, expected: &str, found: &Value) -> Flow {
+        Diag::new(
+            format!(
+                "`{}` expects {expected}, found {}",
+                self.name,
+                found.type_name()
+            ),
+            self.arg_span(i),
+        )
+        .primary_text(found.describe())
+        .into()
+    }
+
+    pub fn op_err(&self, op: BinOp, er: OpErr) -> Flow {
+        match er {
+            OpErr::Types { ta, tb, hint } => {
+                let mut d = Diag::new(
+                    format!(
+                        "`{}`: cannot apply `{}` to {ta} and {tb}",
+                        self.name,
+                        op.symbol()
+                    ),
+                    self.site,
+                );
+                if let Some(h) = hint {
+                    d = d.hint(h);
+                }
+                d.into()
+            }
+            OpErr::Other(msg, hint) => {
+                let mut d = Diag::new(format!("`{}`: {msg}", self.name), self.site);
+                if let Some(h) = hint {
+                    d = d.hint(h);
+                }
+                d.into()
+            }
+        }
+    }
+}
+
+pub fn all() -> impl Iterator<Item = &'static Builtin> {
+    parsing::BUILTINS
+        .iter()
+        .chain(sequences::BUILTINS)
+        .chain(dicts::BUILTINS)
+        .chain(conversions::BUILTINS)
+        .chain(strings::BUILTINS)
+}
+
+pub fn arity_diag(b: &Builtin, got: usize, info: &CallInfo) -> Diag {
+    let plural = if b.arity == 1 { "" } else { "s" };
+    let mut hint = format!("usage: `{}({})`", b.name, b.params);
+    if let Some((recv, rest)) = b.params.split_once(", ") {
+        hint.push_str(&format!(", or `{recv}.{}({rest})`", b.name));
+    } else if b.arity == 1 {
+        hint.push_str(&format!(", or `{}.{}`", b.params, b.name));
+    }
+    Diag::new(
+        format!("`{}` takes {} argument{plural}, got {got}", b.name, b.arity),
+        info.site,
+    )
+    .primary_text(format!("called with {got}"))
+    .hint(hint)
+}
+
+// ---- argument helpers ----
+
+pub fn str_arg<'a>(c: &Ctx, args: &'a [Value], i: usize) -> Result<&'a Rc<str>, Flow> {
+    match &args[i] {
+        Value::Str(s) => Ok(s),
+        v => Err(c.arg_err(i, "a str", v)),
+    }
+}
+
+pub fn int_arg(c: &Ctx, args: &[Value], i: usize) -> Result<i64, Flow> {
+    match &args[i] {
+        Value::Int(n) => Ok(*n),
+        v => Err(c.arg_err(i, "an integer", v)),
+    }
+}
+
+pub fn func_arg<'a>(c: &Ctx, args: &'a [Value], i: usize) -> Result<&'a Value, Flow> {
+    match &args[i] {
+        v @ Value::Func(_) => Ok(v),
+        v => Err(c.arg_err(i, "a function", v)),
+    }
+}
+
+/// Any iterable; unbounded ranges are fine for builtins that stop early.
+pub fn iter_arg(c: &Ctx, args: &[Value], i: usize) -> Result<ValIter, Flow> {
+    args[i]
+        .iter()
+        .ok_or_else(|| c.arg_err(i, "a list, range, set, dict or str", &args[i]))
+}
+
+/// Like `iter_arg`, but rejects unbounded ranges for builtins that need every element.
+pub fn finite_arg(c: &Ctx, args: &[Value], i: usize) -> Result<ValIter, Flow> {
+    if let Value::Range(r) = &args[i]
+        && r.end.is_none()
+    {
+        return Err(Diag::new(
+            format!(
+                "`{}` needs every element, but the range is unbounded",
+                c.name
+            ),
+            c.arg_span(i),
+        )
+        .primary_text("unbounded range")
+        .hint("limit it first with `take`, or search with `find`, `any` or `all`")
+        .into());
+    }
+    iter_arg(c, args, i)
+}

@@ -1,0 +1,17 @@
+total = 1
+name = "never closed
+total
+other = "also {total
+#== error
+# error: unterminated string
+#  --> err_lex_unterminated.fox:2:8
+#   |
+# 2 | name = "never closed
+#   |        ^
+#   = hint: add a closing `"` on the same line; write a line break as `\n`
+# error: unterminated interpolation
+#  --> err_lex_unterminated.fox:4:15
+#   |
+# 4 | other = "also {total
+#   |               ^
+#   = hint: add a closing `}`

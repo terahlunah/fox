@@ -1,0 +1,451 @@
+//! `map filter reduce fold sum prod min max count any all find sort sortby rev take drop len
+//! enum zip step`
+
+use std::{cmp::Ordering, rc::Rc};
+
+use indexmap::{IndexMap, IndexSet};
+
+use super::{Builtin, Ctx, finite_arg, func_arg, int_arg, iter_arg};
+use crate::{
+    ast::BinOp,
+    diag::Diag,
+    eval::{Flow, Interp, R},
+    ops,
+    value::{Dict, RangeVal, Value},
+};
+
+pub const BUILTINS: &[Builtin] = &[
+    Builtin {
+        name: "map",
+        params: "xs, f",
+        arity: 2,
+        f: map,
+    },
+    Builtin {
+        name: "filter",
+        params: "xs, f",
+        arity: 2,
+        f: filter,
+    },
+    Builtin {
+        name: "reduce",
+        params: "xs, f",
+        arity: 2,
+        f: reduce,
+    },
+    Builtin {
+        name: "fold",
+        params: "xs, init, f",
+        arity: 3,
+        f: fold,
+    },
+    Builtin {
+        name: "sum",
+        params: "xs",
+        arity: 1,
+        f: sum,
+    },
+    Builtin {
+        name: "prod",
+        params: "xs",
+        arity: 1,
+        f: prod,
+    },
+    Builtin {
+        name: "min",
+        params: "xs",
+        arity: 1,
+        f: min,
+    },
+    Builtin {
+        name: "max",
+        params: "xs",
+        arity: 1,
+        f: max,
+    },
+    Builtin {
+        name: "count",
+        params: "xs, f",
+        arity: 2,
+        f: count,
+    },
+    Builtin {
+        name: "any",
+        params: "xs, f",
+        arity: 2,
+        f: any,
+    },
+    Builtin {
+        name: "all",
+        params: "xs, f",
+        arity: 2,
+        f: all,
+    },
+    Builtin {
+        name: "find",
+        params: "xs, f",
+        arity: 2,
+        f: find,
+    },
+    Builtin {
+        name: "sort",
+        params: "xs",
+        arity: 1,
+        f: sort,
+    },
+    Builtin {
+        name: "sortby",
+        params: "xs, f",
+        arity: 2,
+        f: sortby,
+    },
+    Builtin {
+        name: "rev",
+        params: "xs",
+        arity: 1,
+        f: rev,
+    },
+    Builtin {
+        name: "take",
+        params: "xs, n",
+        arity: 2,
+        f: take,
+    },
+    Builtin {
+        name: "drop",
+        params: "xs, n",
+        arity: 2,
+        f: drop,
+    },
+    Builtin {
+        name: "len",
+        params: "xs",
+        arity: 1,
+        f: len,
+    },
+    Builtin {
+        name: "enum",
+        params: "xs",
+        arity: 1,
+        f: enumerate,
+    },
+    Builtin {
+        name: "zip",
+        params: "xs, ys",
+        arity: 2,
+        f: zip,
+    },
+    Builtin {
+        name: "step",
+        params: "xs, n",
+        arity: 2,
+        f: step,
+    },
+];
+
+fn map(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    let mut out = Vec::new();
+    for x in finite_arg(c, &a, 0)? {
+        out.push(it.call_cb(f, vec![x], c)?);
+    }
+    Ok(Value::list(out))
+}
+
+fn filter(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    let mut out = Vec::new();
+    for x in finite_arg(c, &a, 0)? {
+        if c.truth(&it.call_cb(f, vec![x.clone()], c)?)? {
+            out.push(x);
+        }
+    }
+    Ok(Value::list(out))
+}
+
+fn reduce(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    let mut xs = finite_arg(c, &a, 0)?;
+    let Some(mut acc) = xs.next() else {
+        return Err(Diag::new("`reduce` of an empty sequence", c.site)
+            .hint("`fold(init, f)` takes a starting value and also works on empty sequences")
+            .into());
+    };
+    for x in xs {
+        acc = it.call_cb(f, vec![acc, x], c)?;
+    }
+    Ok(acc)
+}
+
+fn fold(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 2)?;
+    let mut acc = a[1].clone();
+    for x in finite_arg(c, &a, 0)? {
+        acc = it.call_cb(f, vec![acc, x], c)?;
+    }
+    Ok(acc)
+}
+
+fn combine(c: &Ctx, a: &[Value], op: BinOp, empty: i64) -> R {
+    let mut acc: Option<Value> = None;
+    for x in finite_arg(c, a, 0)? {
+        acc = Some(match acc {
+            None => x,
+            Some(p) => ops::binary(op, &p, &x).map_err(|e| c.op_err(op, e))?,
+        });
+    }
+    Ok(acc.unwrap_or(Value::Int(empty)))
+}
+
+fn sum(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    combine(c, &a, BinOp::Add, 0)
+}
+
+fn prod(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    combine(c, &a, BinOp::Mul, 1)
+}
+
+fn incomparable(c: &Ctx, x: &Value, y: &Value) -> Flow {
+    Diag::new(
+        format!(
+            "`{}` cannot compare {} and {}",
+            c.name,
+            x.type_name(),
+            y.type_name()
+        ),
+        c.site,
+    )
+    .hint("numbers, strings, bools and lists of those can be ordered; other types cannot")
+    .into()
+}
+
+fn extreme(c: &Ctx, a: &[Value], want: Ordering) -> R {
+    let mut best: Option<Value> = None;
+    for x in finite_arg(c, a, 0)? {
+        best = Some(match best {
+            None => x,
+            Some(b) => match x.compare(&b) {
+                Some(o) if o == want => x,
+                Some(_) => b,
+                None => return Err(incomparable(c, &x, &b)),
+            },
+        });
+    }
+    best.ok_or_else(|| c.err("empty sequence has no element to pick"))
+}
+
+fn min(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    extreme(c, &a, Ordering::Less)
+}
+
+fn max(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    extreme(c, &a, Ordering::Greater)
+}
+
+fn count(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    let mut n = 0i64;
+    for x in finite_arg(c, &a, 0)? {
+        if c.truth(&it.call_cb(f, vec![x], c)?)? {
+            n += 1;
+        }
+    }
+    Ok(Value::Int(n))
+}
+
+fn any(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    for x in iter_arg(c, &a, 0)? {
+        if c.truth(&it.call_cb(f, vec![x], c)?)? {
+            return Ok(Value::Bool(true));
+        }
+    }
+    Ok(Value::Bool(false))
+}
+
+fn all(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    for x in iter_arg(c, &a, 0)? {
+        if !c.truth(&it.call_cb(f, vec![x], c)?)? {
+            return Ok(Value::Bool(false));
+        }
+    }
+    Ok(Value::Bool(true))
+}
+
+fn find(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    for x in iter_arg(c, &a, 0)? {
+        if c.truth(&it.call_cb(f, vec![x.clone()], c)?)? {
+            return Ok(x);
+        }
+    }
+    Ok(Value::Nil)
+}
+
+/// Stable merge sort with a fallible comparison: `slice::sort_by` may panic on an inconsistent
+/// order, which is what incomparable values would produce.
+fn merge_sort<T: Clone>(
+    v: Vec<T>,
+    cmp: &mut impl FnMut(&T, &T) -> Result<Ordering, Flow>,
+) -> Result<Vec<T>, Flow> {
+    if v.len() <= 1 {
+        return Ok(v);
+    }
+    let right = v[v.len() / 2..].to_vec();
+    let left = v[..v.len() / 2].to_vec();
+    let (left, right) = (merge_sort(left, cmp)?, merge_sort(right, cmp)?);
+    let mut out = Vec::with_capacity(left.len() + right.len());
+    let (mut i, mut j) = (0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i])? == Ordering::Less {
+            out.push(right[j].clone());
+            j += 1;
+        } else {
+            out.push(left[i].clone());
+            i += 1;
+        }
+    }
+    out.extend_from_slice(&left[i..]);
+    out.extend_from_slice(&right[j..]);
+    Ok(out)
+}
+
+/// Rebuilds the container kind: dicts and sets stay what they were, everything else is a list.
+fn sorted_as(src: &Value, keys: Vec<Value>) -> Value {
+    match src {
+        Value::Dict(d) => {
+            let map: IndexMap<Value, Value> = keys
+                .into_iter()
+                .map(|k| {
+                    let v = d.map[&k].clone();
+                    (k, v)
+                })
+                .collect();
+            Value::Dict(Rc::new(Dict {
+                map,
+                default: d.default.clone(),
+            }))
+        }
+        Value::Set(_) => Value::Set(Rc::new(keys.into_iter().collect::<IndexSet<_>>())),
+        _ => Value::list(keys),
+    }
+}
+
+fn sort(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let items: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    let sorted = merge_sort(items, &mut |x, y| {
+        x.compare(y).ok_or_else(|| incomparable(c, x, y))
+    })?;
+    Ok(sorted_as(&a[0], sorted))
+}
+
+fn sortby(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 1)?;
+    let mut keyed = Vec::new();
+    for x in finite_arg(c, &a, 0)? {
+        keyed.push((it.call_cb(f, vec![x.clone()], c)?, x));
+    }
+    let sorted = merge_sort(keyed, &mut |x, y| {
+        x.0.compare(&y.0).ok_or_else(|| incomparable(c, &x.0, &y.0))
+    })?;
+    Ok(sorted_as(
+        &a[0],
+        sorted.into_iter().map(|(_, x)| x).collect(),
+    ))
+}
+
+fn rev(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    match &a[0] {
+        Value::Range(r) => r
+            .rev()
+            .map(|r| Value::Range(Rc::new(r)))
+            .ok_or_else(|| c.err("an unbounded range has no last element to start from")),
+        Value::Str(s) => Ok(Value::str(s.chars().rev().collect::<String>())),
+        _ => {
+            let mut v: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+            v.reverse();
+            Ok(Value::list(v))
+        }
+    }
+}
+
+fn count_arg(c: &Ctx, a: &[Value]) -> Result<usize, Flow> {
+    let n = int_arg(c, a, 1)?;
+    usize::try_from(n).map_err(|_| c.arg_err(1, "a non-negative count", &a[1]))
+}
+
+fn take(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = count_arg(c, &a)?;
+    let xs = iter_arg(c, &a, 0)?.take(n);
+    Ok(match &a[0] {
+        Value::Str(_) => Value::str(xs.map(|v| v.display()).collect::<String>()),
+        _ => Value::list(xs.collect()),
+    })
+}
+
+fn drop(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = count_arg(c, &a)?;
+    match &a[0] {
+        Value::Range(r) => {
+            let start = (r.start as i128 + n as i128 * r.step as i128)
+                .clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+            Ok(Value::Range(Rc::new(RangeVal {
+                start,
+                ..(**r).clone()
+            })))
+        }
+        Value::Str(s) => Ok(Value::str(s.chars().skip(n).collect::<String>())),
+        _ => Ok(Value::list(finite_arg(c, &a, 0)?.skip(n).collect())),
+    }
+}
+
+fn len(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    match a[0].count() {
+        Some(n) => Ok(Value::Int(n as i64)),
+        None if matches!(a[0], Value::Range(_)) => Err(c.arg_err(0, "a bounded range", &a[0])),
+        None => Err(c.arg_err(0, "a list, range, set, dict or str", &a[0])),
+    }
+}
+
+fn enumerate(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    Ok(Value::list(
+        finite_arg(c, &a, 0)?
+            .enumerate()
+            .map(|(i, x)| Value::list(vec![Value::Int(i as i64), x]))
+            .collect(),
+    ))
+}
+
+fn zip(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let unbounded = |v: &Value| matches!(v, Value::Range(r) if r.end.is_none());
+    if unbounded(&a[0]) && unbounded(&a[1]) {
+        return Err(c.err("both sequences are unbounded, so the result would never end"));
+    }
+    let (xs, ys) = (iter_arg(c, &a, 0)?, iter_arg(c, &a, 1)?);
+    Ok(Value::list(
+        xs.zip(ys).map(|(x, y)| Value::list(vec![x, y])).collect(),
+    ))
+}
+
+fn step(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = int_arg(c, &a, 1)?;
+    if n < 1 {
+        return Err(c.arg_err(1, "a positive step", &a[1]));
+    }
+    match &a[0] {
+        Value::Range(r) => {
+            let step = r
+                .step
+                .checked_mul(n)
+                .ok_or_else(|| c.err("step is too large"))?;
+            Ok(Value::Range(Rc::new(RangeVal {
+                step,
+                ..(**r).clone()
+            })))
+        }
+        _ => Ok(Value::list(
+            finite_arg(c, &a, 0)?.step_by(n as usize).collect(),
+        )),
+    }
+}

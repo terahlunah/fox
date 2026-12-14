@@ -1,0 +1,216 @@
+//! Golden tests: every `tests/cases/*.fox` is run through the `fox` binary and compared with the
+//! `#== output` / `#== error` block at the end of the file. `FOX_BLESS=1` rewrites that block.
+//!
+//! File layout: the script, then optional blocks introduced by `#== input`, `#== output` and
+//! `#== error`. Block lines are prefixed `# ` (or `#` when empty).
+
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+#[derive(Default)]
+struct Case {
+    script: String,
+    input: Option<String>,
+    output: Option<String>,
+    error: Option<String>,
+}
+
+fn parse_case(text: &str) -> Case {
+    let mut case = Case::default();
+    let mut script = String::new();
+    let mut current: Option<(String, String)> = None;
+    let finish = |case: &mut Case, block: Option<(String, String)>| {
+        if let Some((name, body)) = block {
+            match name.as_str() {
+                "input" => case.input = Some(body),
+                "output" => case.output = Some(body),
+                "error" => case.error = Some(body),
+                other => panic!("unknown block `#== {other}`"),
+            }
+        }
+    };
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix("#== ") {
+            finish(&mut case, current.take());
+            current = Some((name.trim().to_string(), String::new()));
+        } else if let Some((_, body)) = &mut current {
+            let content = line
+                .strip_prefix("# ")
+                .or_else(|| line.strip_prefix('#'))
+                .unwrap_or_else(|| panic!("block line must start with `#`: {line:?}"));
+            body.push_str(content);
+            body.push('\n');
+        } else {
+            script.push_str(line);
+            script.push('\n');
+        }
+    }
+    finish(&mut case, current.take());
+    case.script = script;
+    case
+}
+
+fn block(name: &str, body: &str) -> String {
+    let mut s = format!("#== {name}\n");
+    for line in body.lines() {
+        if line.is_empty() {
+            s.push_str("#\n");
+        } else {
+            s.push_str(&format!("# {line}\n"));
+        }
+    }
+    s
+}
+
+fn render(case: &Case) -> String {
+    let mut s = case.script.clone();
+    for (name, body) in [
+        ("input", &case.input),
+        ("output", &case.output),
+        ("error", &case.error),
+    ] {
+        if let Some(b) = body {
+            s.push_str(&block(name, b));
+        }
+    }
+    s
+}
+
+struct Run {
+    stdout: String,
+    stderr: String,
+    code: i32,
+}
+
+/// `input` is piped through `fox script.fox -`; without it the script runs with an empty `$$`.
+fn run(dir: &Path, file: &str, input: Option<&str>) -> Run {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_fox"));
+    cmd.arg(file);
+    if input.is_some() {
+        cmd.arg("-");
+    }
+    let mut child = cmd
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn fox");
+    let mut stdin = child.stdin.take().unwrap();
+    let input = input.unwrap_or_default().to_string();
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(input.as_bytes());
+    });
+    let out = child.wait_with_output().expect("wait for fox");
+    writer.join().unwrap();
+    Run {
+        stdout: String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n"),
+        stderr: String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"),
+        code: out.status.code().unwrap_or(-1),
+    }
+}
+
+fn diff(expected: &str, actual: &str) -> String {
+    let (e, a): (Vec<_>, Vec<_>) = (expected.lines().collect(), actual.lines().collect());
+    let mut s = String::new();
+    for i in 0..e.len().max(a.len()) {
+        match (e.get(i), a.get(i)) {
+            (Some(x), Some(y)) if x == y => s.push_str(&format!("    {x}\n")),
+            (x, y) => {
+                if let Some(x) = x {
+                    s.push_str(&format!("  - {x}\n"));
+                }
+                if let Some(y) = y {
+                    s.push_str(&format!("  + {y}\n"));
+                }
+            }
+        }
+    }
+    s
+}
+
+#[test]
+fn golden_cases() {
+    let dir: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "cases"]
+        .iter()
+        .collect();
+    let bless = std::env::var_os("FOX_BLESS").is_some();
+    let mut files: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "fox"))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "no cases in {}", dir.display());
+
+    let mut failures = Vec::new();
+    for path in files {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        let mut case = parse_case(&text);
+        let got = run(&dir, &name, case.input.as_deref());
+
+        if bless {
+            let failed = got.code != 0;
+            case.output = (!failed || !got.stdout.is_empty()).then(|| got.stdout.clone());
+            case.error = failed.then(|| got.stderr.clone());
+            let new = render(&case);
+            if new != text {
+                fs::write(&path, new).unwrap();
+            }
+            continue;
+        }
+
+        let mut problems = String::new();
+        match (&case.error, &case.output) {
+            (None, None) => problems.push_str("  missing `#== output` or `#== error` block\n"),
+            (None, Some(_)) if got.code != 0 => {
+                problems.push_str(&format!(
+                    "  expected success, got exit code {}\n{}",
+                    got.code, got.stderr
+                ));
+            }
+            (Some(_), _) if got.code != 1 => {
+                problems.push_str(&format!("  expected exit code 1, got {}\n", got.code));
+            }
+            _ => {}
+        }
+        if let Some(out) = &case.output
+            && *out != got.stdout
+        {
+            problems.push_str(&format!(
+                "  stdout differs (- expected, + actual):\n{}",
+                diff(out, &got.stdout)
+            ));
+        }
+        if let Some(err) = &case.error
+            && *err != got.stderr
+        {
+            problems.push_str(&format!(
+                "  stderr differs (- expected, + actual):\n{}",
+                diff(err, &got.stderr)
+            ));
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{name}:\n{problems}"));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+#[test]
+fn input_from_file() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    fs::write(dir.join("in.txt"), "a\nb\n").unwrap();
+    fs::write(dir.join("s.fox"), "$$.lines.len").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_fox"))
+        .args(["s.fox", "in.txt"])
+        .current_dir(&dir)
+        .output()
+        .expect("run fox");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
+}

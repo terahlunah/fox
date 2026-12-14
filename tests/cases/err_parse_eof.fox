@@ -1,0 +1,13 @@
+f = {x:
+  if x > 1 {
+    x
+  }
+#== error
+# error: expected '}' to close '{' at 1:5, found end of file
+#  --> err_parse_eof.fox:4:4
+#   |
+# 1 | f = {x:
+#   |     - '{' opened here
+# ...
+# 4 |   }
+#   |    ^ expected '}'

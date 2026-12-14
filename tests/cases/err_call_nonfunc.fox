@@ -1,0 +1,9 @@
+n = 5
+n(3)
+#== error
+# error: cannot call num
+#  --> err_call_nonfunc.fox:2:1
+#   |
+# 2 | n(3)
+#   | ^^^^ num 5
+#   = hint: only functions can be called; `a.f(b)` is `f(a, b)`

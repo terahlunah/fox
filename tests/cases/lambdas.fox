@@ -1,0 +1,69 @@
+# Header forms: names, several parameters, destructuring patterns, `_`.
+[{x: x * 2}(4), {a, b: a - b}(10, 3), {[x, y]: x + y}([1, 2]), {_, b: b}(1, 2)]
+{[a, [b, c]], d: a + b + c + d}([1, [2, 3]], 4)
+# Headerless: arity is the highest `$n` used; `$` is `$1`; `{42}` takes nothing.
+[{$ * 2}(4), {$1 - $2}(10, 3), {$2}(1, 2), {42}()]
+# `$` belongs to the innermost lambda.
+{[$, {$ + 1}(10)]}(1)
+[1, 2, 3].map({x: [1, 2].map({$ * x})})
+# The body is a sequence of statements; the value is the last one.
+{x: y = x * 2; y + 1}(5)
+{x:
+  y = x * 2
+  y + 1
+}(6)
+# Ternary and `if` inside lambdas.
+[1, 2, 3].map({$ > 1 ? "big" : "small"})
+[0, 5].map({if $ > 3 { "hi" } else { "lo" }})
+# Leading-dot lambdas cover a postfix chain and at most one operation; its right operand is
+# parsed at the operator's precedence.
+"1 2\n3 4".lines.map(.ints.sum)
+[[1, 2], [3, 4]].map(.[1])
+[1, 2, 3].map(.*2)
+["a", "bbbbbbb"].map(.len > 3*2)
+# `$` inside a leading-dot lambda is the same parameter.
+[1, 2, 3].map(.*$)
+[5, 3, 4].sortby(.%3)
+# An operator without a right operand is a two-argument function.
+[[1, 2, 3].reduce(.+), [2, 3, 4].reduce(.*), [10, 3, 2].reduce(.-)]
+# A leading-dot lambda ends at the comma, so arguments after it are separate.
+[1, 2, 3].fold(10, .+)
+[1, 2, 3].zip(["a", "b", "c"]).map(.[1])
+# `a.{...}` applies an inline lambda; method syntax is a plain call.
+5.{$ * $}
+[1, 2, 3].{$.len + 1}
+inc = {x: x + 1}
+[inc(1), 1.inc, 1.inc.inc]
+# Lambdas are values: store, pass and return them.
+twice = {f, x: f(f(x))}
+[twice(inc, 0), twice({$ * 3}, 2), [sum, len].map({f: f([1, 2, 3])})]
+# Statements inside a lambda written within a list literal still end at newlines.
+fs = [{
+  a = 1
+  a + 1
+}, {x: x}]
+[fs[0](), fs[1](7)]
+#== output
+# [8, 7, 3, 2]
+# 10
+# [8, 7, 2, 42]
+# [1, 11]
+# [[1, 2], [2, 4], [3, 6]]
+# 11
+# 13
+# ["small", "big", "big"]
+# ["lo", "hi"]
+# [3, 7]
+# [2, 4]
+# [2, 4, 6]
+# [false, true]
+# [1, 4, 9]
+# [3, 4, 5]
+# [6, 24, 5]
+# 16
+# ["a", "b", "c"]
+# 25
+# 4
+# [2, 2, 3]
+# [2, 18, [6, 3]]
+# [2, 7]

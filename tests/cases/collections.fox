@@ -1,0 +1,89 @@
+# Dicts keep insertion order; replacing a value keeps the key's position.
+d = ["b": 1, "a": 2]
+d["c"] = 3
+d["b"] = 10
+d
+d.keys
+d.vals
+d.items
+# Keys compare structurally: 1 and 1.0 are the same key, lists can be keys.
+n = [1: "int"]
+n[1.0] = "float"
+n
+[n[1], n[1.0], 1 in n, 2 in n]
+p = [[0, 1]: "a"]
+p[[0, 1]]
+p[[0, 2]] = "b"
+p.len
+# Equality ignores order, for dicts and sets alike.
+[["a": 1, "b": 2] == ["b": 2, "a": 1], @[1, 2] == @[2, 1], @[1, 2] == @[1.0, 2], [1, 2] == [2, 1]]
+# A default dict reads missing keys as the default, and `+=` starts from it.
+counts = [:0]
+for w in ["a", "b", "a"] { counts[w] += 1 }
+counts
+counts["zzz"]
+counts.len
+groups = [:[]]
+groups["x"] |= [1]
+groups["x"] |= [2]
+groups["y"] |= [3]
+groups
+# `get` never uses the default, and returns nil for missing keys.
+[counts.get("a"), counts.get("zzz"), ["a": 1].get("a"), [1, 2].get(5), [1, 2].get(-1)]
+nested = [:[:0]]
+nested["a"]["x"] += 1
+nested["a"]["y"] += 5
+nested
+# Sets: insertion ordered, deduplicated, with union, intersection, symmetric difference.
+s = @[3, 1, 3, 2]
+s
+[s | @[9], s & @[1, 2, 7], s ^ @[1, 8], s - @[1]]
+[1 in s, 5 in s, 5 not in s]
+set([1, 1, 2])
+list(@[2, 1])
+# Dict operators: merge (right wins), intersection by key keeps left values.
+[["a": 1, "b": 2] | ["b": 3, "c": 4], ["a": 1, "b": 2] & ["b": 3]]
+# Indexing and slicing, with negative positions.
+xs = [10, 20, 30, 40, 50]
+[xs[0], xs[-1], xs[-5]]
+[xs[1..3], xs[1..=3], xs[-2..], xs[1..-1], xs[3..1], xs[2..99]]
+"hello"[1..-1]
+"hello"[-3..]
+"hello"[0]
+(10..20)[3]
+# Grids as dicts keyed by point.
+g = "ab\ncd".grid
+g
+g[[1, 0]]
+g.get([5, 5])
+#== output
+# ["b": 10, "a": 2, "c": 3]
+# ["b", "a", "c"]
+# [10, 2, 3]
+# [["b", 10], ["a", 2], ["c", 3]]
+# [1: "float"]
+# ["float", "float", true, false]
+# a
+# 2
+# [true, true, true, false]
+# ["a": 2, "b": 1]
+# 0
+# 2
+# ["x": [1, 2], "y": [3]]
+# [2, nil, 1, nil, 2]
+# ["a": ["x": 1, "y": 5]]
+# @[3, 1, 2]
+# [@[3, 1, 2, 9], @[1, 2], @[3, 2, 8], @[3, 2]]
+# [true, false, true]
+# @[1, 2]
+# [2, 1]
+# [["a": 1, "b": 3, "c": 4], ["b": 2]]
+# [10, 50, 10]
+# [[20, 30], [20, 30, 40], [40, 50], [20, 30, 40], [], [30, 40, 50]]
+# ell
+# llo
+# h
+# 13
+# [[0, 0]: "a", [1, 0]: "b", [0, 1]: "c", [1, 1]: "d"]
+# b
+# nil

@@ -1,0 +1,54 @@
+# Assignment copies: mutating one name never shows through another.
+a = [1, 2, 3]
+b = a
+b[0] = 99
+[a, b]
+# Nested index assignment and compound forms, on a copy.
+g = [[0, 0], [0, 0]]
+h = g
+h[1][0] = 5
+h[1][1] += 2
+h[-1][-1] *= 10
+[g, h]
+# Passing to a function copies too, and the function's changes stay inside.
+bump = {xs: xs[0] += 1; xs}
+v = [1]
+[bump(v), v]
+# Dicts and sets are values as well.
+d = ["k": 1]
+e = d
+e["k"] = 2
+e["new"] = 3
+[d, e]
+s = @[1]
+t = s
+t |= @[2]
+[s, t]
+# `|=` on a list extends the variable's own copy.
+base = [1]
+ext = base
+ext |= [2]
+ext |= [3]
+[base, ext]
+# A list stored inside another is copied on write as well.
+inner = [1]
+outer = [inner, inner]
+outer[0][0] = 7
+[inner, outer]
+# Loop variable holds a copy; the list being iterated is unaffected by changes in the body.
+xs = [1, 2, 3]
+for x in xs { xs[0] = 100 }
+xs
+# A lambda captures its creator's locals by value: later changes do not reach it.
+snapshot = {c = [1]; seen = {c}; c[0] = 2; [seen(), c]}
+snapshot()
+#== output
+# [[1, 2, 3], [99, 2, 3]]
+# [[[0, 0], [0, 0]], [[0, 0], [5, 20]]]
+# [[2], [1]]
+# [["k": 1], ["k": 2, "new": 3]]
+# [@[1], @[1, 2]]
+# [[1], [1, 2, 3]]
+# [[1], [[7], [1]]]
+# [100, 2, 3]
+# [[1], [2]]

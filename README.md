@@ -1,0 +1,48 @@
+# Fox
+
+A small, dynamically typed, interpreted language for solving Advent of Code puzzles concisely.
+A script reads one input string (bound to `$$`) and prints results; there is no other I/O.
+
+```
+s = $$.paras.map(.ints.sum).sort.rev
+s[0]
+s.take(3).sum
+```
+
+The language reference is [`docs/spec.md`](docs/spec.md); the interpreter's structure is described in
+[`docs/internals.md`](docs/internals.md). Working conventions are in [`CLAUDE.md`](CLAUDE.md).
+
+## Build, run, test
+
+Requires the nightly Rust toolchain (pinned by `rust-toolchain.toml`).
+
+```
+cargo build
+cargo run -q -- script.fox input.txt     # input from a file
+cargo run -q -- script.fox - < input.txt # or from stdin (`-`)
+cargo test                               # unit tests and golden cases
+```
+
+Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
+[`just`](https://github.com/casey/just): `just lint`, `just fmt`, `just test`, `just bless`.
+
+## Tests
+
+Feature tests are golden files in `tests/cases/*.fox`: the script, then comment blocks with the
+expected result.
+
+```
+x = 6 * 7
+x
+#== output
+# 42
+```
+
+Blocks are `#== input` (optional, fed on stdin via `-`; without it `$$` is empty), and `#== output` and/or `#== error` (the exact
+stderr text; the process must exit with code 1). Lines in a block start with `# ` (or `#` when
+empty). `just bless` (`FOX_BLESS=1 cargo test --test cases`) rewrites the output/error blocks
+after a deliberate change; review the result with `git diff`.
+
+## Dependencies
+
+- `indexmap`: insertion-ordered hash map and set, which dicts and sets are specified to be.

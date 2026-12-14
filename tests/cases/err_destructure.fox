@@ -1,0 +1,8 @@
+[a, b] = [1, 2, 3]
+#== error
+# error: pattern `[a, b]` expects a list of 2
+#  --> err_destructure.fox:1:1
+#   |
+# 1 | [a, b] = [1, 2, 3]
+#   | ^^^^^^ 2 names
+#   = hint: found list [1, 2, 3]

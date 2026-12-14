@@ -1,0 +1,12 @@
+dist = {a, b: (a - b).abs}
+add = {a, b: a + b}
+add(1)
+#== error
+# error: `add` takes 2 arguments, got 1
+#  --> err_arg_count_user.fox:3:1
+#   |
+# 2 | add = {a, b: a + b}
+#   |       ------------- defined here
+# 3 | add(1)
+#   | ^^^^^^ called with 1
+#   = hint: parameters: (a, b)

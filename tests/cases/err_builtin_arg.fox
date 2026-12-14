@@ -1,0 +1,8 @@
+"12 5".ints.map({n: n.lines})
+#== error
+# error: `lines` expects a str, found num
+#  --> err_builtin_arg.fox:1:21
+#   |
+# 1 | "12 5".ints.map({n: n.lines})
+#   |                     ^ num 12
+#   = in {lambda}, called at 1:1

@@ -1,0 +1,24 @@
+# `??` binds looser than arithmetic and tighter than comparison; it is right associative.
+[nil ?? 1 + 2, 5 ?? 1 + 2, nil ?? nil ?? 3]
+[nil ?? 1 == 1, (nil ?? 1) == 1]
+# `and` / `or` return the deciding operand, and short-circuit.
+[0 or 5, 3 and 4, nil and 1 / 0, 1 or 1 / 0, "" or "x"]
+# `not` takes a whole comparison; `not in` is one operator.
+[not 1 == 2, not 1 in [1], 3 not in [1, 2]]
+# The ternary is right associative and the loosest operator.
+x = 5
+[x < 3 ? "small" : x < 10 ? "medium" : "large", true ? 1 : 2 + 10]
+# `|` < `^` < `&` < `..` < `+` < `*` < unary minus < `**`.
+[1 | 2 ^ 3 & 4, 1 + 2 * 3, 2 * 3 ** 2, 2 ** 3 ** 2]
+[(1..3 + 1).len, 1..2 + 1]
+# A range operand with a lower-precedence operator on its right.
+[5 in 1..10, 1..3 == 1..3]
+#== output
+# [3, 5, 3]
+# [true, true]
+# [5, 4, nil, 1, "x"]
+# [true, false, true]
+# ["medium", 1]
+# [3, 7, 18, 512]
+# [3, 1..3]
+# [true, true]

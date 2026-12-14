@@ -1,0 +1,4 @@
+# Without an input argument, `$$` is empty and stdin is not read.
+$$ == ""
+#== output
+# true

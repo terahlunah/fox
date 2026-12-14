@@ -1,0 +1,11 @@
+g = [[1, 2], [3, 4]]
+g[2][0] = 9
+#== error
+# error: index 2 out of bounds for list of length 2
+#  --> err_index_assign.fox:2:3
+#   |
+# 2 | g[2][0] = 9
+#   | - ^ index 2
+#   | |
+#   | list of 2
+#   = hint: negative indices count from the end: `xs[-1]` is the last element

@@ -1,0 +1,8 @@
+(1..).map(.*2)
+#== error
+# error: `map` needs every element, but the range is unbounded
+#  --> err_unbounded.fox:1:1
+#   |
+# 1 | (1..).map(.*2)
+#   | ^^^^^ unbounded range
+#   = hint: limit it first with `take`, or search with `find`, `any` or `all`

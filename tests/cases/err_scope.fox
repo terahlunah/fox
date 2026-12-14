@@ -1,0 +1,9 @@
+if true { inner = 1 }
+inner
+#== error
+# error: unknown name `inner`
+#  --> err_scope.fox:2:1
+#   |
+# 2 | inner
+#   | ^^^^^ not defined
+#   = hint: names must be assigned before use; names created inside a `{...}` block or function stay local to it

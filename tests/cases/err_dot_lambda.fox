@@ -1,0 +1,19 @@
+[1, 2, 3].filter(.>1 and .<3)
+[1, 2, 3].map(.*2+1)
+#== error
+# error: a `.` lambda covers a single operation
+#  --> err_dot_lambda.fox:1:22
+#   |
+# 1 | [1, 2, 3].filter(.>1 and .<3)
+#   |                  --- ^^^
+#   |                  |
+#   |                  this lambda ends here
+#   = hint: write the whole expression in `{...}` form: `{$>1 and ...}`
+# error: a `.` lambda covers a single operation
+#  --> err_dot_lambda.fox:2:18
+#   |
+# 2 | [1, 2, 3].map(.*2+1)
+#   |               ---^
+#   |               |
+#   |               this lambda ends here
+#   = hint: write the whole expression in `{...}` form: `{$*2 + ...}`

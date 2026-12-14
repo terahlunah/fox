@@ -1,0 +1,43 @@
+# Top-level expressions print: strings raw, everything else as literals that re-parse.
+"plain"
+["quoted", 1, 2.0, nil, true]
+["a": "b", "c": [1, "d"]]
+@["s", 1]
+[:]
+[:0]
+[[]]
+nil
+3.0
+-0.5
+1..4
+"tab\tand \"quotes\" and \{braces}"
+["tab\tand \"quotes\" and \{braces}"]
+# Assignments, loops and `if` statements print nothing.
+x = 5
+for i in 0..2 { i }
+while false { 1 }
+if x > 10 { "big" }
+if x > 10 { "big" } else { "small" }
+# Builtins and lambdas print as opaque values.
+sum
+{$}
+# Statement values: blocks yield their last statement.
+y = if x > 1 { z = x * 2; z + 1 } else { 0 }
+y
+#== output
+# plain
+# ["quoted", 1, 2.0, nil, true]
+# ["a": "b", "c": [1, "d"]]
+# @["s", 1]
+# [:]
+# [:0]
+# [[]]
+# nil
+# 3.0
+# -0.5
+# 1..4
+# tab	and "quotes" and {braces}
+# ["tab\tand \"quotes\" and \{braces}"]
+# <builtin sum>
+# <func>
+# 11

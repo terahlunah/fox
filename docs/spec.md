@@ -1,0 +1,180 @@
+# Fox language reference
+
+Fox is a small, dynamically typed, interpreted language for solving Advent of Code puzzles concisely. A script reads one input string and prints results.
+
+```
+s = $$.paras.map(.ints.sum).sort.rev
+s[0]
+s.take(3).sum
+```
+
+## Running
+
+`fox script.fox input.txt` runs `script.fox` with the content of `input.txt` bound to `$$`; `fox script.fox -` reads it from stdin instead. With no input argument `$$` is `""` (stdin is never read implicitly). Scripts have no file or I/O access: input in, output out.
+
+## Lexical structure
+
+- Comments: `#` to end of line.
+- Statements are separated by newlines or `;`. A newline does not end a statement inside `()`, `[]`, after a binary operator, or before a line starting with `.` (so chains can span lines).
+- Identifiers: `[a-zA-Z_][a-zA-Z0-9_]*`. `_` alone is the wildcard pattern.
+- Keywords: `if else while for in break continue and or not true false nil`.
+- Numbers: `42`, `0x1f`, `0b101`, `1.5`. A float needs a leading digit (`0.5`, not `.5`): a leading `.` starts a lambda.
+- Strings: `"..."` only. Escapes: `\n \t \\ \" \{`. Interpolation: `"x={x+1}"`. A character is a string of length 1.
+- `$$` is the input. `$`, `$1`, `$2`, … are implicit lambda parameters.
+
+## Values
+
+| Type | Literal | Notes |
+|---|---|---|
+| nil | `nil` | Absence of a value. |
+| bool | `true` `false` | |
+| num | `42` `1.5` | See Numbers. |
+| str | `"abc"` | Immutable. |
+| list | `[1, 2]` `[]` | Also a point / vector (see Operators). |
+| dict | `[a: 1]` `[:]` `[:0]` | `[:v]` is an empty dict whose missing keys read as `v`. |
+| set | `@[1, 2]` `@[]` | |
+| range | `a..b` `a..=b` `a..` | Lazy; see Ranges. |
+| func | `{x: x*2}` | See Functions. Builtins are func values too. |
+
+All values have **value semantics**: assigning or passing a value copies it (cheaply, copy on first write). Mutating one variable never affects another. Equality (`==`) is structural, and any value can be a dict key or set element.
+
+Dicts and sets iterate in insertion order (removal keeps the order of the rest); `d.sort` gives a dict ordered by key. Equality ignores order.
+
+**Truthiness**: `nil`, `false`, `0`, `""`, `[]`, `[:]`, `@[]` and empty ranges are false; everything else is true. A func has no truth value: using one as a condition (`if`, `while`, `?:`, `and`/`or`/`not` operand) or as the result of a predicate (`filter`, `any`, `all`, `count`, `find`) is an error. *Why: a func in a condition is almost always a missing call or a nested `.` lambda.*
+
+**Ordering**: numbers by value, strings lexicographically, lists lexicographically. Comparing values of different types (other than numbers) is an error.
+
+### Numbers
+
+One `num` type with three internal representations, converted automatically:
+
+- Integers are i64; an operation that overflows promotes to a big integer, which demotes back when it fits.
+- A float operand makes the result a float.
+- `/` on two integers is floor division (`7/2 == 3`, `-7/2 == -4`). `//` is float division (`7//2 == 3.5`). *Why: AoC almost always wants integer division.*
+- `%` takes the sign of the divisor (`-1 % 5 == 4`). *Why: grid wrap-around.*
+
+### Ranges
+
+`a..b` (end excluded), `a..=b` (end included), `a..` (unbounded). A range with `b < a` is empty; use `.rev` to count down. A range stores no elements: `len`, `in`, indexing and `rev` are O(1). `(0..10).step(2)` is a range.
+
+Builtins taking a sequence accept any iterable: list, range, set, dict (keys), str (characters). Transforming builtins (`map`, `filter`, `sort`, …) return lists. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
+
+## Operators
+
+From lowest to highest precedence:
+
+| Operators | Associativity |
+|---|---|
+| `c ? a : b` | right |
+| `or` | left |
+| `and` | left |
+| `not` | prefix |
+| `== != < <= > >= in` `not in` | non-associative |
+| `??` | right |
+| `\|` | left |
+| `^` | left |
+| `&` | left |
+| `..` `..=` | non-associative |
+| `+ -` | left |
+| `* / // %` | left |
+| `-` (negation) | prefix |
+| `**` | right |
+| call `f(x)`, index `x[i]`, member `x.f` | left |
+
+`and`, `or`, `??` and `?:` short-circuit. `and`/`or` return the deciding operand (`x or 0`).
+
+`a ?? b` is `a` unless `a` is `nil`, then `b`.
+
+**Arithmetic on lists** is element-wise; a number operand is broadcast: `[1,2] + [0,1] == [1,3]`, `[1,2] * 3 == [3,6]`. Lists of different lengths are an error.
+
+`s * n` (or `n * s`) repeats a string: `"#" * 3 == "###"`.
+
+**`|`, `&`, `^`, `-` by type:**
+
+| | num | list / str | set | dict |
+|---|---|---|---|---|
+| `\|` | bitwise or | concatenation | union | merge, right wins |
+| `&` | bitwise and | | intersection | keys in both, left values |
+| `^` | bitwise xor | | symmetric difference | |
+| `-` | subtraction | element-wise (list) | difference | |
+
+`x in c`: element of a list, set or range; key of a dict; substring of a string.
+
+### Indexing
+
+- `xs[i]` on a list or string; a negative `i` counts from the end (`xs[-1]` is the last element). Out of bounds is an error.
+- `xs[a..b]` slices: a range as index returns a sub-list or substring. Negative bounds count from the end; `xs[-3..]` is the last three.
+- `d[k]` on a dict: the value, the dict's default if `k` is missing, or an error if it has none. `d.get(k)` returns `nil` instead.
+
+## Statements
+
+- **Expression**: a top-level expression statement prints its value; `if`, loops and assignments never print. Strings print raw; other values print as literals (`[1, 2]`, `["a": 1]`).
+- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &=`. `d[k] += 1` reads the default of a defaulted dict.
+- **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`.
+- **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields keys; `d.items` yields `[k, v]` pairs.
+- **`break`**, **`continue`**.
+
+Each block `{...}` is a scope. Assigning a name that exists in an enclosing block of the same function rebinds it; otherwise it creates a name local to the block. The loop pattern of `for` is local to the loop. A block's value is its last statement's value.
+
+Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length.
+
+## Functions
+
+```
+{x: x*2}            # one parameter
+{a, b: a+b}         # several parameters
+{[x, y]: x+y}       # parameters are patterns
+{$*2}               # implicit parameters: $ (= $1), $2, ...; arity = highest used
+{42}                # no header and no $: zero parameters
+.ints.sum           # leading dot: {$.ints.sum}
+.[1]                # {$[1]}
+.*2                 # {$*2}
+.len > 3*2          # {$.len > 3*2}
+.+                  # operator with no right operand: {$1+$2}
+```
+
+- A lambda's header is `pattern, ..., pattern:` directly after `{`. The body is a sequence of statements; its value is the last one's.
+- A leading-dot lambda covers a postfix chain (possibly empty: `.[1]`, `.f(x)`) and at most one binary operator with its right operand, parsed at that operator's precedence. It cannot be the left operand of another operator: `.>1 and .<3` and `.*2+1` are errors; write `{$>1 and $<3}`. *Why: a short form that stops after one operation is unambiguous at a glance.*
+- **Call**: `f(a, b)`. **Method call**: `a.f(b)` is `f(a, b)`; `a.f` is `f(a)`. `a.{...}` applies an inline lambda. Calling with the wrong number of arguments is an error.
+- **Named functions** are assignments: `sq = {$*$}`.
+- **Capture**: a lambda copies the local variables it uses when it is created. Top-level names are looked up when it is called, so recursion and mutual recursion work and functions may use globals defined later. A function cannot modify its caller's variables; it returns new values.
+
+```
+fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)})
+fib(90)
+```
+
+## Builtins
+
+Grouped by area; `x.f(a)` form shown.
+
+- **Parsing**: `s.lines` `s.paras` (blank-line separated blocks) `s.words` (whitespace separated) `s.chars` `s.ints` (all signed integers in `s`) `s.split(sep)` `s.grid` (dict `[[x, y]: char]`)
+- **Sequences**: `map(f)` `filter(f)` `reduce(f)` `fold(init, f)` `sum` `prod` `min` `max` `count(f)` `any(f)` `all(f)` `find(f)` `sort` `sortby(f)` (on a dict: by key, returning a dict; on a set: a set; otherwise a list) `rev` `take(n)` `drop(n)` `zip(ys)` `transpose` `windows(n)` `chunks(n)` `enum` (`[i, x]` pairs) `len` `idx(x)` (index of `x` in a list or str, key of value `x` in a dict, or `nil`)
+- **Grouping**: `group(f)` (dict of lists) `freq` (dict of counts) `uniq` `keys` `vals` `items` `get(k)` `set` (to set) `list` (to list)
+- **Strings**: `trim` `replace(a, b)` `join(sep)` `starts(s)` `ends(s)` `upper` `lower` `ord` `chr` `str` `num`
+- **Math**: `abs` `sign` `gcd` `lcm` `float` `sqrt` `floor` `ceil` `round`
+- **Combinatorics**: `perms` `combs(k)` `cross(ys)` (Cartesian product; `zip` pairs by position)
+- **Grids**: `ortho` (the 2N orthogonal neighbors of an N-dimensional point) `ring` (all 3^N−1 neighbors); in 2D, clockwise from up (`[0, -1]`)
+- **Output**: `print(x)` (writes `x` to stdout like a top-level statement, returns nil) `dbg(x)` (writes `[line N] x` to stderr, returns `x`)
+- **Higher-order**: `memo(f)` `bfs(start, next)` `dijkstra(start, next)` (both return a dict of distances from `start`; `next` returns neighbors, `[node, cost]` pairs for `dijkstra`)
+
+## Errors
+
+Parse and runtime errors stop the script with exit code 1 (output printed before the error is kept). Every error shows what went wrong, where, and when possible why and how to fix it:
+
+```
+error: cannot add list and str
+ --> day5.fox:3:14
+  |
+3 | x = stacks + line
+  |     ------ ^ ---- str
+  |     |
+  |     list
+  = hint: `|` concatenates; `+` is element-wise on lists
+```
+
+- The location is the exact span of the offending expression, with labeled secondary spans when several values are involved.
+- Values in messages show their type and a short, truncated rendering (`[1, 2, 3, …] (list of 120)`).
+- Runtime errors inside functions add a short call trace: the calls leading to the error, innermost first, with repeated frames collapsed (`fib (×85)`).
+- Parse errors name what was expected and what was found (`expected ')' to close '(' at 2:5, found newline`), and the parser reports one error per statement rather than a cascade.
+- Common mistakes get a targeted hint: unknown name (closest existing name or builtin), wrong argument count (the function's parameters), missing dict key (whether the dict has a default; `get`), `.5` literal, `=` vs `==` in a condition.

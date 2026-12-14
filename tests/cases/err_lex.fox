@@ -1,0 +1,36 @@
+x = .5 + 1
+s = "bad \q escape"
+big = 99999999999999999999
+ok = !x
+@oops
+#== error
+# error: `.5` is not a valid number
+#  --> err_lex.fox:1:5
+#   |
+# 1 | x = .5 + 1
+#   |     ^^
+#   = hint: a float needs a leading digit: `0.5`; a leading `.` starts a lambda
+# error: unknown escape `\q`
+#  --> err_lex.fox:2:10
+#   |
+# 2 | s = "bad \q escape"
+#   |          ^^
+#   = hint: escapes are `\n \t \\ \" \{`
+# error: integer literal out of range
+#  --> err_lex.fox:3:7
+#   |
+# 3 | big = 99999999999999999999
+#   |       ^^^^^^^^^^^^^^^^^^^^
+#   = hint: big integers are not supported yet
+# error: unexpected character `!`
+#  --> err_lex.fox:4:6
+#   |
+# 4 | ok = !x
+#   |      ^
+#   = hint: use `not` for negation and `!=` for inequality
+# error: unexpected character `@`
+#  --> err_lex.fox:5:1
+#   |
+# 5 | @oops
+#   | ^
+#   = hint: `@` only starts a set literal: `@[1, 2]`

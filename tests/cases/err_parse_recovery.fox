@@ -1,0 +1,82 @@
+# One error per statement; parsing resumes at the next statement.
+a = (1 + 2
+b = [1, 2 3]
+c = 5 5
+if c = 3 { 1 }
+d = 1 < 2 < 3
+e = {x: x +}
+else { 2 }
+break
+f = $ + 1
+h = 1 +* 2
+g = [1, 2].map(
+fine = 10
+fine
+#== error
+# error: expected ')' to close '(' at 2:5, found newline
+#  --> err_parse_recovery.fox:2:11
+#   |
+# 2 | a = (1 + 2
+#   |     -     ^ expected ')'
+#   |     |
+#   |     '(' opened here
+# error: expected ']' to close '[' at 3:5, found number 3
+#  --> err_parse_recovery.fox:3:11
+#   |
+# 3 | b = [1, 2 3]
+#   |     -     ^ expected ']'
+#   |     |
+#   |     '[' opened here
+#   = hint: separate elements with ','
+# error: expected newline or ';' after the statement, found number 5
+#  --> err_parse_recovery.fox:4:7
+#   |
+# 4 | c = 5 5
+#   |       ^ expected newline or ';' after the statement
+# error: expected '{' after the if condition, found '='
+#  --> err_parse_recovery.fox:5:6
+#   |
+# 5 | if c = 3 { 1 }
+#   |      ^ expected '{' after the if condition
+#   = hint: `=` assigns; use `==` to compare
+# error: comparison operators cannot be chained
+#  --> err_parse_recovery.fox:6:11
+#   |
+# 6 | d = 1 < 2 < 3
+#   |           ^
+#   = hint: combine comparisons with `and`: `a < b and b < c`
+# error: expected an expression, found '}'
+#  --> err_parse_recovery.fox:7:12
+#   |
+# 7 | e = {x: x +}
+#   |            ^ expected an expression
+# error: unexpected 'else'
+#  --> err_parse_recovery.fox:8:1
+#   |
+# 8 | else { 2 }
+#   | ^^^^ no `if` to attach to
+#   = hint: `else` must follow the closing `}` of an `if` on the same line
+# error: `break` outside of a loop
+#  --> err_parse_recovery.fox:9:1
+#   |
+# 9 | break
+#   | ^^^^^
+#   = hint: `break` and `continue` only work directly inside `while` and `for` bodies
+# error: `$` outside of a lambda
+#   --> err_parse_recovery.fox:10:5
+#    |
+# 10 | f = $ + 1
+#    |     ^
+#    = hint: `$` is the implicit parameter of `{...}` and leading-dot lambdas; `$$` is the input
+# error: expected an expression, found '*'
+#   --> err_parse_recovery.fox:11:8
+#    |
+# 11 | h = 1 +* 2
+#    |        ^ expected an expression
+# error: expected ')' to close '(' at 12:15, found '='
+#   --> err_parse_recovery.fox:13:6
+#    |
+# 12 | g = [1, 2].map(
+#    |               - '(' opened here
+# 13 | fine = 10
+#    |      ^ expected ')'

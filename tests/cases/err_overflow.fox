@@ -1,0 +1,11 @@
+big = 3037000500
+big * big
+#== error
+# error: integer overflow
+#  --> err_overflow.fox:2:5
+#   |
+# 2 | big * big
+#   | --- ^ --- num 3037000500
+#   | |
+#   | num 3037000500
+#   = hint: big integers are not supported yet

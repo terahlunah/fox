@@ -1,0 +1,40 @@
+# Ranges are lazy: unbounded ones work with short-circuiting builtins.
+(1..).find(.*$ > 50)
+(1..).any(.>100)
+(1..).all(.<5)
+(1..).take(3)
+(5..).drop(2).take(2)
+(1..).zip("abc")
+# Huge ranges cost nothing for `len`, `in`, indexing and `rev`.
+r = 0..1000000000000
+[r.len, 999999999999 in r, 1000000000000 in r, -1 in r, r[-1], r[12345]]
+r.rev.take(2)
+(0..1000000000000).step(7).drop(3).take(2)
+# Bounds: exclusive, inclusive, empty, and stepped.
+[(1..4).len, (1..=4).len, (4..1).len, (3..3).len, (3..=3).len]
+(1..4).list
+(1..=4).list
+(5..1).list
+(0..10).step(3).list
+(0..10).step(3).rev.list
+(10..0).list
+[(2..9).step(3).len, 8 in (2..9).step(3), 5 in (2..9).step(3), 6 in (2..9).step(3)]
+# Ranges as iterables.
+for i in (1..=3).rev { i }
+total = 0
+for i in 0..5 { total += i }
+total
+sum(1..=100)
+# Equal ranges are equal; empty ranges are all equal and false.
+[1..3 == 1..3, 1..3 == [1, 2], (4..1) == (9..2), (4..1) ? "yes" : "no", 1..3 ? "yes" : "no"]
+# Negative bounds work for ranges as values.
+(-3..2).list
+#== error
+# error: a `.` lambda covers a single operation
+#  --> ranges.fox:2:16
+#   |
+# 2 | (1..).find(.*$ > 50)
+#   |            --- ^
+#   |            |
+#   |            this lambda ends here
+#   = hint: write the whole expression in `{...}` form: `{$*$ > ...}`

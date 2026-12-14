@@ -1,0 +1,68 @@
+# Assigning a name that exists in an enclosing block rebinds it; otherwise the name is local
+# to the block and disappears with it.
+total = 0
+for i in 1..4 { total += i }
+total
+n = 0
+if true { n = 5 }
+n
+while n < 8 {
+  fresh = n * 2
+  n += 1
+}
+n
+# The loop pattern is local to the loop and shadows an outer name without touching it.
+r = 100
+for r in 0..3 { r }
+r
+for [a, b] in [[1, 2], [3, 4]] { total += a * b }
+total
+# Blocks are scopes of their own: a name created in one block does not leak to its sibling.
+if true { tmp = 1 }
+if true { tmp = 2; tmp }
+# Top-level names are looked up when a function is called: later definitions and
+# mutual recursion work, and reassignment is seen.
+is_even = {n: n == 0 ? true : is_odd(n - 1)}
+is_odd = {n: n == 0 ? false : is_even(n - 1)}
+[is_even(10), is_odd(7)]
+use_later = {late * 2}
+late = 21
+use_later()
+late = 50
+use_later()
+# Locals of a creating function are captured when the lambda is created.
+make_adder = {k: {x: x + k}}
+add3 = make_adder(3)
+add10 = make_adder(10)
+[add3(1), add10(1)]
+make_counter = {start: c = start; step = {c}; c = c + 100; step}
+make_counter(1)()
+# A function cannot modify global or caller variables: assignment creates a local.
+counter = 0
+bump_counter = {counter += 1; counter}
+[bump_counter(), bump_counter(), counter]
+shadow = {late: late + 1}
+[shadow(1), late]
+# Index assignment on a global inside a function works on a local copy.
+shared = [1, 2]
+poke = {shared[0] = 9; shared}
+[poke(), shared]
+# A name assigned in a loop body at top level is a block-local; a lambda made there captures it.
+fs = []
+for i in 0..3 { fs |= [{i * 10}] }
+fs.map({f: f()})
+#== output
+# 6
+# 5
+# 8
+# 100
+# 20
+# [true, true]
+# 42
+# 100
+# [4, 11]
+# 1
+# [1, 1, 0]
+# [2, 50]
+# [[9, 2], [1, 2]]
+# [0, 10, 20]

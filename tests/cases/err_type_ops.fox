@@ -1,0 +1,16 @@
+stacks = [1, 2]
+line = "ab"
+"output before the error is kept"
+x = stacks + line
+"never printed"
+#== output
+# output before the error is kept
+#== error
+# error: cannot add list and str
+#  --> err_type_ops.fox:4:12
+#   |
+# 4 | x = stacks + line
+#   |     ------ ^ ---- str
+#   |     |
+#   |     list
+#   = hint: `|` concatenates; `+` is element-wise on lists

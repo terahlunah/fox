@@ -1,0 +1,9 @@
+[package]
+name = "fox"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Insertion-ordered hash map/set: dicts and sets iterate in insertion order.
+indexmap = "2.15.0"

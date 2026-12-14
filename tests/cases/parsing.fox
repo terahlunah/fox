@@ -1,0 +1,33 @@
+# The input is bound to `$$`.
+$$.lines.len
+$$.lines.map(.ints)
+$$.paras.map(.lines.map(.ints.sum).sum)
+$$.words.len
+# `ints` finds signed integers; a minus right after a letter or digit is not a sign.
+"x=-5, y=3 z=-12 a-3 4-7 p -9".ints
+"no numbers".ints
+"1.5".ints
+# `grid` is a dict from [x, y] (column, row) to the character.
+g = "#.\n.#\n..".grid
+[g.len, g[[0, 0]], g[[1, 1]], g[[1, 2]], g.get([2, 0])]
+g.keys.filter({[x, y]: g[[x, y]] == "#"})
+$$.lines.map(.words.len)
+#== input
+# 10 20
+# -3 x7
+#
+# 1
+# 2
+#
+# 100
+#== output
+# 7
+# [[10, 20], [-3, 7], [], [1], [2], [], [100]]
+# [34, 3, 100]
+# 7
+# [-5, 3, -12, 3, 4, 7, -9]
+# []
+# [1, 5]
+# [6, "#", "#", ".", nil]
+# [[0, 0], [1, 1]]
+# [2, 2, 0, 1, 1, 0, 1]

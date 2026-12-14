@@ -1,0 +1,1153 @@
+//! Pratt parser with statement-level error recovery.
+//!
+//! Newlines arrive as tokens. Inside `()`/`[]` the parser skips them transparently (`nl_depth`),
+//! and a `{}` block resets that, so lambdas inside list literals see newlines again.
+
+use std::{collections::HashMap, rc::Rc};
+
+use crate::{
+    ast::*,
+    diag::{Diag, Span, line_col},
+    lexer::{StrPart, Tok, Token},
+};
+
+type PResult<T> = Result<T, Diag>;
+
+// Binding levels, higher binds tighter. Ternary is level 1, `not` 4 (operand: comparisons),
+// negation 13 (operand: `**`).
+const LVL_OR: u8 = 2;
+const LVL_AND: u8 = 3;
+const LVL_CMP: u8 = 5;
+const LVL_COALESCE: u8 = 6;
+const LVL_RANGE: u8 = 10;
+const LVL_ADD: u8 = 11;
+const LVL_POW: u8 = 14;
+
+pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
+    let mut p = Parser {
+        src,
+        toks,
+        pos: 0,
+        nl_depth: 0,
+        loop_depth: 0,
+        frames: Vec::new(),
+        names: HashMap::new(),
+        errors: Vec::new(),
+    };
+    let stmts = p.stmts(true);
+    if p.errors.is_empty() {
+        Ok(Program { stmts })
+    } else {
+        Err(p.errors)
+    }
+}
+
+/// A lambda being parsed: tracks implicit parameter use and the names its body mentions.
+struct LFrame {
+    explicit: bool,
+    max_param: u32,
+    uses: Vec<Name>,
+}
+
+struct Parser<'a> {
+    src: &'a str,
+    toks: Vec<Token>,
+    pos: usize,
+    /// > 0 inside `()`/`[]`: newlines are insignificant.
+    nl_depth: u32,
+    loop_depth: u32,
+    frames: Vec<LFrame>,
+    names: HashMap<String, Name>,
+    errors: Vec<Diag>,
+}
+
+fn mk(kind: ExprKind, span: Span) -> Expr {
+    Expr { kind, span }
+}
+
+/// Binary operator tokens with their level and associativity (right = true).
+fn binop(t: &Tok) -> Option<(BinOp, u8, bool)> {
+    Some(match t {
+        Tok::Or => (BinOp::Or, LVL_OR, false),
+        Tok::And => (BinOp::And, LVL_AND, false),
+        Tok::EqEq => (BinOp::Eq, LVL_CMP, false),
+        Tok::NotEq => (BinOp::Ne, LVL_CMP, false),
+        Tok::Lt => (BinOp::Lt, LVL_CMP, false),
+        Tok::Le => (BinOp::Le, LVL_CMP, false),
+        Tok::Gt => (BinOp::Gt, LVL_CMP, false),
+        Tok::Ge => (BinOp::Ge, LVL_CMP, false),
+        Tok::In => (BinOp::In, LVL_CMP, false),
+        Tok::Coalesce => (BinOp::Coalesce, LVL_COALESCE, true),
+        Tok::Pipe => (BinOp::BitOr, 7, false),
+        Tok::Caret => (BinOp::BitXor, 8, false),
+        Tok::Amp => (BinOp::BitAnd, 9, false),
+        Tok::Plus => (BinOp::Add, LVL_ADD, false),
+        Tok::Minus => (BinOp::Sub, LVL_ADD, false),
+        Tok::Star => (BinOp::Mul, 12, false),
+        Tok::Slash => (BinOp::Div, 12, false),
+        Tok::SlashSlash => (BinOp::FDiv, 12, false),
+        Tok::Percent => (BinOp::Rem, 12, false),
+        Tok::StarStar => (BinOp::Pow, LVL_POW, true),
+        _ => return None,
+    })
+}
+
+fn starts_expr(t: &Tok) -> bool {
+    matches!(
+        t,
+        Tok::Int(_)
+            | Tok::Float(_)
+            | Tok::Str(_)
+            | Tok::Ident(_)
+            | Tok::Param(_)
+            | Tok::Input
+            | Tok::True
+            | Tok::False
+            | Tok::Nil
+            | Tok::LParen
+            | Tok::LBracket
+            | Tok::AtBracket
+            | Tok::Minus
+            | Tok::Not
+            | Tok::If
+    )
+}
+
+impl Parser<'_> {
+    // ---- token access ----
+
+    /// Index of the next significant token.
+    fn idx(&self) -> usize {
+        let mut i = self.pos;
+        if self.nl_depth > 0 {
+            while self.toks[i].kind == Tok::Newline {
+                i += 1;
+            }
+        }
+        i
+    }
+
+    fn peek(&self) -> &Tok {
+        &self.toks[self.idx()].kind
+    }
+
+    fn peek_span(&self) -> Span {
+        self.toks[self.idx()].span
+    }
+
+    fn next(&mut self) -> Token {
+        let i = self.idx();
+        if self.toks[i].kind != Tok::Eof {
+            self.pos = i + 1;
+        } else {
+            self.pos = i;
+        }
+        self.toks[i].clone()
+    }
+
+    fn eat(&mut self, t: &Tok) -> bool {
+        if self.peek() == t {
+            self.next();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn skip_newlines(&mut self) {
+        while self.toks[self.pos].kind == Tok::Newline {
+            self.pos += 1;
+        }
+    }
+
+    fn intern(&mut self, s: &str) -> Name {
+        if let Some(n) = self.names.get(s) {
+            return n.clone();
+        }
+        let n: Name = Rc::from(s);
+        self.names.insert(s.to_string(), n.clone());
+        n
+    }
+
+    fn record_use(&mut self, n: &Name) {
+        for f in &mut self.frames {
+            if !f.uses.iter().any(|u| u == n) {
+                f.uses.push(n.clone());
+            }
+        }
+    }
+
+    /// The offending token for "expected X, found Y": a newline when one was skipped over.
+    fn found(&self) -> (String, Span) {
+        let i = self.idx();
+        if i > self.pos {
+            ("newline".into(), self.toks[self.pos].span)
+        } else {
+            (self.toks[i].kind.describe(), self.toks[i].span)
+        }
+    }
+
+    fn expected(&self, what: &str) -> Diag {
+        let (found, span) = self.found();
+        Diag::new(format!("expected {what}, found {found}"), span)
+            .primary_text(format!("expected {what}"))
+    }
+
+    fn expect(&mut self, t: &Tok, what: &str) -> PResult<Span> {
+        if self.peek() == t {
+            Ok(self.next().span)
+        } else {
+            Err(self.expected(what))
+        }
+    }
+
+    fn expect_closer(
+        &mut self,
+        close: Tok,
+        open: Span,
+        open_ch: &str,
+        close_ch: &str,
+        commas: bool,
+    ) -> PResult<Span> {
+        let i = self.idx();
+        if self.toks[i].kind == close {
+            return Ok(self.next().span);
+        }
+        let (found, span) = self.found();
+        let newline = i > self.pos;
+        let (l, c) = line_col(self.src, open.start);
+        let mut d = Diag::new(
+            format!("expected '{close_ch}' to close '{open_ch}' at {l}:{c}, found {found}"),
+            span,
+        )
+        .primary_text(format!("expected '{close_ch}'"))
+        .label(open, format!("'{open_ch}' opened here"));
+        if commas && !newline && starts_expr(&self.toks[i].kind) {
+            d = d.hint("separate elements with ','");
+        }
+        Err(d)
+    }
+
+    // ---- statements ----
+
+    /// Parses statements until `}` (blocks) or end of file, recording one error per bad statement.
+    fn stmts(&mut self, top: bool) -> Vec<Expr> {
+        let mut out = Vec::new();
+        loop {
+            self.nl_depth = 0;
+            while matches!(self.toks[self.pos].kind, Tok::Newline | Tok::Semi) {
+                self.pos += 1;
+            }
+            match self.toks[self.pos].kind {
+                Tok::Eof => break,
+                Tok::RBrace if !top => break,
+                _ => {}
+            }
+            let start = self.pos;
+            let (nframes, nloops) = (self.frames.len(), self.loop_depth);
+            let r = self.statement().and_then(|e| {
+                self.end_of_statement()?;
+                Ok(e)
+            });
+            match r {
+                Ok(e) => out.push(e),
+                Err(d) => {
+                    self.errors.push(d);
+                    self.frames.truncate(nframes);
+                    self.loop_depth = nloops;
+                    self.nl_depth = 0;
+                    self.sync();
+                    if self.pos == start && self.toks[self.pos].kind != Tok::Eof {
+                        self.pos += 1;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn end_of_statement(&mut self) -> PResult<()> {
+        match self.peek() {
+            Tok::Newline | Tok::Semi | Tok::Eof | Tok::RBrace => Ok(()),
+            _ => Err(self.expected("newline or ';' after the statement")),
+        }
+    }
+
+    /// Skips to the next statement boundary, balancing brackets; a `}` that closes an
+    /// enclosing block stops the skip.
+    fn sync(&mut self) {
+        let mut depth = 0usize;
+        loop {
+            match self.toks[self.pos].kind {
+                Tok::Eof => return,
+                Tok::Newline | Tok::Semi if depth == 0 => return,
+                Tok::LParen | Tok::LBracket | Tok::AtBracket | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBracket => depth = depth.saturating_sub(1),
+                Tok::RBrace => {
+                    if depth == 0 {
+                        return;
+                    }
+                    depth -= 1;
+                }
+                _ => {}
+            }
+            self.pos += 1;
+        }
+    }
+
+    fn statement(&mut self) -> PResult<Expr> {
+        let start = self.peek_span();
+        match self.peek() {
+            Tok::While => {
+                self.next();
+                let cond = self.expr()?;
+                let body = self.loop_body("while")?;
+                let span = start.to(body.span);
+                Ok(mk(
+                    ExprKind::While {
+                        cond: Box::new(cond),
+                        body,
+                    },
+                    span,
+                ))
+            }
+            Tok::For => {
+                self.next();
+                let pat = self.pattern()?;
+                self.expect(&Tok::In, "'in' after the loop pattern")?;
+                let iter = self.expr()?;
+                let body = self.loop_body("for")?;
+                let span = start.to(body.span);
+                Ok(mk(
+                    ExprKind::For {
+                        pat,
+                        iter: Box::new(iter),
+                        body,
+                    },
+                    span,
+                ))
+            }
+            Tok::Break | Tok::Continue => {
+                let is_break = *self.peek() == Tok::Break;
+                let kw = if is_break { "break" } else { "continue" };
+                self.next();
+                if self.loop_depth == 0 {
+                    return Err(Diag::new(format!("`{kw}` outside of a loop"), start).hint(
+                        "`break` and `continue` only work directly inside `while` and `for` bodies",
+                    ));
+                }
+                Ok(mk(
+                    if is_break {
+                        ExprKind::Break
+                    } else {
+                        ExprKind::Continue
+                    },
+                    start,
+                ))
+            }
+            _ => {
+                let e = self.expr()?;
+                let op = match self.peek() {
+                    Tok::Eq => None,
+                    Tok::PlusEq => Some(BinOp::Add),
+                    Tok::MinusEq => Some(BinOp::Sub),
+                    Tok::StarEq => Some(BinOp::Mul),
+                    Tok::SlashEq => Some(BinOp::Div),
+                    Tok::PipeEq => Some(BinOp::BitOr),
+                    Tok::AmpEq => Some(BinOp::BitAnd),
+                    _ => return Ok(e),
+                };
+                let op_span = self.next().span;
+                self.skip_newlines();
+                let target = self.target(e, op.is_some(), op_span)?;
+                let mut value = self.expr()?;
+                if let (Target::Pattern(Pattern::Name(n, _)), ExprKind::Lambda(def)) =
+                    (&target, &mut value.kind)
+                    && let Some(d) = Rc::get_mut(def)
+                {
+                    d.name = Some(n.clone());
+                }
+                let span = start.to(value.span);
+                Ok(mk(
+                    ExprKind::Assign {
+                        target,
+                        op,
+                        value: Box::new(value),
+                    },
+                    span,
+                ))
+            }
+        }
+    }
+
+    fn loop_body(&mut self, kw: &str) -> PResult<Block> {
+        self.loop_depth += 1;
+        let r = self.block_after(kw);
+        self.loop_depth -= 1;
+        r
+    }
+
+    /// Converts a parsed expression into an assignment target.
+    fn target(&mut self, e: Expr, compound: bool, op_span: Span) -> PResult<Target> {
+        let span = e.span;
+        match e.kind {
+            ExprKind::Name(n) => {
+                if n.starts_with('$') {
+                    return Err(Diag::new("cannot assign to an implicit parameter", span));
+                }
+                Ok(Target::Pattern(if &*n == "_" {
+                    Pattern::Wild(span)
+                } else {
+                    Pattern::Name(n, span)
+                }))
+            }
+            ExprKind::List(_) => {
+                if compound {
+                    return Err(Diag::new(
+                        "compound assignment needs a single name or index target",
+                        span,
+                    )
+                    .label(op_span, "compound operator"));
+                }
+                Ok(Target::Pattern(self.pattern_from_expr(e)?))
+            }
+            ExprKind::Index { .. } => {
+                let mut indices = Vec::new();
+                let mut cur = e;
+                loop {
+                    match cur.kind {
+                        ExprKind::Index { base, index } => {
+                            indices.push(*index);
+                            cur = *base;
+                        }
+                        ExprKind::Name(name) => {
+                            indices.reverse();
+                            return Ok(Target::Index {
+                                name,
+                                name_span: cur.span,
+                                indices,
+                            });
+                        }
+                        _ => {
+                            return Err(Diag::new("invalid assignment target", span)
+                                .hint("only `name[i][j] = v` can assign through an index"));
+                        }
+                    }
+                }
+            }
+            _ => Err(Diag::new("invalid assignment target", span)
+                .primary_text("cannot assign to this")
+                .hint("assign to a name, a pattern like `[a, b]`, or an index like `xs[i]`")),
+        }
+    }
+
+    fn pattern_from_expr(&mut self, e: Expr) -> PResult<Pattern> {
+        let span = e.span;
+        match e.kind {
+            ExprKind::Name(n) if !n.starts_with('$') => Ok(if &*n == "_" {
+                Pattern::Wild(span)
+            } else {
+                Pattern::Name(n, span)
+            }),
+            ExprKind::List(items) => Ok(Pattern::List(
+                items
+                    .into_iter()
+                    .map(|i| self.pattern_from_expr(i))
+                    .collect::<PResult<_>>()?,
+                span,
+            )),
+            _ => Err(Diag::new("invalid pattern", span)
+                .primary_text("expected a name, `_` or `[...]`")
+                .hint("patterns are names, `_`, or lists of patterns")),
+        }
+    }
+
+    // ---- patterns ----
+
+    fn pattern(&mut self) -> PResult<Pattern> {
+        let sp = self.peek_span();
+        match self.peek().clone() {
+            Tok::Ident(n) => {
+                self.next();
+                Ok(if n == "_" {
+                    Pattern::Wild(sp)
+                } else {
+                    Pattern::Name(self.intern(&n), sp)
+                })
+            }
+            Tok::LBracket => {
+                self.next();
+                self.nl_depth += 1;
+                let r = self.pattern_list(sp);
+                self.nl_depth -= 1;
+                r
+            }
+            _ => Err(self.expected("a pattern (name, `_` or `[...]`)")),
+        }
+    }
+
+    fn pattern_list(&mut self, open: Span) -> PResult<Pattern> {
+        let mut ps = Vec::new();
+        while *self.peek() != Tok::RBracket {
+            ps.push(self.pattern()?);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        let close = self.expect_closer(Tok::RBracket, open, "[", "]", true)?;
+        Ok(Pattern::List(ps, open.to(close)))
+    }
+
+    /// Lambda header `p, p:` directly after `{`; rewinds and returns `None` if it is not one.
+    fn try_header(&mut self) -> Option<Vec<Pattern>> {
+        let save = (self.pos, self.errors.len());
+        let mut ps = Vec::new();
+        while let Ok(p) = self.pattern() {
+            ps.push(p);
+            if self.eat(&Tok::Comma) {
+                continue;
+            }
+            if self.eat(&Tok::Colon) {
+                return Some(ps);
+            }
+            break;
+        }
+        self.pos = save.0;
+        self.errors.truncate(save.1);
+        None
+    }
+
+    // ---- expressions ----
+
+    fn expr(&mut self) -> PResult<Expr> {
+        self.bp(0)
+    }
+
+    fn bp(&mut self, min: u8) -> PResult<Expr> {
+        let left = self.prefix()?;
+        self.infix(left, min)
+    }
+
+    fn infix(&mut self, mut left: Expr, min: u8) -> PResult<Expr> {
+        loop {
+            let tok = self.peek().clone();
+            if tok == Tok::Question {
+                if min > 1 {
+                    break;
+                }
+                self.next();
+                self.skip_newlines();
+                let then = self.bp(0)?;
+                self.skip_newlines();
+                self.expect(&Tok::Colon, "':' in the ternary expression")?;
+                self.skip_newlines();
+                let els = self.bp(1)?;
+                let span = left.span.to(els.span);
+                left = mk(
+                    ExprKind::Ternary(Box::new(left), Box::new(then), Box::new(els)),
+                    span,
+                );
+                continue;
+            }
+            let op_span = self.peek_span();
+            if matches!(tok, Tok::DotDot | Tok::DotDotEq) {
+                if LVL_RANGE < min {
+                    break;
+                }
+                self.next();
+                let inclusive = tok == Tok::DotDotEq;
+                let end = if inclusive || starts_expr(self.peek()) {
+                    self.skip_newlines();
+                    Some(Box::new(self.bp(LVL_ADD)?))
+                } else {
+                    None
+                };
+                let span = left
+                    .span
+                    .to(end.as_ref().map(|e| e.span).unwrap_or(op_span));
+                left = mk(
+                    ExprKind::Range {
+                        start: Box::new(left),
+                        end,
+                        inclusive,
+                    },
+                    span,
+                );
+                if matches!(self.peek(), Tok::DotDot | Tok::DotDotEq) {
+                    return Err(Diag::new("ranges cannot be chained", self.peek_span())
+                        .hint("parenthesize one side: `(a..b)`"));
+                }
+                continue;
+            }
+            let Some((op, lvl, right)) = self.peek_binop() else {
+                break;
+            };
+            if lvl < min {
+                break;
+            }
+            left = self.binary(left, op, lvl, right)?;
+            if lvl == LVL_CMP && self.peek_binop().is_some_and(|b| b.1 == LVL_CMP) {
+                return Err(
+                    Diag::new("comparison operators cannot be chained", self.peek_span())
+                        .hint("combine comparisons with `and`: `a < b and b < c`"),
+                );
+            }
+        }
+        Ok(left)
+    }
+
+    /// The binary operator at the cursor, including the two-token `not in`.
+    fn peek_binop(&self) -> Option<(BinOp, u8, bool)> {
+        let tok = self.peek();
+        if *tok == Tok::Not
+            && self
+                .toks
+                .get(self.idx() + 1)
+                .is_some_and(|t| t.kind == Tok::In)
+        {
+            return Some((BinOp::NotIn, LVL_CMP, false));
+        }
+        binop(tok)
+    }
+
+    /// Consumes the operator at the cursor and its right operand.
+    fn binary(&mut self, left: Expr, op: BinOp, lvl: u8, right: bool) -> PResult<Expr> {
+        let mut op_span = self.next().span;
+        if op == BinOp::NotIn {
+            op_span = op_span.to(self.next().span);
+        }
+        self.skip_newlines();
+        let rhs = self.bp(if right { lvl } else { lvl + 1 })?;
+        let span = left.span.to(rhs.span);
+        Ok(mk(
+            ExprKind::Binary {
+                op,
+                lhs: Box::new(left),
+                rhs: Box::new(rhs),
+                op_span,
+            },
+            span,
+        ))
+    }
+
+    fn prefix(&mut self) -> PResult<Expr> {
+        let sp = self.peek_span();
+        match self.peek() {
+            Tok::Minus => {
+                self.next();
+                self.skip_newlines();
+                let x = self.bp(LVL_POW)?;
+                let span = sp.to(x.span);
+                Ok(match x.kind {
+                    ExprKind::Int(n) if n.checked_neg().is_some() => mk(ExprKind::Int(-n), span),
+                    ExprKind::Float(n) => mk(ExprKind::Float(-n), span),
+                    _ => mk(ExprKind::Unary(UnOp::Neg, Box::new(x)), span),
+                })
+            }
+            Tok::Not => {
+                self.next();
+                self.skip_newlines();
+                let x = self.bp(LVL_CMP)?;
+                let span = sp.to(x.span);
+                Ok(mk(ExprKind::Unary(UnOp::Not, Box::new(x)), span))
+            }
+            Tok::Dot => self.dot_lambda(),
+            _ => {
+                let p = self.primary()?;
+                self.postfix(p)
+            }
+        }
+    }
+
+    fn name_expr(&mut self, s: &str, span: Span) -> Expr {
+        let n = self.intern(s);
+        self.record_use(&n);
+        mk(ExprKind::Name(n), span)
+    }
+
+    fn primary(&mut self) -> PResult<Expr> {
+        let t = self.peek().clone();
+        let sp = self.peek_span();
+        match t {
+            Tok::Int(n) => {
+                self.next();
+                Ok(mk(ExprKind::Int(n), sp))
+            }
+            Tok::Float(n) => {
+                self.next();
+                Ok(mk(ExprKind::Float(n), sp))
+            }
+            Tok::True | Tok::False => {
+                self.next();
+                Ok(mk(ExprKind::Bool(t == Tok::True), sp))
+            }
+            Tok::Nil => {
+                self.next();
+                Ok(mk(ExprKind::Nil, sp))
+            }
+            Tok::Input => {
+                self.next();
+                Ok(mk(ExprKind::Input, sp))
+            }
+            Tok::Ident(s) => {
+                self.next();
+                Ok(self.name_expr(&s, sp))
+            }
+            Tok::Param(n) => {
+                self.next();
+                match self.frames.last_mut() {
+                    None => Err(Diag::new("`$` outside of a lambda", sp)
+                        .hint("`$` is the implicit parameter of `{...}` and leading-dot lambdas; `$$` is the input")),
+                    Some(f) if f.explicit => Err(Diag::new("`$` in a lambda with named parameters", sp)
+                        .hint("use the parameter names, or drop the header to use `$`")),
+                    Some(f) => {
+                        f.max_param = f.max_param.max(n);
+                        let n = self.intern(&format!("${n}"));
+                        Ok(mk(ExprKind::Name(n), sp))
+                    }
+                }
+            }
+            Tok::Str(parts) => {
+                self.next();
+                self.string(parts, sp)
+            }
+            Tok::LParen => {
+                self.next();
+                self.nl_depth += 1;
+                let r = self.group(sp);
+                self.nl_depth -= 1;
+                r
+            }
+            Tok::LBracket => {
+                self.next();
+                self.nl_depth += 1;
+                let r = self.bracket(sp);
+                self.nl_depth -= 1;
+                r
+            }
+            Tok::AtBracket => {
+                self.next();
+                self.nl_depth += 1;
+                let r = self.set(sp);
+                self.nl_depth -= 1;
+                r
+            }
+            Tok::LBrace => self.lambda(),
+            Tok::If => self.if_expr(),
+            Tok::While | Tok::For | Tok::Break | Tok::Continue => Err(Diag::new(
+                format!("{} is a statement, not an expression", t.describe()),
+                sp,
+            )
+            .hint("loops and `break`/`continue` can only appear as statements")),
+            Tok::Else => Err(Diag::new("unexpected 'else'", sp)
+                .primary_text("no `if` to attach to")
+                .hint("`else` must follow the closing `}` of an `if` on the same line")),
+            _ => Err(self.expected("an expression")),
+        }
+    }
+
+    fn string(&mut self, parts: Vec<StrPart>, sp: Span) -> PResult<Expr> {
+        let mut out = Vec::new();
+        for part in parts {
+            match part {
+                StrPart::Lit(s) => out.push(StrPiece::Lit(s)),
+                StrPart::Interp(toks) => {
+                    let saved_toks = std::mem::replace(&mut self.toks, toks);
+                    let saved_pos = std::mem::replace(&mut self.pos, 0);
+                    let saved_nl = std::mem::replace(&mut self.nl_depth, 1);
+                    let r = self.expr().and_then(|e| {
+                        if *self.peek() == Tok::Eof {
+                            Ok(e)
+                        } else {
+                            Err(self.expected("'}' after the interpolated expression"))
+                        }
+                    });
+                    self.toks = saved_toks;
+                    self.pos = saved_pos;
+                    self.nl_depth = saved_nl;
+                    out.push(StrPiece::Expr(r?));
+                }
+            }
+        }
+        Ok(mk(ExprKind::Str(out), sp))
+    }
+
+    fn group(&mut self, open: Span) -> PResult<Expr> {
+        let e = self.expr()?;
+        let close = self.expect_closer(Tok::RParen, open, "(", ")", false)?;
+        Ok(Expr {
+            span: open.to(close),
+            ..e
+        })
+    }
+
+    /// Comma-separated expressions up to `close`.
+    fn items(
+        &mut self,
+        close: Tok,
+        open: Span,
+        open_ch: &str,
+        close_ch: &str,
+    ) -> PResult<(Vec<Expr>, Span)> {
+        let mut items = Vec::new();
+        while *self.peek() != close && *self.peek() != Tok::Eof {
+            items.push(self.expr()?);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        let end = self.expect_closer(close, open, open_ch, close_ch, true)?;
+        Ok((items, end))
+    }
+
+    fn set(&mut self, open: Span) -> PResult<Expr> {
+        let (items, end) = self.items(Tok::RBracket, open, "@[", "]")?;
+        Ok(mk(ExprKind::Set(items), open.to(end)))
+    }
+
+    /// `[...]`: list, dict, `[:]` or `[:default]`.
+    fn bracket(&mut self, open: Span) -> PResult<Expr> {
+        if self.eat(&Tok::Colon) {
+            let default = if *self.peek() == Tok::RBracket {
+                None
+            } else {
+                Some(Box::new(self.expr()?))
+            };
+            let end = self.expect_closer(Tok::RBracket, open, "[", "]", false)?;
+            return Ok(mk(
+                ExprKind::Dict {
+                    entries: Vec::new(),
+                    default,
+                },
+                open.to(end),
+            ));
+        }
+        if *self.peek() == Tok::RBracket {
+            let end = self.next().span;
+            return Ok(mk(ExprKind::List(Vec::new()), open.to(end)));
+        }
+        let first = self.expr()?;
+        if *self.peek() != Tok::Colon {
+            let mut items = vec![first];
+            if self.eat(&Tok::Comma) {
+                let (rest, end) = self.items(Tok::RBracket, open, "[", "]")?;
+                items.extend(rest);
+                return Ok(mk(ExprKind::List(items), open.to(end)));
+            }
+            let end = self.expect_closer(Tok::RBracket, open, "[", "]", true)?;
+            return Ok(mk(ExprKind::List(items), open.to(end)));
+        }
+        let mut entries = Vec::new();
+        let mut key = first;
+        loop {
+            self.expect(&Tok::Colon, "':' between key and value")?;
+            let value = self.expr()?;
+            entries.push((key, value));
+            if !self.eat(&Tok::Comma) || *self.peek() == Tok::RBracket {
+                break;
+            }
+            key = self.expr()?;
+        }
+        let end = self.expect_closer(Tok::RBracket, open, "[", "]", true)?;
+        Ok(mk(
+            ExprKind::Dict {
+                entries,
+                default: None,
+            },
+            open.to(end),
+        ))
+    }
+
+    fn postfix(&mut self, mut left: Expr) -> PResult<Expr> {
+        loop {
+            match self.peek() {
+                Tok::LParen => {
+                    let open = self.next().span;
+                    self.nl_depth += 1;
+                    let r = self.items(Tok::RParen, open, "(", ")");
+                    self.nl_depth -= 1;
+                    let (args, end) = r?;
+                    let span = left.span.to(end);
+                    left = mk(
+                        ExprKind::Call {
+                            callee: Box::new(left),
+                            args,
+                        },
+                        span,
+                    );
+                }
+                Tok::LBracket => {
+                    let open = self.next().span;
+                    self.nl_depth += 1;
+                    let r = self.expr().and_then(|i| {
+                        let end = self.expect_closer(Tok::RBracket, open, "[", "]", false)?;
+                        Ok((i, end))
+                    });
+                    self.nl_depth -= 1;
+                    let (index, end) = r?;
+                    let span = left.span.to(end);
+                    left = mk(
+                        ExprKind::Index {
+                            base: Box::new(left),
+                            index: Box::new(index),
+                        },
+                        span,
+                    );
+                }
+                Tok::Dot => {
+                    self.next();
+                    left = self.member(left)?;
+                }
+                Tok::Newline => {
+                    // A line starting with `.` continues the previous expression.
+                    let mut i = self.pos;
+                    while self.toks[i].kind == Tok::Newline {
+                        i += 1;
+                    }
+                    if self.toks[i].kind == Tok::Dot {
+                        self.pos = i;
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        Ok(left)
+    }
+
+    /// After `recv.`: `name`, `name(args)` or `{lambda}`, all desugared to calls.
+    fn member(&mut self, recv: Expr) -> PResult<Expr> {
+        let sp = self.peek_span();
+        match self.peek().clone() {
+            Tok::Ident(n) => {
+                self.next();
+                let callee = self.name_expr(&n, sp);
+                let mut args = vec![recv];
+                let mut end = sp;
+                if *self.peek() == Tok::LParen {
+                    let open = self.next().span;
+                    self.nl_depth += 1;
+                    let r = self.items(Tok::RParen, open, "(", ")");
+                    self.nl_depth -= 1;
+                    let (rest, e) = r?;
+                    args.extend(rest);
+                    end = e;
+                }
+                let span = args[0].span.to(end);
+                Ok(mk(
+                    ExprKind::Call {
+                        callee: Box::new(callee),
+                        args,
+                    },
+                    span,
+                ))
+            }
+            Tok::LBrace => {
+                let f = self.lambda()?;
+                let span = recv.span.to(f.span);
+                Ok(mk(
+                    ExprKind::Call {
+                        callee: Box::new(f),
+                        args: vec![recv],
+                    },
+                    span,
+                ))
+            }
+            _ => Err(self.expected("a method name or '{' after '.'")),
+        }
+    }
+
+    // ---- lambdas ----
+
+    fn finish_lambda(
+        &mut self,
+        params: Vec<Pattern>,
+        stmts: Vec<Expr>,
+        span: Span,
+        frame: LFrame,
+    ) -> Expr {
+        let def = LambdaDef {
+            params,
+            body: Block { stmts, span },
+            name: None,
+            uses: frame.uses,
+            span,
+        };
+        mk(ExprKind::Lambda(Rc::new(def)), span)
+    }
+
+    fn implicit_params(&mut self, n: u32, span: Span) -> Vec<Pattern> {
+        (1..=n)
+            .map(|i| Pattern::Name(self.intern(&format!("${i}")), span))
+            .collect()
+    }
+
+    fn lambda(&mut self) -> PResult<Expr> {
+        let open = self.next().span;
+        let saved_nl = std::mem::replace(&mut self.nl_depth, 0);
+        let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        self.skip_newlines();
+        let header = self.try_header();
+        self.frames.push(LFrame {
+            explicit: header.is_some(),
+            max_param: 0,
+            uses: Vec::new(),
+        });
+        let stmts = self.stmts(false);
+        let frame = self.frames.pop().unwrap();
+        self.nl_depth = saved_nl;
+        self.loop_depth = saved_loop;
+        let close = self.expect_closer(Tok::RBrace, open, "{", "}", false)?;
+        let span = open.to(close);
+        let params = match header {
+            Some(ps) => ps,
+            None => self.implicit_params(frame.max_param, span),
+        };
+        Ok(self.finish_lambda(params, stmts, span, frame))
+    }
+
+    /// `.ints.sum`, `.[1]`, `.*2`, `.len > 3`, `.+`: a lambda over `$` covering a postfix chain and at
+    /// most one binary operation.
+    fn dot_lambda(&mut self) -> PResult<Expr> {
+        let dot_idx = self.idx();
+        let dot_span = self.toks[dot_idx].span;
+        let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        self.frames.push(LFrame {
+            explicit: false,
+            max_param: 1,
+            uses: Vec::new(),
+        });
+        let r = self.dot_lambda_body(dot_idx, dot_span);
+        let frame = self.frames.pop().unwrap();
+        self.loop_depth = saved_loop;
+        let (body, end) = r?;
+        let span = dot_span.to(end);
+        let more =
+            self.peek_binop().is_some() || matches!(self.peek(), Tok::DotDot | Tok::DotDotEq);
+        if more {
+            // `.` becomes `$` so the hint shows the lambda's own text in `{...}` form; a method
+            // chain (`.len`) keeps its dot.
+            let tail = &self.src[span.start + 1..span.end];
+            let text = if tail.starts_with(|c: char| c.is_alphabetic() || c == '_' || c == '{') {
+                format!("$.{tail}")
+            } else {
+                format!("${tail}")
+            };
+            let op = &self.src[self.peek_span().start..self.peek_span().end];
+            return Err(
+                Diag::new("a `.` lambda covers a single operation", self.peek_span())
+                    .label(span, "this lambda ends here")
+                    .hint(format!(
+                        "write the whole expression in `{{...}}` form: `{{{text} {op} ...}}`"
+                    )),
+            );
+        }
+        let params = self.implicit_params(frame.max_param, dot_span);
+        Ok(self.finish_lambda(params, vec![body], span, frame))
+    }
+
+    fn dot_lambda_body(&mut self, dot_idx: usize, dot_span: Span) -> PResult<(Expr, Span)> {
+        let arg = self.intern("$1");
+        let mut left = mk(ExprKind::Name(arg), dot_span);
+        let after = self.toks.get(dot_idx + 1).map(|t| t.kind.clone());
+        match after {
+            Some(Tok::Ident(_) | Tok::LBrace) => self.pos = dot_idx,
+            _ => self.pos = dot_idx + 1,
+        }
+        // An operator with no right operand is a two-argument function.
+        let tok = self.peek().clone();
+        if let Some((op, ..)) = binop(&tok)
+            && matches!(
+                self.toks.get(self.idx() + 1).map(|t| &t.kind),
+                Some(
+                    Tok::RParen
+                        | Tok::RBracket
+                        | Tok::RBrace
+                        | Tok::Comma
+                        | Tok::Newline
+                        | Tok::Semi
+                        | Tok::Eof
+                )
+            )
+        {
+            let op_span = self.next().span;
+            self.frames.last_mut().unwrap().max_param = 2;
+            let n2 = self.intern("$2");
+            let rhs = mk(ExprKind::Name(n2), op_span);
+            let span = dot_span.to(op_span);
+            left = mk(
+                ExprKind::Binary {
+                    op,
+                    lhs: Box::new(left),
+                    rhs: Box::new(rhs),
+                    op_span,
+                },
+                span,
+            );
+        }
+        let left = self.postfix(left)?;
+        let body = match self.peek_binop() {
+            Some((op, lvl, right)) => self.binary(left, op, lvl, right)?,
+            None => left,
+        };
+        let end = body.span;
+        Ok((body, end))
+    }
+
+    // ---- if / blocks ----
+
+    fn if_expr(&mut self) -> PResult<Expr> {
+        let kw = self.next().span;
+        let cond = self.expr()?;
+        let then = self.block_after("if")?;
+        let mut end = then.span;
+        let els = if *self.peek() == Tok::Else {
+            self.next();
+            let e = if *self.peek() == Tok::If {
+                self.if_expr()?
+            } else {
+                let b = self.block_after("else")?;
+                let span = b.span;
+                mk(ExprKind::Block(b), span)
+            };
+            end = e.span;
+            Some(Box::new(e))
+        } else {
+            None
+        };
+        Ok(mk(
+            ExprKind::If {
+                cond: Box::new(cond),
+                then,
+                els,
+            },
+            kw.to(end),
+        ))
+    }
+
+    /// The `{...}` block following a condition (or `else`).
+    fn block_after(&mut self, kw: &str) -> PResult<Block> {
+        if *self.peek() != Tok::LBrace {
+            let what = if kw == "else" {
+                "'{' or 'if' after 'else'".to_string()
+            } else {
+                format!("'{{' after the {kw} condition")
+            };
+            let mut d = self.expected(&what);
+            if *self.peek() == Tok::Eq {
+                d = d.hint("`=` assigns; use `==` to compare");
+            }
+            return Err(d);
+        }
+        let open = self.next().span;
+        let saved = std::mem::replace(&mut self.nl_depth, 0);
+        let stmts = self.stmts(false);
+        self.nl_depth = saved;
+        let close = self.expect_closer(Tok::RBrace, open, "{", "}", false)?;
+        Ok(Block {
+            stmts,
+            span: open.to(close),
+        })
+    }
+}

@@ -1,0 +1,51 @@
+# Interpreter internals
+
+Pipeline: `lexer.rs` (source to tokens) -> `parser.rs` (tokens to `ast.rs`) -> `eval.rs` (tree walk).
+`diag.rs` renders every error; `main.rs` wires it together and runs the interpreter on a
+thread with a 4 GiB (reserved, not committed) stack, since each Fox call nests several Rust frames.
+Fox calls deeper than 100 000 give a "recursion too deep" error instead of a crash.
+
+## Front end
+
+- The lexer keeps newlines as tokens (collapsed). Strings carry their `{expr}` interpolations as
+  pre-lexed token lists; strings and interpolations end at the line.
+- The parser is Pratt: binding levels are constants at the top of `parser.rs`. Inside `()`/`[]`
+  it skips newline tokens (`nl_depth`); a `{}` block resets that. A newline before a line that
+  starts with `.` is skipped in the postfix loop. Method calls (`a.f(b)`, `a.f`, `a.{...}`) are
+  desugared to plain `Call`s, so the evaluator has no member access.
+- Lambdas: `{` first tries a header (patterns, commas, `:`) and rewinds if it is not one.
+  Headerless and leading-dot lambdas (postfix chain plus at most one operator, via `binary`) push a frame that records the highest `$n` used. Every
+  lambda also records the names its body mentions (`LambdaDef::uses`), which is the capture list.
+- Errors: one per statement; `sync` skips to the next statement boundary, balancing brackets.
+
+## Values (`value.rs`)
+
+`Value` is a 16-byte enum. Ints and floats are separate variants (one `num` type to users).
+Strings, lists, dicts (`IndexMap` + optional default), sets (`IndexSet`) and ranges are behind `Rc`
+and mutated with `Rc::make_mut`: assignment is a refcount bump and the first write to a shared
+value copies it. Assignment targets are therefore moved out of their slot before in-place updates
+(`x |= [..]` extends without copying). `Eq`/`Hash` are structural; `1 == 1.0` and equal hashes,
+and dicts/sets compare and hash independent of order. Ranges are `(start, end?, inclusive, step)`
+with O(1) `len`, `in`, indexing and `rev` (a negative step).
+
+`ops.rs` holds operators and indexing. They return span-less errors (`OpErr`, `IndexErr`) that
+`eval.rs` turns into diagnostics with labels.
+
+## Scoping (`eval.rs`)
+
+A function call runs in a `Frame`: one flat `Vec<(Name, Value)>` with blocks as marks into it.
+Lookup is frame (innermost first), then `Interp::globals`, then builtins. Assignment rebinds a
+name found in the frame, else creates it in the current block. The script's outermost block is
+the global table itself, so top-level names are resolved at call time (recursion, later
+definitions). Inside a function a global is never written: assignment creates a frame local.
+
+Creating a lambda copies the values of its `uses` that are currently frame locals into
+`Closure::captured`; a call starts its frame with those. Names that are globals or builtins are
+not captured.
+
+## Builtins (`builtins/`)
+
+Each builtin is a `Builtin { name, params, arity, f }` value, so `f(x)` and `x.f` are the same call.
+`Ctx` gives them the call site and argument expressions for error spans; callbacks into Fox
+functions go through `Interp::call_cb`. Errors from calls carry a trace (`Diag::trace`), pushed
+as the error unwinds through `call_user` and collapsed when rendered.

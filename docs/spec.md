@@ -387,4 +387,5 @@ error: cannot add list and str
 - Values in messages show their type and a short, truncated rendering (`[1, 2, 3, …] (list of 120)`).
 - Runtime errors inside functions add a short call trace: the calls leading to the error, innermost first, with repeated frames collapsed (`fib (×85)`).
 - Parse errors name what was expected and what was found (`expected ')' to close '(' at 2:5, found newline`), and the parser reports one error per statement rather than a cascade.
-- Common mistakes get a targeted hint: unknown name (closest existing name or builtin), wrong argument count (the function's parameters), missing dict key (whether the dict has a default; `get`), `.5` literal, `=` vs `==` in a condition.
+- On a terminal (stderr is a terminal and `NO_COLOR` is unset) errors are colored rustc-style; the text is otherwise identical, so editors that strip escapes match `error:` and `-->` as usual.
+- Common mistakes get a targeted hint: unknown name (closest existing name or builtin), wrong argument count (the function's parameters), missing dict key (whether the dict has a default; `get`; for a range index, `take`), `.5` literal, `=` vs `==` in a condition.

@@ -625,13 +625,15 @@ mod tests {
         let src = format!("{setup}\n[{last}\n].print\n");
         let (toks, lex_errs) = lexer::lex(&src);
         if let Some(e) = lex_errs.first() {
-            return Err(e.render("example", &src));
+            return Err(e.render("example", &src, false));
         }
-        let prog = parser::parse(&src, toks).map_err(|e| e[0].render("example", &src))?;
+        let prog = parser::parse(&src, toks).map_err(|e| e[0].render("example", &src, false))?;
         let buf = Rc::new(RefCell::new(Vec::new()));
         let mut interp = Interp::new(String::new(), Box::new(Capture(buf.clone())));
         interp.set_source(&src);
-        interp.run(&prog).map_err(|e| e.render("example", &src))?;
+        interp
+            .run(&prog)
+            .map_err(|e| e.render("example", &src, false))?;
         interp.flush();
         let out = String::from_utf8(buf.borrow().clone()).expect("utf-8 output");
         // Output of the example itself (`print`) precedes the wrapped result line.

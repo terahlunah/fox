@@ -91,7 +91,39 @@ impl Diag {
             .unwrap_or_default()
     }
 
-    pub fn render(&self, file: &str, src: &str) -> String {
+    /// `color` wraps pieces in ANSI escapes without moving any text: stripped, the output is the
+    /// plain rendering (editors match `error:` and `-->` on the stripped text).
+    pub fn render(&self, file: &str, src: &str, color: bool) -> String {
+        let paint = |code: &str, s: &str| -> String {
+            if color && !s.is_empty() {
+                format!("\x1b[{code}m{s}\x1b[0m")
+            } else {
+                s.to_string()
+            }
+        };
+        // Text cells with their SGR code ("" for none), trailing blanks trimmed, run-coalesced.
+        let paint_cells = |cells: &[(char, &str)]| -> String {
+            let end = cells.iter().rposition(|c| c.0 != ' ').map_or(0, |i| i + 1);
+            let mut out = String::new();
+            let mut i = 0;
+            while i < end {
+                let code = cells[i].1;
+                let mut run = String::new();
+                while i < end && cells[i].1 == code {
+                    run.push(cells[i].0);
+                    i += 1;
+                }
+                out += &if code.is_empty() {
+                    run
+                } else {
+                    paint(code, &run)
+                };
+            }
+            out
+        };
+        const BLUE: &str = "1;34";
+        const RED: &str = "1;31";
+        let bar = paint(BLUE, "|");
         let ind = LineIndex::new(src);
         let primary = self.primary_span();
         let (pl, pc) = ind.line_col(src, primary.start);
@@ -102,6 +134,11 @@ impl Diag {
             end: usize,
             primary: bool,
             text: Option<String>,
+        }
+        impl Ann {
+            fn code(&self) -> &'static str {
+                if self.primary { RED } else { BLUE }
+            }
         }
         let mut lines: Vec<(usize, Vec<Ann>)> = Vec::new();
         for l in &self.labels {
@@ -129,9 +166,14 @@ impl Diag {
         let pad = " ".repeat(w);
 
         let mut out = String::new();
-        let _ = writeln!(out, "error: {}", self.msg);
-        let _ = writeln!(out, "{pad}--> {file}:{pl}:{pc}");
-        let _ = writeln!(out, "{pad} |");
+        let _ = writeln!(
+            out,
+            "{}{}",
+            paint(RED, "error"),
+            paint("1", &format!(": {}", self.msg))
+        );
+        let _ = writeln!(out, "{pad}{} {file}:{pl}:{pc}", paint(BLUE, "-->"));
+        let _ = writeln!(out, "{pad} {bar}");
         let mut prev: Option<usize> = None;
         for (ln, mut anns) in lines {
             if let Some(p) = prev
@@ -143,29 +185,37 @@ impl Diag {
             let (ls, le) = ind.line_range(src, ln);
             let shown = src[ls..le].replace('\t', "    ");
             let shown = shown.trim_end_matches('\r');
-            let _ = writeln!(out, "{ln:>w$} | {shown}");
+            let num = paint(BLUE, &format!("{ln:>w$}"));
+            let _ = writeln!(out, "{num} {bar} {shown}");
             anns.sort_by_key(|a| a.start);
 
             let width = anns.iter().map(|a| a.end).max().unwrap_or(0);
-            let mut row = vec![' '; width];
+            let mut row: Vec<(char, &str)> = vec![(' ', ""); width];
             for a in &anns {
                 for c in &mut row[a.start..a.end] {
                     // A primary mark is never overwritten by a secondary one.
                     if a.primary {
-                        *c = '^';
-                    } else if *c == ' ' {
-                        *c = '-';
+                        *c = ('^', a.code());
+                    } else if c.0 == ' ' {
+                        *c = ('-', a.code());
                     }
                 }
             }
-            let mut first: String = row.into_iter().collect();
             let last = anns.len() - 1;
             let inline = anns[last].text.is_some();
             if inline {
-                first.push(' ');
-                first.push_str(anns[last].text.as_deref().unwrap());
+                row.push((' ', ""));
+                let code = anns[last].code();
+                row.extend(
+                    anns[last]
+                        .text
+                        .as_deref()
+                        .unwrap()
+                        .chars()
+                        .map(|c| (c, code)),
+                );
             }
-            let _ = writeln!(out, "{pad} | {}", first.trim_end());
+            let _ = writeln!(out, "{pad} {bar} {}", paint_cells(&row));
 
             let pending: Vec<&Ann> = anns[..if inline { last } else { anns.len() }]
                 .iter()
@@ -173,28 +223,41 @@ impl Diag {
                 .collect();
             if !pending.is_empty() {
                 let bars = |upto: usize| {
-                    let mut s = String::new();
+                    let mut s: Vec<(char, &str)> = Vec::new();
                     for a in &pending[..upto] {
-                        while s.chars().count() < a.start {
-                            s.push(' ');
+                        while s.len() < a.start {
+                            s.push((' ', ""));
                         }
-                        s.push('|');
+                        s.push(('|', a.code()));
                     }
                     s
                 };
-                let _ = writeln!(out, "{pad} | {}", bars(pending.len()));
+                let _ = writeln!(out, "{pad} {bar} {}", paint_cells(&bars(pending.len())));
                 for i in (0..pending.len()).rev() {
                     let mut s = bars(i);
-                    while s.chars().count() < pending[i].start {
-                        s.push(' ');
+                    while s.len() < pending[i].start {
+                        s.push((' ', ""));
                     }
-                    s.push_str(pending[i].text.as_deref().unwrap());
-                    let _ = writeln!(out, "{pad} | {s}");
+                    let code = pending[i].code();
+                    s.extend(
+                        pending[i]
+                            .text
+                            .as_deref()
+                            .unwrap()
+                            .chars()
+                            .map(|c| (c, code)),
+                    );
+                    let _ = writeln!(out, "{pad} {bar} {}", paint_cells(&s));
                 }
             }
         }
+        let eq = paint(BLUE, "=");
         for h in &self.hints {
-            let _ = writeln!(out, "{pad} = hint: {h}");
+            let _ = writeln!(
+                out,
+                "{pad} {eq} {} {h}",
+                paint("1;36", "hint") + &paint("36", ":")
+            );
         }
         for (name, count, site) in collapse_trace(&self.trace) {
             let (l, c) = ind.line_col(src, site.start);
@@ -203,10 +266,15 @@ impl Diag {
             } else {
                 String::new()
             };
-            let _ = writeln!(out, "{pad} = in {name}{times}, called at {l}:{c}");
+            let _ = writeln!(out, "{pad} {eq} in {name}{times}, called at {l}:{c}");
         }
         out
     }
+}
+
+/// Color is used on a terminal unless `NO_COLOR` is set; the one rule for every stream.
+pub fn use_color(is_terminal: bool) -> bool {
+    is_terminal && std::env::var_os("NO_COLOR").is_none()
 }
 
 /// Merges consecutive frames of the same function; the innermost call site is kept.
@@ -302,7 +370,30 @@ pub fn closest<'a>(name: &str, cands: impl Iterator<Item = &'a str>) -> Option<&
     best.map(|(_, c)| c)
 }
 
-/// Color is used on a terminal unless `NO_COLOR` is set; the one rule for every stream.
-pub fn use_color(is_terminal: bool) -> bool {
-    is_terminal && std::env::var_os("NO_COLOR").is_none()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn color_only_adds_escapes() {
+        let src = "x = foo(1,\n  bar)\n";
+        let d = Diag::new("bad call", Span::new(4, 7))
+            .primary_text("here")
+            .label(Span::new(8, 9), "one")
+            .label(Span::new(13, 16), "two")
+            .hint("try again");
+        let plain = d.render("a.fox", src, false);
+        let colored = d.render("a.fox", src, true);
+        assert!(colored.contains('\x1b'));
+        let mut stripped = String::new();
+        let mut chars = colored.chars();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                chars.by_ref().find(|&c| c == 'm');
+            } else {
+                stripped.push(c);
+            }
+        }
+        assert_eq!(stripped, plain);
+    }
 }

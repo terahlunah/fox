@@ -274,8 +274,9 @@ fn read_script(script: &str) -> Result<String, u8> {
 }
 
 fn report(script: &str, src: &str, errs: &[Diag]) -> u8 {
+    let color = diag::use_color(std::io::stderr().is_terminal());
     for e in errs {
-        eprint!("{}", e.render(script, src));
+        eprint!("{}", e.render(script, src, color));
     }
     1
 }

@@ -1,6 +1,6 @@
 # Fox language reference
 
-Fox is a small, dynamically typed, interpreted language for solving Advent of Code puzzles concisely. A script reads one input string and prints results with `print`.
+Fox is a small, dynamically typed, interpreted language for solving programming problems. A script reads one input string and prints results with `print`.
 
 ```
 s = $$.paras.map(.nums.sum).sort.rev
@@ -35,7 +35,7 @@ s.take(3).sum.print
 | num | `42` `1.5` | See Numbers. |
 | str | `"abc"` | Immutable. |
 | list | `[1, 2]` `[]` | Also a point / vector (see Operators). |
-| dict | `[a: 1]` `[:]` `[:0]` | `[:v]` is an empty dict whose missing keys read as `v`. |
+| dict | `["a": 1]` `[:]` `[:0]` | Keys are expressions (`[k: v]` uses the variable `k`). `[:v]` is an empty dict whose missing keys read as `v`. |
 | set | `@[1, 2]` `@[]` | |
 | range | `a..b` `a..=b` `a..` | Lazy; see Ranges. |
 | fn | `{x: x*2}` | See Functions. Builtins are fn values too. |

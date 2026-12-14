@@ -3,24 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fox: a tiny language for Advent of Code</title>
-<meta name="description" content="Fox is a small interpreted language for Advent of Code: input in, answers out. Language tour and searchable builtin reference.">
+<title>Fox: a small language for solving programming problems</title>
+<meta name="description" content="Fox is a small interpreted language for solving programming problems. A script reads its input and prints the answers.">
 <meta name="theme-color" content="#0d0e11">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23ff7a1a' transform='rotate(45 16 16)'/%3E%3C/svg%3E">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fox: a small language for solving programming problems">
+<meta property="og:description" content="A script reads its input and prints the answers. Language tour and reference.">
+<meta property="og:url" content="https://terahlunah.github.io/fox/">
+<meta property="og:image" content="https://terahlunah.github.io/fox/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="style.css">
 <!-- Reveal-on-scroll hides content, so it only applies when scripts run. -->
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<a class="skip" href="#reference">Skip to the reference</a>
+<a class="skip" href="#why">Skip to content</a>
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#top"><i></i>Fox</a>
+    <a class="brand" href="#top"><img src="assets/icon.svg" alt="Fox" width="30" height="30"></a>
     <nav aria-label="Sections">
-      <a href="#why">Why Fox</a>
+      <a href="#why">Features</a>
       <a href="#tour">Tour</a>
-      <a href="#reference">Builtins</a>
+      <a href="reference.html">Reference</a>
       <a href="#start">Get started</a>
       <a href="#" data-repo hidden>GitHub</a>
     </nav>
@@ -31,16 +39,15 @@
   <section class="hero">
     <div class="wrap grid">
       <div>
-        <div class="eyebrow">Advent of Code, minus the ceremony</div>
-        <h1>Fox<span>.</span></h1>
-        <p>A tiny language for Advent of Code: input in, answers out.</p>
+        <h1><img class="logo" src="assets/logo.svg" alt="Fox" width="226" height="100"></h1>
+        <p>A small language for solving programming problems. A script reads its input and prints the answers.</p>
         <div class="btns">
-          <a class="btn primary" href="#reference">Builtins reference</a>
+          <a class="btn primary" href="reference.html">Reference</a>
           <a class="btn" href="#start">Get started</a>
         </div>
       </div>
       <div class="codebox" id="hero-box" aria-label="Example Fox program and its output">
-        <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>day1.fox</b></div>
+        <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>top3.fox</b></div>
         <pre><code id="hero-code"></code></pre>
         <div class="hero-out" id="hero-out">
           <div class="label">output</div>
@@ -50,42 +57,48 @@
     </div>
   </section>
 
+  <section id="about">
+    <div class="wrap">
+      <h2 class="reveal">About Fox</h2>
+      <div class="about reveal">
+        <p>Fox is a small, dynamically typed language for scripts that read some text and compute an answer, such as programming puzzles. A script receives its whole input as the string <code>$$</code> and writes results with <code>print</code>.</p>
+        <p>Numbers, strings, lists, dicts, sets, ranges and functions are built in, along with more than 70 functions for parsing, sequences, grouping, math and grids. Most programs are a few lines long, often a single chain of calls. The interpreter is a single binary written in Rust.</p>
+      </div>
+    </div>
+  </section>
+
   <section id="why">
     <div class="wrap">
-      <div class="eyebrow reveal">Why Fox</div>
-      <h2 class="reveal">Short scripts, clear failures</h2>
-      <p class="lede reveal">Every feature earns its place by shortening a real puzzle solution.</p>
+      <h2 class="reveal">Features</h2>
       <div class="cards">
         <article class="card reveal">
           <h3>Value semantics</h3>
-          <p>Assigning copies. Mutating one variable never changes another, so there is no aliasing to debug.</p>
+          <p>Assignment copies the value, so changing one variable never changes another.</p>
           <div data-tour="value"></div>
         </article>
         <article class="card reveal">
           <h3>Leading-dot lambdas</h3>
-          <p>A leading dot starts a lambda, so a chain reads like a pipeline.</p>
-          <div class="codebox"><pre data-fox>.nums.sum     # {$.nums.sum}
-.*2           # {$*2}
-.+            # {$1+$2}</pre></div>
+          <p>A dot at the start of an argument makes a lambda: <code>.len</code> is <code>{x: x.len}</code>, and <code>.+</code> is <code>{a, b: a + b}</code>.</p>
+          <div data-tour="dot"></div>
         </article>
         <article class="card reveal">
-          <h3>Lifting over lists</h3>
-          <p>Per-line and per-block work needs no <code>map</code>: most builtins apply to every element of a list.</p>
+          <h3>Builtins map over lists</h3>
+          <p>A builtin that takes a string or a number also accepts a list, and applies to each element.</p>
           <div data-tour="lift"></div>
         </article>
         <article class="card reveal">
-          <h3>Parsing builtins</h3>
-          <p><code>lines</code>, <code>paras</code>, <code>nums</code>, <code>grid</code> turn raw input into data in one call.</p>
+          <h3>Builtin parsing functions</h3>
+          <p><code>lines</code>, <code>paras</code>, <code>nums</code>, <code>split</code> and <code>grid</code> turn the input into lists, numbers and grids.</p>
           <div data-tour="parse"></div>
         </article>
         <article class="card reveal">
-          <h3>Big integers, search, memo</h3>
-          <p>Integers promote to arbitrary size on overflow. <code>bfs</code>, <code>dijkstra</code> and <code>memo</code> are built in.</p>
-          <div data-tour="graphs"></div>
+          <h3>Big integers and automatic floats</h3>
+          <p>Integers grow past 64 bits when they need to. A float operand makes the result a float, and <code>//</code> divides as floats.</p>
+          <div data-tour="bigint"></div>
         </article>
         <article class="card reveal">
-          <h3>Error messages that help</h3>
-          <p>Every error carries a source span, says what and where, and hints at the fix.</p>
+          <h3>Good error messages</h3>
+          <p>An error points at the code that caused it and usually suggests a fix.</p>
           <div data-tour="error"></div>
         </article>
       </div>
@@ -94,57 +107,36 @@
 
   <section id="tour">
     <div class="wrap">
-      <div class="eyebrow reveal">Language tour</div>
-      <h2 class="reveal">A quick walk through the language</h2>
-      <p class="lede reveal">Every snippet here is run by the test suite; the output shown is the real output.</p>
+      <h2 class="reveal">Language tour</h2>
       <div class="tour-grid">
-        <article class="card reveal"><h3>Input and print</h3><p><code>$$</code> is the whole input as one str. Nothing prints implicitly.</p><div data-tour="input"></div></article>
+        <article class="card reveal"><h3>Input and print</h3><p><code>$$</code> holds the whole input as a string. Output only comes from <code>print</code>.</p><div data-tour="input"></div></article>
         <article class="card reveal"><h3>Lambdas</h3><p>Named parameters, implicit <code>$</code>, leading dot, or a bare operator.</p><div data-tour="lambdas"></div></article>
         <article class="card reveal"><h3>Lists, dicts, sets</h3><p><code>[1, 2]</code>, <code>[k: v]</code>, <code>[:0]</code> (missing keys read as 0), <code>@[1, 2]</code>.</p><div data-tour="collections"></div></article>
-        <article class="card reveal"><h3>Points</h3><p>Lists are vectors: arithmetic is element-wise, and <code>ortho</code> gives the four neighbors.</p><div data-tour="points"></div></article>
+        <article class="card reveal"><h3>Points</h3><p>Arithmetic on lists is element-wise, so a list works as a point. <code>ortho</code> gives its four neighbors.</p><div data-tour="points"></div></article>
         <article class="card reveal"><h3>Ranges and slices</h3><p>Ranges are lazy; negative indices count from the end.</p><div data-tour="ranges"></div></article>
         <article class="card reveal"><h3>Control flow and defaults</h3><p><code>if</code> is an expression; <code>??</code> replaces <code>nil</code>; <code>?:</code> picks a branch.</p><div data-tour="control"></div></article>
       </div>
     </div>
   </section>
 
-  <section id="reference">
-    <div class="wrap">
-      <div class="eyebrow reveal">Reference</div>
-      <h2 class="reveal">Every builtin</h2>
-      <div class="searchbar">
-        <div class="search">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="q" type="search" placeholder="Search builtins, signatures, syntax (map, sort, ??, ..=)" autocomplete="off" spellcheck="false" aria-label="Search builtins">
-          <kbd aria-hidden="true">/</kbd>
-        </div>
-        <div class="chips" id="chips" role="group" aria-label="Filter by area"></div>
-      </div>
-      <div class="count" id="count" aria-live="polite"></div>
-      <div id="results"></div>
-      <h3 class="area-h" id="notes-h">Syntax notes</h3>
-      <div class="notes" id="notes"></div>
-      <noscript><p class="noscript">The reference needs JavaScript.</p></noscript>
-    </div>
-  </section>
-
   <section id="start">
     <div class="wrap">
-      <div class="eyebrow reveal">Get started</div>
       <h2 class="reveal">Install and run</h2>
-      <p class="lede reveal">Fox needs the nightly Rust toolchain (pinned by the repository).</p>
+      <p class="lede reveal">Fox is installed with Cargo and needs Rust 1.85 or later.</p>
       <div class="steps">
-        <div class="card reveal">
+        <div class="card reveal wide">
           <h3>Install</h3>
-          <div class="codebox"><pre data-sh>cargo install --path .
-# or, with just
-just install</pre></div>
+          <div class="codebox"><pre data-sh data-copy>cargo install --git https://github.com/terahlunah/fox</pre></div>
+          <p style="margin-top:.9rem">From a clone of the repository:</p>
+          <div class="codebox"><pre data-sh data-copy>cargo install --path .</pre></div>
+          <p style="margin-top:.9rem">or, with <code>just</code>:</p>
+          <div class="codebox"><pre data-sh data-copy>just install</pre></div>
         </div>
         <div class="card reveal">
           <h3>Run</h3>
-          <div class="codebox"><pre data-sh>fox day1.fox input.txt
-fox watch day1.fox input.txt
-fox check day1.fox</pre></div>
+          <div class="codebox"><pre data-sh>fox script.fox input.txt
+fox watch script.fox input.txt
+fox check script.fox</pre></div>
           <p style="margin-top:.9rem"><code>watch</code> re-runs on every save; <code>check</code> only parses.</p>
         </div>
         <div class="card reveal">
@@ -159,7 +151,7 @@ fox check day1.fox</pre></div>
 
 <footer>
   <div class="wrap">
-    <span>Fox: input in, answers out.</span>
+    <span>Fox</span>
     <span><a href="#" data-repo hidden>Source on GitHub</a> <a href="#top">Back to top</a></span>
   </div>
 </footer>

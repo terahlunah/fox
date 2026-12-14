@@ -92,9 +92,10 @@ function highlightSig(sig) {
   let first = true;
   return sig.replace(/([A-Za-z_]\w*)|(→)|([\s\S])/g, (m, id, arrow, other, at) => {
     if (id) {
+      // The name is already the card title: keep it plain here so it doesn't compete.
       if (first) {
         first = false;
-        return span("t-f", id);
+        return esc(id);
       }
       if (sig[at + id.length] === ":") return span("t-p", id);
       return TYPES.has(id) ? span("t-t", id) : esc(id);
@@ -210,28 +211,58 @@ async function runHero() {
 // ---- reference ----
 
 let DATA = null;
-const state = { q: "", area: "" };
-const bid = (name) => "b-" + name;
+const state = { q: "", group: "" };
 
-function cardHtml(b) {
-  const [code, res] = splitExample(b.example);
-  const doc = b.lifts ? b.doc.replace(/ Maps over lists\.$/, "") : b.doc;
-  return `<article class="b" id="${bid(b.name)}" data-name="${esc(b.name)}">
-    <header>
-      <span class="name">${esc(b.name)}</span>
-      ${b.lifts ? '<span class="badge" title="Applied to every element when the first argument is a list">maps over lists</span>' : ""}
-      <a class="perm" href="#${bid(b.name)}" aria-label="Permalink to ${esc(b.name)}">#</a>
-      <span class="badge area">${esc(b.area)}</span>
-    </header>
-    <div class="sig">${highlightSig(b.sig)}</div>
-    <div class="doc">${renderDoc(doc)}</div>
-    <div class="ex"><pre><code>${highlight(code)}${res ? `<span class="res">  # <b>${esc(res)}</b></span>` : ""}</code></pre>
-      <button class="copy" type="button" data-copy="${esc(code)}">Copy</button></div>
-  </article>`;
+// Language groups come first: they are short, and a reader needs them before the library.
+const NOTE_GROUPS = ["Keywords", "Operators", "Syntax"];
+const NOTE_PREFIX = { Keywords: "k-", Operators: "op-", Syntax: "syn-" };
+const SYMBOL_WORDS = {
+  "+": "plus", "-": "minus", "*": "star", "/": "slash", "%": "percent", "=": "eq", "!": "bang", "<": "lt", ">": "gt",
+  "|": "pipe", "&": "amp", "^": "caret", "?": "q", ".": "dot", ":": "colon", "$": "dollar", "@": "at", "[": "lbracket",
+  "]": "rbracket", "{": "lbrace", "}": "rbrace", '"': "quote", "#": "hash", " ": "_",
+};
+
+// An id made of letters, digits and hyphens: each symbol of the token becomes a word (`??` is `q-q`).
+function slug(token) {
+  return [...token].map((c) => (/[A-Za-z0-9]/.test(c) ? c : SYMBOL_WORDS[c] || "x")).join("-").replace(/-?_-?/g, "_");
 }
 
-function noteHtml(n, i) {
-  return `<div class="note" id="n-${i}"><code>${esc(n.token)}</code><div class="d">${renderDoc(n.doc)}</div></div>`;
+function entriesFromDocs(docs) {
+  const builtins = docs.builtins.map((b) => ({
+    id: "b-" + b.name,
+    name: b.name,
+    group: b.area,
+    sig: b.sig,
+    lifts: b.lifts,
+    doc: b.lifts ? b.doc.replace(/ Maps over lists\.$/, "") : b.doc,
+    example: b.example,
+  }));
+  const notes = docs.notes.map((n) => ({
+    id: NOTE_PREFIX[n.kind] + slug(n.token),
+    name: n.token,
+    group: n.kind,
+    sig: "",
+    lifts: false,
+    doc: n.doc,
+    example: n.example,
+  }));
+  return [...notes, ...builtins];
+}
+
+function cardHtml(e) {
+  const [code, res] = splitExample(e.example);
+  return `<article class="b" id="${e.id}">
+    <header>
+      <span class="name">${esc(e.name)}</span>
+      ${e.lifts ? '<span class="badge" title="Applied to every element when the first argument is a list">maps over lists</span>' : ""}
+      <a class="perm" href="#${e.id}" aria-label="Permalink to ${esc(e.name)}">#</a>
+      <span class="badge area">${esc(e.group)}</span>
+    </header>
+    ${e.sig ? `<div class="sig">${highlightSig(e.sig)}</div>` : ""}
+    <div class="doc">${renderDoc(e.doc)}</div>
+    <div class="ex"><pre><code>${highlight(code)}${res ? `<span class="res">  # <b>${esc(res)}</b></span>` : ""}</code></pre>
+      <button class="copy" type="button" aria-label="Copy example" title="Copy" data-copy="${esc(code)}">${ICON_COPY}</button></div>
+  </article>`;
 }
 
 // Name prefix > name substring > fuzzy name > sig > doc; every query word must match.
@@ -251,52 +282,56 @@ function isSubsequence(w, s) {
   return false;
 }
 
-function score(words, name, sig, doc) {
+function score(words, e) {
+  const rest = { sig: e.sig.toLowerCase(), doc: e.doc.toLowerCase() };
   let total = 0;
   for (const w of words) {
-    const s = scoreWord(w, name.toLowerCase(), { sig: sig.toLowerCase(), doc: doc.toLowerCase() });
+    const s = scoreWord(w, e.name.toLowerCase(), rest);
     if (!s) return 0;
     total += s;
   }
   return total;
 }
 
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function summary() {
+  const count = (g) => DATA.entries.filter((e) => e.group === g).length;
+  return [
+    plural(DATA.entries.filter((e) => e.sig).length, "builtin", "builtins"),
+    plural(count("Keywords"), "keyword", "keywords"),
+    plural(count("Operators"), "operator", "operators"),
+    plural(count("Syntax"), "syntax entry", "syntax entries"),
+  ].join(", ");
+}
+
 function render() {
   const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-  let list = DATA.builtins.map((b) => ({ b, s: words.length ? score(words, b.name, b.sig, b.doc) : 1 }));
-  if (state.area) list = list.filter((x) => x.b.area === state.area);
+  let list = DATA.entries.map((e) => ({ e, s: words.length ? score(words, e) : 1 }));
+  if (state.group) list = list.filter((x) => x.e.group === state.group);
   list = list.filter((x) => x.s > 0);
-  if (words.length) list.sort((a, c) => c.s - a.s || a.b.name.localeCompare(c.b.name));
-
-  const notes = DATA.notes
-    .map((n, i) => ({ n, i, s: words.length ? score(words, n.token, "", n.doc) : 1 }))
-    .filter((x) => x.s > 0 && !state.area);
-  if (words.length) notes.sort((a, c) => c.s - a.s);
+  if (words.length) list.sort((a, c) => c.s - a.s || a.e.name.localeCompare(c.e.name));
 
   const root = document.getElementById("results");
   if (words.length) {
-    root.innerHTML = `<div class="bgrid">${list.map((x) => cardHtml(x.b)).join("")}</div>`;
+    root.innerHTML = `<div class="bgrid">${list.map((x) => cardHtml(x.e)).join("")}</div>`;
   } else {
     let html = "";
-    for (const area of DATA.areas) {
-      const items = list.filter((x) => x.b.area === area);
-      if (items.length) html += `<h3 class="area-h">${esc(area)}</h3><div class="bgrid">${items.map((x) => cardHtml(x.b)).join("")}</div>`;
+    for (const group of DATA.groups) {
+      const items = list.filter((x) => x.e.group === group);
+      if (items.length) html += `<h3 class="area-h">${esc(group)}</h3><div class="bgrid">${items.map((x) => cardHtml(x.e)).join("")}</div>`;
     }
     root.innerHTML = html;
   }
-  const notesEl = document.getElementById("notes");
-  notesEl.innerHTML = notes.map((x) => noteHtml(x.n, x.i)).join("");
-  document.getElementById("notes-h").hidden = notesEl.hidden = !notes.length;
 
-  const total = list.length + notes.length;
-  document.getElementById("count").textContent = words.length || state.area ? `${total} result${total === 1 ? "" : "s"}` : `${DATA.builtins.length} builtins, ${DATA.notes.length} syntax notes`;
-  if (!total) root.innerHTML = '<div class="empty">Nothing matches. Try a shorter query or clear the area filter.</div>';
+  document.getElementById("count").textContent = words.length || state.group ? plural(list.length, "result", "results") : summary();
+  if (!list.length) root.innerHTML = '<div class="empty">Nothing matches. Try a shorter query or clear the filter.</div>';
   if (words.length) for (const w of words) markAll(document.getElementById("reference"), w);
 }
 
 // Wraps matches in <mark>, touching text nodes only so highlighted markup survives.
 function markAll(scope, word) {
-  const targets = scope.querySelectorAll(".b .name, .b .sig, .b .doc, .note");
+  const targets = scope.querySelectorAll(".b .name, .b .sig, .b .doc");
   const re = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
   for (const t of targets) {
     const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
@@ -322,17 +357,17 @@ function markAll(scope, word) {
 
 function buildChips() {
   const box = document.getElementById("chips");
-  const mk = (label, area) => `<button class="chip" type="button" data-area="${esc(area)}" aria-pressed="${state.area === area}">${esc(label)}</button>`;
-  box.innerHTML = mk("All", "") + DATA.areas.map((a) => mk(a, a)).join("");
+  const mk = (group, label) => `<button class="chip" type="button" data-group="${esc(group)}" aria-pressed="${state.group === group}">${esc(label)}</button>`;
+  box.innerHTML = mk("", "All") + DATA.groups.map((g) => mk(g, g)).join("");
 }
 
 function revealFromHash() {
   const id = decodeURIComponent(location.hash.slice(1));
-  if (!/^(b-|n-)/.test(id)) return;
+  if (!/^(b-|k-|op-|syn-)/.test(id)) return;
   let el = document.getElementById(id);
   if (!el) {
     state.q = "";
-    state.area = "";
+    state.group = "";
     document.getElementById("q").value = "";
     buildChips();
     render();
@@ -344,17 +379,26 @@ function revealFromHash() {
   setTimeout(() => el.classList.remove("flash"), 2200);
 }
 
-async function initReference() {
+// Both pages need the builtin names, for highlighting.
+async function loadDocs() {
   try {
     const res = await fetch("fox-docs.json");
     if (!res.ok) throw new Error(res.status);
     DATA = await res.json();
   } catch {
+    return false;
+  }
+  DATA.entries = entriesFromDocs(DATA);
+  DATA.groups = [...NOTE_GROUPS, ...new Set(DATA.builtins.map((b) => b.area))];
+  BUILTIN_NAMES = new Set(DATA.builtins.map((b) => b.name));
+  return true;
+}
+
+function initReference(loaded) {
+  if (!loaded) {
     document.getElementById("count").textContent = "Could not load fox-docs.json. Run `just site` to serve the site.";
     return false;
   }
-  DATA.areas = [...new Set(DATA.builtins.map((b) => b.area))];
-  BUILTIN_NAMES = new Set(DATA.builtins.map((b) => b.name));
   buildChips();
   render();
 
@@ -366,11 +410,10 @@ async function initReference() {
   document.getElementById("chips").addEventListener("click", (e) => {
     const chip = e.target.closest(".chip");
     if (!chip) return;
-    state.area = chip.dataset.area;
+    state.group = chip.dataset.group;
     buildChips();
     render();
   });
-  document.getElementById("results").addEventListener("click", copyHandler);
   document.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
     if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
@@ -386,12 +429,23 @@ async function initReference() {
   return true;
 }
 
+// Lucide icons "copy" and "check" (ISC License, Copyright (c) Lucide Contributors), inlined.
+const ICON_ATTRS = 'width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const ICON_COPY = `<svg ${ICON_ATTRS}><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+const ICON_CHECK = `<svg ${ICON_ATTRS}><path d="M20 6 9 17l-5-5"/></svg>`;
+
 function copyHandler(e) {
   const btn = e.target.closest(".copy");
   if (!btn) return;
   navigator.clipboard.writeText(btn.dataset.copy).then(() => {
-    btn.textContent = "Copied";
-    setTimeout(() => (btn.textContent = "Copy"), 1400);
+    btn.innerHTML = ICON_CHECK;
+    btn.classList.add("done");
+    btn.setAttribute("aria-label", "Copied");
+    setTimeout(() => {
+      btn.innerHTML = ICON_COPY;
+      btn.classList.remove("done");
+      btn.setAttribute("aria-label", "Copy example");
+    }, 1400);
   });
 }
 
@@ -430,13 +484,25 @@ async function main() {
   setupRepoLinks();
   setupReveal();
   // Names must be known before any code block is highlighted.
-  const ok = await initReference();
+  const loaded = await loadDocs();
+  const onReference = !!document.getElementById("reference");
+  const ok = onReference && initReference(loaded);
   document.querySelectorAll("pre[data-fox]").forEach((p) => (p.innerHTML = `<code>${highlight(p.textContent)}</code>`));
-  document.querySelectorAll("pre[data-sh]").forEach((p) => (p.innerHTML = `<code>${highlightShell(p.textContent)}</code>`));
+  document.querySelectorAll("pre[data-sh]").forEach((p) => {
+    const text = p.textContent;
+    p.innerHTML = `<code>${highlightShell(text)}</code>`;
+    if (p.hasAttribute("data-copy")) {
+      p.parentElement.classList.add("copyable");
+      p.insertAdjacentHTML("afterend", `<button class="copy" type="button" aria-label="Copy command" title="Copy" data-copy="${esc(text)}">${ICON_COPY}</button>`);
+    }
+  });
+  document.addEventListener("click", copyHandler);
   document.querySelectorAll("[data-tour]").forEach(renderTour);
-  runHero();
-  if (ok) revealFromHash();
-  window.addEventListener("hashchange", revealFromHash);
+  if (document.getElementById("hero-code")) runHero();
+  if (ok) {
+    revealFromHash();
+    window.addEventListener("hashchange", revealFromHash);
+  }
 }
 
 main();

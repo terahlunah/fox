@@ -1,11 +1,10 @@
-g = $$.grid
-g[[1, 0]].print
-g.keys.len.print
-g.items.filter({[p, c]: c == "#"}).len.print
+$$.paras.lines.num.print
+$$.nums.sum.print
 #== input
-# .#.
-# ##.
-#== output
-# #
-# 6
+# 1
+# 2
+#
 # 3
+#== output
+# [[1, 2], [3]]
+# 6

@@ -1,11 +1,8 @@
-ages = ["ann": 31, "bob": 27]
-ages["cat"].print
+[1, 2].mapp(.*2).print
 #== error
-# error: key "cat" not found in dict
-#  --> error.fox:2:6
+# error: unknown name `mapp`
+#  --> error.fox:1:8
 #   |
-# 2 | ages["cat"].print
-#   | ---- ^^^^^ missing key
-#   | |
-#   | dict ["ann": 31, "bob": 27]
-#   = hint: this dict has no default: `d.get(k)` returns nil for a missing key, and `[:0]` makes a dict that reads missing keys as 0
+# 1 | [1, 2].mapp(.*2).print
+#   |        ^^^^ not defined
+#   = hint: did you mean `map`?

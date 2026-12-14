@@ -6,133 +6,301 @@ use std::fmt::Write as _;
 
 use super::{AREAS, Builtin};
 
-/// Hover text for keywords, operators and sigils (the tokens that are not builtin names).
-pub struct Note {
-    pub token: &'static str,
-    pub doc: &'static str,
+/// Which reference group an entry belongs to.
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Keywords,
+    Operators,
+    Syntax,
 }
 
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Keywords => "Keywords",
+            Kind::Operators => "Operators",
+            Kind::Syntax => "Syntax",
+        }
+    }
+}
+
+/// A reference entry for a token that is not a builtin name: keyword, operator or syntax form.
+/// `token` is shown and looked up by editors. An operator entry may list several space-separated
+/// tokens that share one doc (`== !=`); the extension indexes each of them.
+pub struct Note {
+    pub kind: Kind,
+    pub token: &'static str,
+    pub doc: &'static str,
+    /// `code  # result`, checked like a builtin example.
+    pub example: &'static str,
+}
+
+const fn n(kind: Kind, token: &'static str, doc: &'static str, example: &'static str) -> Note {
+    Note {
+        kind,
+        token,
+        doc,
+        example,
+    }
+}
+
+use Kind::{Keywords as K, Operators as O, Syntax as S};
+
 pub const NOTES: &[Note] = &[
-    Note {
-        token: "if",
-        doc: "`if c {...} else if c {...} else {...}`: also an expression; a missing branch yields `nil`.",
-    },
-    Note {
-        token: "else",
-        doc: "`else {...}` or `else if c {...}`: the branch taken when the `if` condition is false.",
-    },
-    Note {
-        token: "while",
-        doc: "`while c {...}`: repeats the block while `c` is true.",
-    },
-    Note {
-        token: "for",
-        doc: "`for p in xs {...}`: `p` is a pattern (`x`, `_` or `[a, b]`), local to the loop. A dict yields keys; use `d.items` for `[k, v]` pairs.",
-    },
-    Note {
-        token: "in",
-        doc: "`for p in xs`, or the test `x in c`: element of a list, set or range; key of a dict; substring of a str. `not in` negates it.",
-    },
-    Note {
-        token: "break",
-        doc: "`break`: leaves the innermost loop.",
-    },
-    Note {
-        token: "continue",
-        doc: "`continue`: skips to the next iteration of the innermost loop.",
-    },
-    Note {
-        token: "and",
-        doc: "`a and b`: short-circuits and returns the deciding operand (`x and y` is `x` when `x` is false).",
-    },
-    Note {
-        token: "or",
-        doc: "`a or b`: short-circuits and returns the deciding operand (`x or 0` is a default).",
-    },
-    Note {
-        token: "not",
-        doc: "`not x`: boolean negation by truthiness. `nil`, `false`, `0`, `\"\"`, `[]`, `[:]`, `@[]` and empty ranges are false; a function has no truth value (error).",
-    },
-    Note {
-        token: "true",
-        doc: "The boolean `true`.",
-    },
-    Note {
-        token: "false",
-        doc: "The boolean `false`.",
-    },
-    Note {
-        token: "nil",
-        doc: "The absence of a value; false in conditions. `a ?? b` replaces it.",
-    },
-    Note {
-        token: "??",
-        doc: "`a ?? b`: `a` unless it is `nil`, then `b`. Short-circuits, right-associative.",
-    },
-    Note {
-        token: "?",
-        doc: "`c ? a : b`: conditional expression; only the chosen branch is evaluated. Lowest precedence, right-associative.",
-    },
-    Note {
-        token: "..",
-        doc: "`a..b`: lazy range from `a` up to but excluding `b`; `a..` is unbounded. Empty if `b < a`; use `.rev` to count down.",
-    },
-    Note {
-        token: "..=",
-        doc: "`a..=b`: lazy range including `b`.",
-    },
-    Note {
-        token: "//",
-        doc: "`a // b`: float division (`7 // 2 == 3.5`); `/` floors integers.",
-    },
-    Note {
-        token: "/",
-        doc: "`a / b`: division; on two integers it floors (`7/2 == 3`, `-7/2 == -4`). Use `//` for a float result.",
-    },
-    Note {
-        token: "%",
-        doc: "`a % b`: remainder with the sign of the divisor (`-1 % 5 == 4`), which suits grid wrap-around.",
-    },
-    Note {
-        token: "**",
-        doc: "`a ** b`: power, right-associative. Exact on integers (a negative exponent is an error); a float operand gives a float.",
-    },
-    Note {
-        token: "|",
-        doc: "`a | b`: bitwise or on nums; concatenation for lists and strs; union for sets; merge (right wins) for dicts.",
-    },
-    Note {
-        token: "&",
-        doc: "`a & b`: bitwise and on nums; intersection for sets; keys in both (left values) for dicts.",
-    },
-    Note {
-        token: "^",
-        doc: "`a ^ b`: bitwise xor on nums; symmetric difference for sets.",
-    },
-    Note {
-        token: "$",
-        doc: "`$`: the first implicit lambda parameter (same as `$1`), so `{$*2}` doubles. The arity is the highest `$n` used.",
-    },
-    Note {
-        token: "$1",
-        doc: "`$1`, `$2`, ...: implicit lambda parameters by position; the lambda's arity is the highest one used (`{$1+$2}`).",
-    },
-    Note {
-        token: "$$",
-        doc: "`$$`: the script's input as a single str.",
-    },
-    Note {
-        token: "@[",
-        doc: "`@[1, 2]`: set literal; `@[]` is the empty set.",
-    },
-    Note {
-        token: "[:",
-        doc: "`[a: 1]`: dict literal; `[:]` is the empty dict and `[:v]` an empty dict whose missing keys read as `v`.",
-    },
-    Note {
-        token: ".",
-        doc: "Member call: `a.f(b)` is `f(a, b)` and `a.f` is `f(a)`. A leading dot starts a lambda: `.nums.sum` is `{$.nums.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`.",
-    },
+    n(
+        K,
+        "if",
+        "`if c {...} else if c {...} else {...}`: also an expression; a missing branch yields `nil`.",
+        "x = 7; if x > 5 {\"big\"} else {\"small\"}  # \"big\"",
+    ),
+    n(
+        K,
+        "else",
+        "`else {...}` or `else if c {...}`: the branch taken when the `if` condition is false.",
+        "if 1 > 2 {\"a\"} else if 2 > 1 {\"b\"} else {\"c\"}  # \"b\"",
+    ),
+    n(
+        K,
+        "while",
+        "`while c {...}`: repeats the block while `c` is true.",
+        "i = 0; while i < 3 {i += 1}; i  # 3",
+    ),
+    n(
+        K,
+        "for",
+        "`for p in xs {...}`: `p` is a pattern (`x`, `_` or `[a, b]`), local to the loop. A dict yields keys; use `d.items` for `[k, v]` pairs.",
+        "s = 0; for [a, b] in [[1, 2], [3, 4]] {s += a * b}; s  # 14",
+    ),
+    n(
+        K,
+        "in",
+        "`for p in xs`, or the test `x in c`: element of a list, set or range; key of a dict; substring of a str. `not in` negates it.",
+        "\"b\" in \"abc\"  # true",
+    ),
+    n(
+        K,
+        "break",
+        "`break`: leaves the innermost loop.",
+        "s = 0; for x in 1..10 {if x > 3 {break}; s += x}; s  # 6",
+    ),
+    n(
+        K,
+        "continue",
+        "`continue`: skips to the next iteration of the innermost loop.",
+        "s = 0; for x in 1..6 {if x % 2 == 0 {continue}; s += x}; s  # 9",
+    ),
+    n(
+        K,
+        "and",
+        "`a and b`: short-circuits and returns the deciding operand (`x and y` is `x` when `x` is false).",
+        "3 and 5  # 5",
+    ),
+    n(
+        K,
+        "or",
+        "`a or b`: short-circuits and returns the deciding operand (`x or 0` is a default).",
+        "0 or 7  # 7",
+    ),
+    n(
+        K,
+        "not",
+        "`not x`: boolean negation by truthiness. `nil`, `false`, `0`, `\"\"`, `[]`, `[:]`, `@[]` and empty ranges are false; a function has no truth value (error).",
+        "not []  # true",
+    ),
+    n(K, "true", "The boolean `true`.", "1 < 2  # true"),
+    n(K, "false", "The boolean `false`.", "1 > 2  # false"),
+    n(
+        K,
+        "nil",
+        "The absence of a value; false in conditions. A missing `get` yields it, and `a ?? b` replaces it.",
+        "[\"a\": 1].get(\"b\")  # nil",
+    ),
+    n(
+        O,
+        "+",
+        "Addition. Element-wise on lists, where a number operand is broadcast. Strings and lists concatenate with `|`, not `+`.",
+        "[1, 2] + [10, 20]  # [11, 22]",
+    ),
+    n(
+        O,
+        "-",
+        "Subtraction. Element-wise on lists, where a number operand is broadcast; difference on sets.",
+        "[5, 7] - 1  # [4, 6]",
+    ),
+    n(
+        O,
+        "*",
+        "Multiplication. Element-wise on lists, where a number operand is broadcast; `s * n` repeats a str `n` times.",
+        "\"ab\" * 3  # \"ababab\"",
+    ),
+    n(
+        O,
+        "/",
+        "`a / b`: division; on two integers it floors (`7/2 == 3`, `-7/2 == -4`). Use `//` for a float result.",
+        "-7 / 2  # -4",
+    ),
+    n(
+        O,
+        "//",
+        "`a // b`: float division (`7 // 2 == 3.5`); `/` floors integers.",
+        "7 // 2  # 3.5",
+    ),
+    n(
+        O,
+        "%",
+        "`a % b`: remainder with the sign of the divisor (`-1 % 5 == 4`), which suits grid wrap-around.",
+        "-1 % 5  # 4",
+    ),
+    n(
+        O,
+        "**",
+        "`a ** b`: power, right-associative. Exact on integers (a negative exponent is an error); a float operand gives a float.",
+        "2 ** 10  # 1024",
+    ),
+    n(
+        O,
+        "== !=",
+        "Structural equality of any two values; dict and set order is ignored.",
+        "[1, [2]] == [1, [2]]  # true",
+    ),
+    n(
+        O,
+        "< <= > >=",
+        "Ordering: numbers by value, strings and lists lexicographically. Other mixed types are an error.",
+        "[1, 2] < [1, 3]  # true",
+    ),
+    n(
+        O,
+        "|",
+        "`a | b`: bitwise or on nums; concatenation for lists and strs; union for sets; merge (right wins) for dicts.",
+        "[1, 2] | [3]  # [1, 2, 3]",
+    ),
+    n(
+        O,
+        "&",
+        "`a & b`: bitwise and on nums; intersection for sets; keys in both (left values) for dicts.",
+        "@[1, 2, 3] & @[2, 3, 4]  # @[2, 3]",
+    ),
+    n(
+        O,
+        "^",
+        "`a ^ b`: bitwise xor on nums; symmetric difference for sets.",
+        "5 ^ 3  # 6",
+    ),
+    n(
+        O,
+        "??",
+        "`a ?? b`: `a` unless it is `nil`, then `b`. Short-circuits, right-associative.",
+        "[\"a\": 1].get(\"b\") ?? 0  # 0",
+    ),
+    n(
+        O,
+        "?:",
+        "`c ? a : b`: conditional expression; only the chosen branch is evaluated. Lowest precedence, right-associative.",
+        "5 > 3 ? \"yes\" : \"no\"  # \"yes\"",
+    ),
+    n(
+        O,
+        "..",
+        "`a..b`: lazy range from `a` up to but excluding `b`; `a..` is unbounded. Empty if `b < a`; use `.rev` to count down.",
+        "(1..4).sum  # 6",
+    ),
+    n(
+        O,
+        "..=",
+        "`a..=b`: lazy range including `b`.",
+        "(1..=4).sum  # 10",
+    ),
+    n(
+        O,
+        "=",
+        "`x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`) or an index target (`d[k] = e`). A name that exists in an enclosing block of the same function is rebound; otherwise it is local to the block.",
+        "[a, b] = [1, 2]; a + b  # 3",
+    ),
+    n(
+        O,
+        "+= -= *= /= |= &=",
+        "`x op= e` is `x = x op e`. `d[k] += 1` reads the default of a defaulted dict.",
+        "d = [:0]; d[\"a\"] += 1; d[\"a\"]  # 1",
+    ),
+    n(
+        O,
+        "[]",
+        "`xs[i]` indexes a list or str; a negative `i` counts from the end. `xs[a..b]` slices. `d[k]` reads a dict: the value, the dict's default, or an error if missing.",
+        "[10, 20, 30][-2..]  # [20, 30]",
+    ),
+    n(
+        O,
+        ".",
+        "Member call: `a.f(b)` is `f(a, b)` and `a.f` is `f(a)`; `a.{...}` applies an inline lambda. A leading dot starts a lambda (`.expr`).",
+        "[3, 1, 2].sort  # [1, 2, 3]",
+    ),
+    n(
+        O,
+        "-x",
+        "Negation. Binds tighter than `*` and looser than `**`, so `-2 ** 2` is `-4`.",
+        "x = 3; -x  # -3",
+    ),
+    n(
+        S,
+        "$$",
+        "The script's input as a single str; empty when no input file is given.",
+        "$$  # \"\"",
+    ),
+    n(
+        S,
+        "$",
+        "Implicit lambda parameters: `$` (same as `$1`), `$2`, ... The arity is the highest one used (`{$1+$2}`).",
+        "[1, 2, 3].map({$ * 2})  # [2, 4, 6]",
+    ),
+    n(
+        S,
+        ".expr",
+        "Leading-dot lambda: `.nums.sum` is `{$.nums.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`. It covers a postfix chain and at most one binary operator.",
+        "[\"a\", \"bcd\"].map(.len)  # [1, 3]",
+    ),
+    n(
+        S,
+        "{x: ...}",
+        "Lambda: `{x: x*2}`, `{a, b: a+b}`, `{[x, y]: x+y}` (parameters are patterns). Without a header and without `$` it takes no parameters (`{42}`). A lambda copies the local variables it uses when created.",
+        "f = {a, b: a + b}; f(1, 2)  # 3",
+    ),
+    n(
+        S,
+        "[...]",
+        "List literal. Lists also serve as points and vectors, and match patterns of exactly their length (`[a, b] = xs`).",
+        "[1, \"a\", [2]].len  # 3",
+    ),
+    n(
+        S,
+        "[k: v]",
+        "Dict literal; keys are expressions (`[k: v]` uses the variable `k`). `[:]` is the empty dict and `[:v]` an empty dict whose missing keys read as `v`. Dicts iterate in insertion order.",
+        "[\"a\": 1, \"b\": 2][\"b\"]  # 2",
+    ),
+    n(
+        S,
+        "@[...]",
+        "Set literal; `@[]` is the empty set. Sets iterate in insertion order.",
+        "@[1, 2, 2].len  # 2",
+    ),
+    n(
+        S,
+        "\"...\"",
+        "String literal. `{expr}` interpolates; escapes are `\\n \\r \\t \\\\ \\\" \\{`. A character is a str of length 1.",
+        "x = 4; \"x={x + 1}\"  # \"x=5\"",
+    ),
+    n(
+        S,
+        "0x1f 0b101 1.5",
+        "Number literals: decimal, hex, binary and float. Integers may exceed 64 bits. A float needs a leading digit (`0.5`, not `.5`), since a leading `.` starts a lambda.",
+        "0x1f + 0b101 + 1.5  # 37.5",
+    ),
+    n(
+        S,
+        "#",
+        "Comment to the end of the line.",
+        "1 + 2 # adds  # 3",
+    ),
 ];
 
 /// The registry doc plus the lifting note, so every consumer renders it the same way.
@@ -184,9 +352,11 @@ pub fn json() -> String {
         .iter()
         .map(|n| {
             format!(
-                "    {{\"token\": {}, \"doc\": {}}}",
+                "    {{\"kind\": {}, \"token\": {}, \"doc\": {}, \"example\": {}}}",
+                json_str(n.kind.name()),
                 json_str(n.token),
-                json_str(n.doc)
+                json_str(n.doc),
+                json_str(n.example)
             )
         })
         .collect();
@@ -425,7 +595,8 @@ mod tests {
     /// statements from that expression.
     fn eval(code: &str) -> Result<String, String> {
         let (setup, last) = code.rsplit_once(';').unwrap_or(("", code));
-        let src = format!("{setup}\n[{last}].print\n");
+        // The closing bracket is on its own line so an example may end in a `#` comment.
+        let src = format!("{setup}\n[{last}\n].print\n");
         let (toks, lex_errs) = lexer::lex(&src);
         if let Some(e) = lex_errs.first() {
             return Err(e.render("example", &src));
@@ -452,6 +623,36 @@ mod tests {
             match eval(code) {
                 Ok(got) => assert_eq!(got, want, "`{}`: example `{code}`", b.name),
                 Err(e) => panic!("`{}`: example `{code}` failed:\n{e}", b.name),
+            }
+        }
+    }
+
+    #[test]
+    fn note_examples_produce_their_stated_result() {
+        let mut failures = Vec::new();
+        for note in NOTES {
+            let (code, want) = note
+                .example
+                .split_once("  # ")
+                .unwrap_or_else(|| panic!("`{}`: example needs `  # result`", note.token));
+            match eval(code) {
+                Ok(got) if got == want => {}
+                Ok(got) => failures.push(format!(
+                    "`{}`: `{code}` gave {got}, want {want}",
+                    note.token
+                )),
+                Err(e) => failures.push(format!("`{}`: `{code}` failed:\n{e}", note.token)),
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn note_tokens_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for note in NOTES {
+            for t in note.token.split(' ') {
+                assert!(seen.insert(t), "token `{t}` is documented twice");
             }
         }
     }

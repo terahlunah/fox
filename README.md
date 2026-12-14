@@ -1,6 +1,10 @@
+<p align="center"><img src="site/assets/logo-dark.svg" alt="Fox" width="360"></p>
+
 # Fox
 
-A small, dynamically typed, interpreted language for solving Advent of Code puzzles concisely.
+Website: <https://terahlunah.github.io/fox/>
+
+A small, dynamically typed, interpreted language for solving programming problems.
 A script reads one input string (bound to `$$`) and prints results; there is no other I/O.
 
 ```
@@ -14,7 +18,9 @@ The language reference is [`docs/spec.md`](docs/spec.md); the interpreter's stru
 
 ## Build, run, test
 
-Requires the nightly Rust toolchain (pinned by `rust-toolchain.toml`).
+Builds with stable Rust 1.85 or later. The repository pins nightly (`rust-toolchain.toml`) because `just fmt` and `just lint` use nightly rustfmt options.
+
+Install the `fox` binary without cloning: `cargo install --git https://github.com/terahlunah/fox`. From a clone: `cargo install --path .` or `just install`.
 
 ```
 cargo build
@@ -32,7 +38,7 @@ cargo test                               # unit tests and golden cases
 
 ## Website
 
-`site/` is a static showcase and searchable builtin reference (plain HTML/CSS/JS, dark theme only, no build step, no external requests). `just site` regenerates the docs, copies `editors/vscode/fox-docs.json` into `site/` (git-ignored) and serves it at `http://localhost:8000`. The language-tour snippets are `site/tour/*.fox` golden files, run by `cargo test`. `.github/workflows/pages.yml` deploys it to GitHub Pages; set `REPO_URL` in `site/app.js` to enable the GitHub links.
+`site/` is a static showcase and searchable reference of keywords, operators, syntax and builtins (plain HTML/CSS/JS, dark theme only, no build step, no external requests). `just site` regenerates the docs, copies `editors/vscode/fox-docs.json` into `site/` (git-ignored) and serves it at `http://localhost:8000`. The language-tour snippets are `site/tour/*.fox` golden files, run by `cargo test`. `.github/workflows/pages.yml` deploys it to GitHub Pages; set `REPO_URL` in `site/app.js` to enable the GitHub links.
 
 ## Tests
 

@@ -60,8 +60,8 @@ function maskLine(line) {
 
 const maskText = (text) => text.split('\n').map(maskLine).join('\n');
 
-// Longest alternatives first so `..=` is not read as `..`.
-const TOKEN_RE = /\$\$|\$\d+|\$|@\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|[A-Za-z_]\w*|[\/%|&^?.]/g;
+// Longest alternatives first so `..=` is not read as `..` and `==` not as `=`.
+const TOKEN_RE = /\$\$|\$\d+|\$|@\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|==|!=|<=|>=|[-+*\/|&]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
 
 /** The token covering `col` (0-based) in `line`: `{text, start, end, kind}` or null. */
 function tokenAt(line, col) {
@@ -83,8 +83,11 @@ function tokenAt(line, col) {
   return null;
 }
 
-/** The note key for an operator token (`$2` shares the `$1` note). */
-const noteKey = (text) => (/^\$\d+$/.test(text) ? '$1' : text);
+// Detected tokens whose note is listed under a longer, more readable token.
+const NOTE_ALIASES = { '?': '?:', '@[': '@[...]', '[:': '[k: v]' };
+
+/** The note key for an operator token (`$2` shares the `$` note). */
+const noteKey = (text) => (/^\$\d+$/.test(text) ? '$' : NOTE_ALIASES[text] || text);
 
 const identsIn = (s) => (s.match(/[A-Za-z_]\w*/g) || []).filter((n) => n !== '_' && !KEYWORDS.includes(n));
 
@@ -354,7 +357,8 @@ function loadDocs() {
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'fox-docs.json'), 'utf8'));
   return {
     builtins: new Map(data.builtins.map((b) => [b.name, b])),
-    notes: new Map(data.notes.map((n) => [n.token, n])),
+    // An operator entry may list several tokens that share its doc (`== !=`).
+    notes: new Map(data.notes.flatMap((n) => (n.kind === 'Operators' ? n.token.split(' ') : [n.token]).map((t) => [t, n]))),
   };
 }
 

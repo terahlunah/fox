@@ -160,7 +160,7 @@ fib(90).print
 
 Every builtin is a function value, so `f(x, ...)` and `x.f(...)` are the same call; the first parameter is the receiver. Builtins taking a sequence accept any iterable (see Ranges).
 
-**Signature notation.** `name(param: type, ...) → type`. Types: `num str bool nil list dict set range fn any`; `iter` is anything iterable (list, range, set, dict pairs, str characters). Brackets give element types: `list[num]`, `dict[str, num]`, a pair is `[any, num]` (`iter[[any, num]]`). `a | b` is a union. A function parameter shows its shape with parameter names: `x → bool`, `(acc, x) → any`.
+**Signature notation.** `name(param: type, ...) → type`. Types: `num str bool nil list dict set range fn any`; `iter` is anything iterable (list, range, set, dict pairs, str characters). Brackets give element types: `list[num]`, `dict[str, num]`, a pair is `[any, num]` (`iter[[any, num]]`). `a | b` is a union. A function parameter shows its shape with parameter names: `x → bool`, `(acc, x) → any`. A predicate parameter is written `any | x → bool`: a function is called on each element and its result is the verdict; any other value `v` stands for `{$ == v}` (structural equality, so `xs.count("#")`, `xs.find(0)`, `"hello".filter("l") == "ll"`, and on a dict `d.filter([k, v])` compares the pair). *Why: counting and finding a given value is the common case, and `{$ == v}` is noise there.*
 
 **Lifting.** A builtin whose entry ends with "Maps over lists." is lifted: when its first argument is a list, it is applied to every element (recursively through nested lists) with the other arguments unchanged, and the results form a list of the same shape. `["1", ["2", "3"]].num == [1, [2, 3]]`, `[" a ", "b "].trim == ["a", "b"]`, `[].abs == []`. Only lists lift (not sets, ranges or dicts), and only the first parameter. A signature shows the scalar form; an error inside a lifted call points at the call and shows the offending element. *Why: parsing input is mostly a per-line, per-block map; `$$.lines.num` replaces `$$.lines.map(.num)`.*
 
@@ -190,7 +190,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 - `map(xs: iter, f: x → any) → list`: A list of `f(x)` for each element. Needs a finite sequence.
   Example: `[1, 2, 3].map(.*2)  # [2, 4, 6]`
-- `filter(xs: iter, f: x → bool) → list | str | set | dict`: The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error.
+- `filter(xs: iter, f: any | x → bool) → list | str | set | dict`: The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A non-function `f` keeps the elements equal to it. A predicate returning a function is an error.
   Example: `[1, 5, 2, 7].filter(.>2)  # [5, 7]`
 - `reduce(xs: iter, f: (acc, x) → any) → any`: Folds with `f(acc, x)`, starting from the first element. An empty sequence is an error; use `fold`.
   Example: `[1, 2, 3].reduce(.+)  # 6`
@@ -204,13 +204,13 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `["bb", "a", "ccc"].min(.len)  # "a"`
 - `max(xs: iter, f?: x → any) → any`: The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error.
   Example: `["b", "c", "a"].max  # "c"`
-- `count(xs: iter, f: x → bool) → num`: How many elements satisfy `f`.
+- `count(xs: iter, f: any | x → bool) → num`: How many elements satisfy `f`; a non-function `f` counts the elements equal to it.
   Example: `[1, 5, 2, 7].count(.>2)  # 2`
-- `any(xs: iter, f: x → bool) → bool`: True if some element satisfies `f`. Stops early, so it works on unbounded ranges.
+- `any(xs: iter, f: any | x → bool) → bool`: True if some element satisfies `f` (or equals it, if it is not a function). Stops early, so it works on unbounded ranges.
   Example: `(1..).any(.>10)  # true`
-- `all(xs: iter, f: x → bool) → bool`: True if every element satisfies `f`. Stops early.
+- `all(xs: iter, f: any | x → bool) → bool`: True if every element satisfies `f` (or equals it, if it is not a function). Stops early.
   Example: `[2, 4].all({$%2 == 0})  # true`
-- `find(xs: iter, f: x → bool) → any`: The first element satisfying `f`, or `nil`. Stops early, so it works on unbounded ranges.
+- `find(xs: iter, f: any | x → bool) → any`: The first element satisfying `f` (or equal to it, if it is not a function), or `nil`. Stops early, so it works on unbounded ranges.
   Example: `(1..).find({$*$ > 50})  # 8`
 - `sort(xs: iter, f?: x → any) → list | str | set | dict`: Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict ordered by key (default kept), anything else a list. Mixed types are an error.
   Example: `["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]`

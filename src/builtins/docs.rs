@@ -536,26 +536,26 @@ mod tests {
         }
 
         fn ty(&mut self) -> Result<(), String> {
-            // A function shape starts with `(names) →` or `name →`.
-            if self.peek("(") {
-                self.eat("(")?;
-                while !self.peek(")") {
-                    self.ident()?;
-                    if !self.peek(")") {
-                        self.eat(",")?;
-                    }
-                }
-                self.eat(")")?;
-                self.eat("→")?;
-                return self.ty();
-            }
-            let save = self.rest;
-            if !self.peek("[") && self.ident().is_ok() && self.peek("→") {
-                self.eat("→")?;
-                return self.ty();
-            }
-            self.rest = save;
             loop {
+                // A function shape (`(names) →` or `name →`) takes the rest of the union as its result.
+                if self.peek("(") {
+                    self.eat("(")?;
+                    while !self.peek(")") {
+                        self.ident()?;
+                        if !self.peek(")") {
+                            self.eat(",")?;
+                        }
+                    }
+                    self.eat(")")?;
+                    self.eat("→")?;
+                    return self.ty();
+                }
+                let save = self.rest;
+                if !self.peek("[") && self.ident().is_ok() && self.peek("→") {
+                    self.eat("→")?;
+                    return self.ty();
+                }
+                self.rest = save;
                 self.atom()?;
                 if !self.peek("|") {
                     return Ok(());
@@ -596,6 +596,7 @@ mod tests {
     #[test]
     fn sig_checker_accepts_and_rejects() {
         assert!(check_sig("f(x: iter[[any, num]], g: (a, b) → bool | nil) → list[str]").is_ok());
+        assert!(check_sig("f(x: any | a → bool) → num").is_ok());
         assert!(check_sig("f(x: lst) → num").is_err());
         assert!(check_sig("f(x: num) → string").is_err());
         assert!(check_sig("f(x: num)").is_err());

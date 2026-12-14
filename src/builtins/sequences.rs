@@ -28,8 +28,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"filter(xs: iter, f: x → bool) → list | str | set | dict"#,
-        doc: r#"The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error."#,
+        sig: r#"filter(xs: iter, f: any | x → bool) → list | str | set | dict"#,
+        doc: r#"The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A non-function `f` keeps the elements equal to it. A predicate returning a function is an error."#,
         example: r#"[1, 5, 2, 7].filter(.>2)  # [5, 7]"#,
         f: filter,
     },
@@ -98,8 +98,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"count(xs: iter, f: x → bool) → num"#,
-        doc: r#"How many elements satisfy `f`."#,
+        sig: r#"count(xs: iter, f: any | x → bool) → num"#,
+        doc: r#"How many elements satisfy `f`; a non-function `f` counts the elements equal to it."#,
         example: r#"[1, 5, 2, 7].count(.>2)  # 2"#,
         f: count,
     },
@@ -108,8 +108,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"any(xs: iter, f: x → bool) → bool"#,
-        doc: r#"True if some element satisfies `f`. Stops early, so it works on unbounded ranges."#,
+        sig: r#"any(xs: iter, f: any | x → bool) → bool"#,
+        doc: r#"True if some element satisfies `f` (or equals it, if it is not a function). Stops early, so it works on unbounded ranges."#,
         example: r#"(1..).any(.>10)  # true"#,
         f: any,
     },
@@ -118,8 +118,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"all(xs: iter, f: x → bool) → bool"#,
-        doc: r#"True if every element satisfies `f`. Stops early."#,
+        sig: r#"all(xs: iter, f: any | x → bool) → bool"#,
+        doc: r#"True if every element satisfies `f` (or equals it, if it is not a function). Stops early."#,
         example: r#"[2, 4].all({$%2 == 0})  # true"#,
         f: all,
     },
@@ -128,8 +128,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"find(xs: iter, f: x → bool) → any"#,
-        doc: r#"The first element satisfying `f`, or `nil`. Stops early, so it works on unbounded ranges."#,
+        sig: r#"find(xs: iter, f: any | x → bool) → any"#,
+        doc: r#"The first element satisfying `f` (or equal to it, if it is not a function), or `nil`. Stops early, so it works on unbounded ranges."#,
         example: r#"(1..).find({$*$ > 50})  # 8"#,
         f: find,
     },
@@ -304,11 +304,19 @@ fn map(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     Ok(Value::list(out))
 }
 
+/// A predicate argument: a function is called and its result judged; any other value matches
+/// the elements equal to it.
+fn holds(it: &mut Interp, c: &Ctx, pred: &Value, x: &Value) -> Result<bool, Flow> {
+    match pred {
+        Value::Func(_) => c.truth(&it.call_cb(pred, vec![x.clone()], c)?),
+        v => Ok(v == x),
+    }
+}
+
 fn filter(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let f = func_arg(c, &a, 1)?;
     let mut out = Vec::new();
     for x in finite_arg(c, &a, 0)? {
-        if c.truth(&it.call_cb(f, vec![x.clone()], c)?)? {
+        if holds(it, c, &a[1], &x)? {
             out.push(x);
         }
     }
@@ -421,10 +429,9 @@ fn max(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn count(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let f = func_arg(c, &a, 1)?;
     let mut n = 0i64;
     for x in finite_arg(c, &a, 0)? {
-        if c.truth(&it.call_cb(f, vec![x], c)?)? {
+        if holds(it, c, &a[1], &x)? {
             n += 1;
         }
     }
@@ -432,9 +439,8 @@ fn count(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn any(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let f = func_arg(c, &a, 1)?;
     for x in iter_arg(c, &a, 0)? {
-        if c.truth(&it.call_cb(f, vec![x], c)?)? {
+        if holds(it, c, &a[1], &x)? {
             return Ok(Value::Bool(true));
         }
     }
@@ -442,9 +448,8 @@ fn any(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn all(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let f = func_arg(c, &a, 1)?;
     for x in iter_arg(c, &a, 0)? {
-        if !c.truth(&it.call_cb(f, vec![x], c)?)? {
+        if !holds(it, c, &a[1], &x)? {
             return Ok(Value::Bool(false));
         }
     }
@@ -452,9 +457,8 @@ fn all(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn find(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let f = func_arg(c, &a, 1)?;
     for x in iter_arg(c, &a, 0)? {
-        if c.truth(&it.call_cb(f, vec![x.clone()], c)?)? {
+        if holds(it, c, &a[1], &x)? {
             return Ok(x);
         }
     }

@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+# Ctrl+C handler for `fox watch`, so quitting exits 0: portable, without per-OS unsafe code.
+ctrlc = "3.5.4"
 # Insertion-ordered hash map/set: dicts and sets iterate in insertion order.
 indexmap = "2.15.0"
 # Big integers: correct division, gcd and modular exponentiation are too costly to hand-roll.

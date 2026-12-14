@@ -14,7 +14,7 @@ s.take(3).sum.print
 
 `fox check script.fox` only lexes and parses: syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given) with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
 
-`fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state.
+`fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state. Ctrl+C quits with exit code 0.
 
 `fox expect [-w] script.fox input.txt expected.txt` runs the script on the input and compares its stdout to `expected.txt`. *Why: AoC gives the example's answer before the real one, and part 1's before part 2's.* Both texts are normalized (CRLF to LF, trailing whitespace at the end of the whole text trimmed), then compared line by line, by position. Every output line is shown in order: `✓ line` (match), `- expected` then `+ actual` (mismatch), `? line` (output beyond the expected lines, unchecked), `- expected` alone (expected line with no output). A final status line says:
 

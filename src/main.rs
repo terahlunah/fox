@@ -128,6 +128,15 @@ fn watch(script: &str, input: Option<&str>) -> ExitCode {
 fn watch_loop(paths: &[&str], label: &str, mut f: impl FnMut() -> String) -> ExitCode {
     const DIM: &str = "\x1b[2m";
     const RESET: &str = "\x1b[0m";
+    // Ctrl+C is how watch is quit: exit 0 instead of the OS's interrupted status (which
+    // terminals such as VS Code report as a failure). The handler is installed here only, so
+    // plain runs keep the default behaviour. An error means one is already set: nothing to do.
+    let _ = ctrlc::set_handler(|| {
+        let mut out = std::io::stdout();
+        let _ = out.write_all(RESET.as_bytes());
+        let _ = out.flush();
+        std::process::exit(0);
+    });
     let started = Instant::now();
     let mut runs = 0u32;
     let mut run_once = || {

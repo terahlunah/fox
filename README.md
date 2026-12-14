@@ -29,7 +29,7 @@ cargo run -q -- script.fox - < input.txt # or from stdin (`-`)
 cargo test                               # unit tests and golden cases
 ```
 
-`fox check script.fox` reports syntax errors without running the script. `fox watch script.fox [input.txt]` re-runs it (clearing the terminal) whenever the script or input file changes. `fox expect [-w] script.fox input.txt expected.txt` compares the output to an expected answer (Passed, Partial when output has extra lines, Failed; exit 1 on Failed); `-w` re-runs on changes. Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
+`fox check script.fox` reports syntax errors without running the script. `fox watch script.fox [input.txt]` re-runs it (clearing the terminal) whenever the script or input file changes; Ctrl+C quits with exit 0. `fox expect [-w] script.fox input.txt expected.txt` compares the output to an expected answer (Passed, Partial when output has extra lines, Failed; exit 1 on Failed); `-w` re-runs on changes. Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
 [`just`](https://github.com/casey/just): `just lint`, `just fmt`, `just test`, `just bless`.
 
 ## Editor support

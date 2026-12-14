@@ -12,6 +12,7 @@
     { "include": "#block" },
     { "include": "#keyword" },
     { "include": "#constant" },
+    { "include": "#output" },
     { "include": "#builtin" },
     { "include": "#operator" }
   ],
@@ -85,6 +86,10 @@
     "constant": {
       "name": "constant.language.fox",
       "match": "\\b(?:true|false|nil)\\b"
+    },
+    "output": {
+      "name": "variable.language.output.fox",
+      "match": "\\b(?:print|dbg)\\b"
     },
     "builtin": {
       "name": "support.function.builtin.fox",

@@ -45,6 +45,8 @@ function highlight(src) {
     else if (ident) {
       if (KEYWORDS.has(text)) out += span("t-k", text);
       else if (CONSTS.has(text)) out += span("t-k2", text);
+      // Output is the only effect a script has: mark it like the input `$$`.
+      else if (text === "print" || text === "dbg") out += span("t-i", text);
       else if (BUILTIN_NAMES.has(text)) out += span("t-f", text);
       else out += esc(text);
     } else if (op) out += span("t-o", text);

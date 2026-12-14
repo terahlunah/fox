@@ -1,0 +1,8 @@
+[[0, 0], [1]].dims.print
+#== error
+# error: `dims` expects `[x, y]` integer points, found list
+#  --> err_dims_point.fox:1:1
+#   |
+# 1 | [[0, 0], [1]].dims.print
+#   | ^^^^^^^^^^^^^ element 1 is list [1]
+#   = hint: a list or set of points, or a dict keyed by points like `grid`'s

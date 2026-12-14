@@ -1,0 +1,10 @@
+xs = "3 1 2".nums
+@@ xs
+@@ total = xs.sum
+@ xs.sort.dbg.rev
+#== output
+# [3, 2, 1]
+#== stderr
+# [line 2] [3, 1, 2]
+# [line 3] 6
+# [line 4] [1, 2, 3]

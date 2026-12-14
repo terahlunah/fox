@@ -1,9 +1,12 @@
 p = [3, 4]
-(p + [1, -1]).print
-(p * 2).print
-p.ortho.filter(.[0] >= 4).print
-cells = $$.grid.filter({_, c: c == "#"}).keys
-cells.map(.*[-1, 1]).plot.print
+@ p + [1, -1]
+@ p * 2
+@ p.ortho.filter(.[0] >= 4)
+g = $$.grid
+@ g.dims
+rocks = g.filter({_, c: c == "#"}).keys
+@ rocks.map(.*[-1, 1]).plot
+@ [3, 2].cells.map({[$, "o"]}).dict.plot
 #== input
 # ##..
 # #...
@@ -13,7 +16,10 @@ cells.map(.*[-1, 1]).plot.print
 # [4, 3]
 # [6, 8]
 # [[4, 4]]
+# [4, 4]
 # ..##
 # ...#
 # .#..
 # ##..
+# ooo
+# ooo

@@ -1,0 +1,10 @@
+half = {n: n / 2}
+? half(8) == 4
+? half(7) == 3.5
+@ "still runs"
+#== output
+# still runs
+#== error
+# ✗ check  checks.fox:3:3
+#   ? half(7) == 3.5
+#     half(7) = 3

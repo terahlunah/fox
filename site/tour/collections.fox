@@ -2,10 +2,10 @@ xs = [1, 2, 2, 3]
 ages = ["ann": 31, "bob": 27]
 counts = [:0]
 for x in xs { counts[x] += 1 }
-counts.print
-ages["bob"].print
-&[1, 2, 2, 3].print
-xs.set.len.print
+@ counts
+@ ages["bob"]
+@ &[1, 2, 2, 3]
+@ xs.set.len
 #== output
 # [1: 1, 2: 2, 3: 1]
 # 27

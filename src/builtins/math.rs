@@ -93,12 +93,12 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "round",
-        params: "x",
-        arity: 1,
+        params: "x, digits?",
+        arity: 2,
         lift: true,
-        sig: r#"round(x: num) → num"#,
-        doc: r#"Rounds to an integer, halves away from zero (an integer passes through)."#,
-        example: r#"2.5.round  # 3"#,
+        sig: r#"round(x: num, digits?: num) → num"#,
+        doc: r#"Rounds to an integer, halves away from zero (an integer passes through). With `digits`, rounds a float to that many decimals and stays a float."#,
+        example: r#"(2 // 3).round(2)  # 0.67"#,
         f: round,
     },
 ];
@@ -250,5 +250,13 @@ fn ceil(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 /// Halves round away from zero.
 fn round(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    to_int(c, &a, f64::round)
+    let scale = match &a[1] {
+        Value::Nil => return to_int(c, &a, f64::round),
+        Value::Int(d @ 0..=15) => 10f64.powi(*d as i32),
+        d => return Err(c.arg_err(1, "a number of digits from 0 to 15", d)),
+    };
+    match &a[0] {
+        Value::Float(x) => Ok(Value::Float((x * scale).round() / scale)),
+        _ => to_int(c, &a, f64::round),
+    }
 }

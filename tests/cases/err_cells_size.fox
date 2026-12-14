@@ -1,0 +1,7 @@
+[3, -1].cells.print
+#== error
+# error: `cells` expects a size `[w, h]` of integers of at least 0, found list
+#  --> err_cells_size.fox:1:1
+#   |
+# 1 | [3, -1].cells.print
+#   | ^^^^^^^ list [3, -1]

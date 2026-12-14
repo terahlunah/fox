@@ -7,10 +7,10 @@ fizz = {n:
         "Fizz"
     } else { n }
 }
-(10..=15).map(fizz).print
+@ (10..=15).map(fizz)
 d = ["a": 1]
-(d.get("z") ?? 0).print
-(d["a"] > 0 ? "pos" : "neg").print
+@ d.get("z") ?? 0
+@ d["a"] > 0 ? "pos" : "neg"
 #== output
 # ["Buzz", 11, "Fizz", 13, 14, "FizzBuzz"]
 # 0

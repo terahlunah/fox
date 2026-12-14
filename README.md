@@ -40,7 +40,7 @@ cargo test                               # unit tests and golden cases
 
 ## Website
 
-`site/` is a static showcase and searchable reference of keywords, operators, syntax and builtins (plain HTML/CSS/JS, dark theme only, no build step, no external requests). `just site` regenerates the docs, copies `editors/vscode/fox-docs.json` into `site/` (git-ignored) and serves it at `http://localhost:8000`. The language-tour snippets are `site/tour/*.fox` golden files, run by `cargo test`. `.github/workflows/pages.yml` deploys it to GitHub Pages; set `REPO_URL` in `site/app.js` to enable the GitHub links.
+`site/` is a static showcase and searchable reference of keywords, operators, syntax and builtins (plain HTML/CSS/JS, dark theme only, no build step, no external requests). `just site` regenerates the docs, copies `editors/vscode/fox-docs.json` into `site/` (git-ignored) and serves it at `http://localhost:8000`. The language-tour snippets are `site/tour/*.fox` golden files, run by `cargo test` and embedded as static HTML in `site/index.html` by `just bless`, so the pages read fully without JavaScript. `.github/workflows/pages.yml` deploys it to GitHub Pages.
 
 ## Tests
 

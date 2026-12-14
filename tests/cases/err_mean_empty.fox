@@ -1,0 +1,7 @@
+[].mean.print
+#== error
+# error: `mean`: empty sequence has no mean
+#  --> err_mean_empty.fox:1:1
+#   |
+# 1 | [].mean.print
+#   | ^^^^^^^

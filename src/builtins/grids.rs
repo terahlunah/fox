@@ -1,4 +1,4 @@
-//! `ortho ring plot`
+//! `ortho ring dims cells plot`
 
 use super::{Builtin, Ctx, finite_arg};
 use crate::{
@@ -29,6 +29,26 @@ pub const BUILTINS: &[Builtin] = &[
         f: ring,
     },
     Builtin {
+        name: "dims",
+        params: "points",
+        arity: 1,
+        lift: false,
+        sig: r#"dims(points: list[[num, num]] | set[[num, num]] | dict[[num, num], any]) → list[num]"#,
+        doc: r#"The size `[w, h]` of the bounding box of the points, as `plot` draws it; `$$.grid.dims` is the input's width and height. No points give `[0, 0]`."#,
+        example: r#""abc\ndef".grid.dims  # [3, 2]"#,
+        f: dims,
+    },
+    Builtin {
+        name: "cells",
+        params: "size",
+        arity: 1,
+        lift: false,
+        sig: r#"cells(size: list[num]) → list[list[num]]"#,
+        doc: r#"Every point `[x, y]` of a `[w, h]` box from `[0, 0]`, row by row like `grid`'s keys. A grid of `.` is `[w, h].cells.map({[$, "."]}).dict`."#,
+        example: r#"[2, 2].cells  # [[0, 0], [1, 0], [0, 1], [1, 1]]"#,
+        f: cells,
+    },
+    Builtin {
         name: "plot",
         params: "points, full?, empty?",
         arity: 3,
@@ -40,8 +60,8 @@ pub const BUILTINS: &[Builtin] = &[
     },
 ];
 
-/// Most cells a plot may cover, so two far-apart points fail instead of exhausting memory.
-const MAX_PLOT_CELLS: i128 = 1 << 25;
+/// Most cells a plot or `cells` may cover, so a huge box fails instead of exhausting memory.
+const MAX_CELLS: i128 = 1 << 25;
 
 /// 2D neighbors clockwise from up, in screen coordinates (`y` grows downward).
 const ORTHO_2D: [[i64; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -125,36 +145,29 @@ fn ring(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     shifted(c, &p, offsets)
 }
 
-fn plot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let text = |i: usize, default: &str| match &a[i] {
-        Value::Nil => Ok(default.to_string()),
-        Value::Str(s) => Ok(s.to_string()),
-        v => Err(c.arg_err(i, "a str", v)),
-    };
-    let (full, empty) = (text(1, "#")?, text(2, ".")?);
-    let dict = match &a[0] {
-        Value::Dict(d) => Some(d.clone()),
-        _ => None,
-    };
-    let mut cells: Vec<([i64; 2], Option<Value>)> = Vec::new();
-    for (i, x) in finite_arg(c, &a, 0)?.enumerate() {
+/// An `[x, y]` point with its dict value, if it came from a dict.
+type Cell = ([i64; 2], Option<Value>);
+
+/// The `[x, y]` points of argument 0 (a dict's keys).
+fn points_arg(c: &Ctx, a: &[Value]) -> Result<Vec<Cell>, Flow> {
+    let dict = matches!(&a[0], Value::Dict(_));
+    let mut cells = Vec::new();
+    for (i, x) in finite_arg(c, a, 0)?.enumerate() {
         // A dict yields `[k, v]` pairs; its point is the key.
-        let (p, v) = match (&dict, &x) {
-            (Some(_), Value::List(kv)) => (&kv[0], Some(kv[1].clone())),
+        let (p, v) = match (dict, &x) {
+            (true, Value::List(kv)) => (&kv[0], Some(kv[1].clone())),
             _ => (&x, None),
         };
-        match p {
-            Value::List(xy) if xy.len() == 2 => {
-                if let (Value::Int(px), Value::Int(py)) = (&xy[0], &xy[1]) {
-                    cells.push(([*px, *py], v));
-                    continue;
-                }
-            }
-            _ => {}
+        if let Value::List(xy) = p
+            && let [Value::Int(px), Value::Int(py)] = xy[..]
+        {
+            cells.push(([px, py], v));
+            continue;
         }
         return Err(Diag::new(
             format!(
-                "`plot` expects `[x, y]` integer points, found {}",
+                "`{}` expects `[x, y]` integer points, found {}",
+                c.name,
                 p.type_name()
             ),
             c.arg_span(0),
@@ -163,21 +176,70 @@ fn plot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         .hint("a list or set of points, or a dict keyed by points like `grid`'s")
         .into());
     }
-    let Some(first) = cells.first() else {
-        return Ok(Value::str(""));
-    };
-    let (mut lo, mut hi) = (first.0, first.0);
-    for (p, _) in &cells {
+    Ok(cells)
+}
+
+/// Lowest and highest corner of the points' bounding box.
+fn bounds<'a>(points: impl IntoIterator<Item = &'a [i64; 2]>) -> Option<([i64; 2], [i64; 2])> {
+    points.into_iter().fold(None, |acc, p| {
+        let (mut lo, mut hi) = acc.unwrap_or((*p, *p));
         for k in 0..2 {
             lo[k] = lo[k].min(p[k]);
             hi[k] = hi[k].max(p[k]);
         }
+        Some((lo, hi))
+    })
+}
+
+fn dims(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let points = points_arg(c, &a)?;
+    let size = bounds(points.iter().map(|(p, _)| p)).map_or([0, 0], |(lo, hi)| {
+        [0, 1].map(|k| i128::from(hi[k]) - i128::from(lo[k]) + 1)
+    });
+    Ok(Value::list(
+        size.iter()
+            .map(|&n| i64::try_from(n).map_or_else(|_| Value::big(n.into()), Value::Int))
+            .collect(),
+    ))
+}
+
+fn cells(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let expected = "a size `[w, h]` of integers of at least 0";
+    let Value::List(l) = &a[0] else {
+        return Err(c.arg_err(0, expected, &a[0]));
+    };
+    let [Value::Int(w), Value::Int(h)] = l[..] else {
+        return Err(c.arg_err(0, expected, &a[0]));
+    };
+    if w < 0 || h < 0 {
+        return Err(c.arg_err(0, expected, &a[0]));
     }
+    if i128::from(w) * i128::from(h) > MAX_CELLS {
+        return Err(c.err(format!("a {w} x {h} box has too many cells")));
+    }
+    Ok(Value::list(
+        (0..h)
+            .flat_map(|y| (0..w).map(move |x| Value::list(vec![Value::Int(x), Value::Int(y)])))
+            .collect(),
+    ))
+}
+
+fn plot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let text = |i: usize, default: &str| match &a[i] {
+        Value::Nil => Ok(default.to_string()),
+        Value::Str(s) => Ok(s.to_string()),
+        v => Err(c.arg_err(i, "a str", v)),
+    };
+    let (full, empty) = (text(1, "#")?, text(2, ".")?);
+    let cells = points_arg(c, &a)?;
+    let Some((lo, hi)) = bounds(cells.iter().map(|(p, _)| p)) else {
+        return Ok(Value::str(""));
+    };
     let (w, h) = (
         hi[0] as i128 - lo[0] as i128 + 1,
         hi[1] as i128 - lo[1] as i128 + 1,
     );
-    if w * h > MAX_PLOT_CELLS {
+    if w * h > MAX_CELLS {
         return Err(c.err(format!("the points span {w} x {h} cells, too many to draw")));
     }
     let mut drawn: Vec<Option<String>> = vec![None; (w * h) as usize];

@@ -1,18 +1,17 @@
-$$.paras.map(.nums.sum).sort.rev.take(3).sum.print
+runs = $$.lines.scan("_ ran _ km in _ min")
+for [who, rs] in runs.group(.[0]) {
+    [km, min] = rs.sum(.drop(1))
+    @ "{who}: {km} km, {(min // km).round(2)} min/km"
+}
+@ "mean run: {runs.mean(.[1])} km"
 #== input
-# 1000
-# 2000
-# 3000
-#
-# 4000
-#
-# 5000
-# 6000
-#
-# 7000
-# 8000
-# 9000
-#
-# 10000
+# ann ran 5 km in 29 min
+# bob ran 10 km in 52 min
+# cid ran 4 km in 26 min
+# ann ran 7 km in 38 min
+# bob ran 6 km in 32 min
 #== output
-# 45000
+# ann: 12 km, 5.58 min/km
+# bob: 16 km, 5.25 min/km
+# cid: 4 km, 6.5 min/km
+# mean run: 6.4 km

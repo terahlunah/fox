@@ -1,9 +1,5 @@
 "use strict";
 
-// Repository URL for the GitHub links; empty hides them.
-const REPO_URL = "https://github.com/terahlunah/fox";
-const REPO_BRANCH = "main";
-
 const KEYWORDS = new Set(["if", "else", "while", "for", "in", "break", "continue", "and", "or", "not"]);
 const CONSTS = new Set(["true", "false", "nil"]);
 const TYPES = new Set(["num", "str", "bool", "nil", "list", "dict", "set", "range", "fn", "any", "iter"]);
@@ -137,32 +133,14 @@ function codeBox(codeHtml, label, extraClass = "") {
   return `<div class="codebox"><pre class="${extraClass}"><code>${codeHtml}</code></pre>${label}</div>`;
 }
 
-// ---- tour snippets: site/tour/*.fox in the golden-test format ----
-
-function parseGolden(text) {
-  const blocks = { script: "" };
-  let cur = "script";
-  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
-    const m = /^#== (\w+)/.exec(line);
-    if (m) {
-      cur = m[1];
-      blocks[cur] = "";
-    } else if (cur === "script") {
-      blocks.script += line + "\n";
-    } else {
-      blocks[cur] += line.replace(/^# ?/, "") + "\n";
-    }
-  }
-  blocks.script = blocks.script.trimEnd();
-  for (const k of ["input", "output", "error"]) if (k in blocks) blocks[k] = blocks[k].replace(/\n$/, "");
-  return blocks;
-}
+// ---- tour: snippets are static HTML generated from site/tour/*.fox (tests/cases.rs) ----
 
 function highlightError(text) {
   return text
     .split("\n")
     .map((l) => {
       if (l.startsWith("error:")) return span("e-head", l);
+      if (l.startsWith("✗ check")) return span("e-check", l);
       if (/^\s*-->/.test(l)) return span("e-loc", l);
       if (/^\s*= hint:/.test(l)) return span("e-hint", l);
       if (/[\^-]{2,}|\^/.test(l) && /^\s*\|/.test(l)) return span("e-mark", l);
@@ -171,51 +149,52 @@ function highlightError(text) {
     .join("\n");
 }
 
-async function renderTour(el) {
-  const name = el.dataset.tour;
-  try {
-    const res = await fetch(`tour/${name}.fox`);
-    if (!res.ok) throw new Error(res.status);
-    const g = parseGolden(await res.text());
-    let html = `<div class="codebox"><div class="bar"><b>${esc(name)}.fox</b></div>`;
-    html += `<pre><code>${highlight(g.script)}</code></pre>`;
-    if (g.input != null) html += `<div class="label">input</div><pre class="out"><code>${esc(g.input)}</code></pre>`;
-    if (g.output != null) html += `<div class="label">output</div><pre class="out"><code>${esc(g.output)}</code></pre>`;
-    if (g.error != null) html += `<div class="label">error</div><pre class="err"><code>${highlightError(g.error)}</code></pre>`;
-    el.innerHTML = html + "</div>";
-  } catch {
-    el.innerHTML = `<p class="noscript">Could not load <code>tour/${esc(name)}.fox</code>. Serve the site over HTTP (<code>just site</code>).</p>`;
-  }
+// Tabs are plain links to the panels, so without JavaScript the tour is one long page.
+function setupTour() {
+  const tour = document.querySelector(".tour");
+  if (!tour) return;
+  const links = [...tour.querySelectorAll(".tabs a")];
+  const show = (id) => {
+    const panel = id && tour.querySelector(`.panel#${CSS.escape(id)}`);
+    if (!panel) return false;
+    for (const p of tour.querySelectorAll(".panel")) p.classList.toggle("active", p === panel);
+    for (const a of links) {
+      if (a.hash === "#" + id) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    }
+    return true;
+  };
+  tour.querySelector(".tabs").addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    e.preventDefault();
+    show(a.hash.slice(1));
+    history.replaceState(null, "", a.hash);
+  });
+  if (show(location.hash.slice(1))) tour.scrollIntoView();
 }
 
 // ---- hero ----
 
-async function runHero() {
+function runHero() {
   const code = document.getElementById("hero-code");
   const out = document.getElementById("hero-out");
-  const resEl = document.getElementById("hero-res");
-  let g;
-  try {
-    g = parseGolden(await (await fetch("tour/hero.fox")).text());
-  } catch {
-    code.textContent = "Serve the site over HTTP to see the demo.";
-    return;
-  }
-  resEl.textContent = g.output;
+  const script = code.textContent;
   if (reduceMotion) {
-    code.innerHTML = highlight(g.script);
+    code.innerHTML = highlight(script);
     out.classList.add("in");
     return;
   }
+  code.innerHTML = '<span class="cursor"></span>';
   let n = 0;
   const step = () => {
     n++;
-    code.innerHTML = highlight(g.script.slice(0, n)) + '<span class="cursor"></span>';
-    if (n < g.script.length) {
+    code.innerHTML = highlight(script.slice(0, n)) + '<span class="cursor"></span>';
+    if (n < script.length) {
       setTimeout(step, 28 + Math.random() * 40);
     } else {
       setTimeout(() => {
-        code.innerHTML = highlight(g.script);
+        code.innerHTML = highlight(script);
         out.classList.add("in");
       }, 350);
     }
@@ -466,15 +445,6 @@ function copyHandler(e) {
 
 // ---- page chrome ----
 
-function setupRepoLinks() {
-  for (const a of document.querySelectorAll("[data-repo]")) {
-    if (!REPO_URL) continue;
-    const path = a.dataset.repoPath;
-    a.href = path ? `${REPO_URL}/blob/${REPO_BRANCH}/${path}` : REPO_URL;
-    a.hidden = false;
-  }
-}
-
 function setupReveal() {
   const els = document.querySelectorAll(".reveal");
   if (reduceMotion || !("IntersectionObserver" in window)) {
@@ -496,7 +466,6 @@ function setupReveal() {
 }
 
 async function main() {
-  setupRepoLinks();
   setupReveal();
   // Names must be known before any code block is highlighted.
   const loaded = await loadDocs();
@@ -512,7 +481,8 @@ async function main() {
     }
   });
   document.addEventListener("click", copyHandler);
-  document.querySelectorAll("[data-tour]").forEach(renderTour);
+  document.querySelectorAll("pre.err").forEach((p) => (p.innerHTML = `<code>${highlightError(p.textContent)}</code>`));
+  setupTour();
   if (document.getElementById("hero-code")) runHero();
   if (ok) {
     revealFromHash();

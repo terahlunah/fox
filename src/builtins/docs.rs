@@ -281,7 +281,7 @@ pub const NOTES: &[Note] = &[
         S,
         ".expr",
         "Leading-dot lambda: `.nums.sum` is `{$.nums.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`. It covers a postfix chain and at most one binary operator.",
-        "[\"a\", \"bcd\"].map(.len)  # [1, 3]",
+        "[\"a\", \"bcd\"].map(.len * 2)  # [2, 6]",
     ),
     n(
         S,

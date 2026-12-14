@@ -2,6 +2,8 @@
 //! `#== output` / `#== error` block at the end of the file. `FOX_BLESS=1` rewrites that block.
 //! A successful run's stderr (`dbg`) is compared with an optional `#== stderr` block.
 //!
+//! `site/tour/*.fox` are cases too; `site_tour_is_current` embeds them in `site/index.html`.
+//!
 //! File layout: the script, then optional blocks introduced by `#== input`, `#== output`,
 //! `#== stderr` and `#== error`. Block lines are prefixed `# ` (or `#` when empty).
 
@@ -220,6 +222,12 @@ fn golden_cases() {
             failures.push(format!("{name}:\n{problems}"));
         }
     }
+    if bless {
+        let (path, page, want) = tour_page();
+        if want != page {
+            fs::write(path, want).unwrap();
+        }
+    }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
@@ -365,4 +373,112 @@ fn expect_subcommand() {
             format!("{result}✓ 1  1\n── Failed · 1/2 checks failed ──\n")
         )
     );
+}
+
+fn html_esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The static HTML of a tour snippet: readers without JavaScript (and crawlers) see the code and
+/// its results; `app.js` only highlights it.
+fn tour_html(name: &str, case: &Case) -> String {
+    let pre = |class: &str, body: &str| {
+        format!(
+            "<pre class=\"{class}\"><code>{}</code></pre>",
+            html_esc(body.trim_end_matches('\n'))
+        )
+    };
+    let script = html_esc(case.script.trim_end());
+    if name == "hero" {
+        return format!(
+            "<div class=\"codebox\" id=\"hero-box\" aria-label=\"Example Fox program and its output\">\n\
+             <div class=\"bar\"><span class=\"dot\"></span><span class=\"dot\"></span><span class=\"dot\"></span><b>runs.fox</b></div>\n\
+             <pre><code id=\"hero-code\">{script}</code></pre>\n\
+             <div class=\"label\">input</div>{}\n\
+             <div class=\"hero-out\" id=\"hero-out\"><div class=\"label\">output</div><pre class=\"out\"><code id=\"hero-res\">{}</code></pre></div>\n\
+             </div>",
+            pre("out", case.input.as_deref().unwrap_or_default()),
+            html_esc(case.output.as_deref().unwrap_or_default().trim_end())
+        );
+    }
+    let mut s = format!(
+        "<div class=\"codebox\"><div class=\"bar\"><b>{name}.fox</b></div>\n<pre data-fox><code>{script}</code></pre>\n"
+    );
+    for (name, class, body) in [
+        ("input", "out", &case.input),
+        ("output", "out", &case.output),
+        ("stderr", "err", &case.stderr),
+        ("error", "err", &case.error),
+    ] {
+        let Some(body) = body else { continue };
+        // A failed check is not an error (spec § Statements), only stderr.
+        let name = if body.starts_with('✗') {
+            "stderr"
+        } else {
+            name
+        };
+        s.push_str(&format!(
+            "<div class=\"label\">{name}</div>{}\n",
+            pre(class, body)
+        ));
+    }
+    s.push_str("</div>");
+    s
+}
+
+const TOUR_OPEN: &str = "<!-- tour:";
+const TOUR_CLOSE: &str = "<!-- /tour -->";
+
+/// `site/index.html` as it is, and as it should be: every tour snippet embedded between
+/// `<!-- tour:NAME -->` and `<!-- /tour -->`.
+fn tour_page() -> (PathBuf, String, String) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let path = root.join("site/index.html");
+    let page = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+    let mut want = String::new();
+    let mut rest = page.as_str();
+    while let Some(b) = rest.find(TOUR_OPEN) {
+        let name_end = b + rest[b..].find(" -->").unwrap();
+        let name = &rest[b + TOUR_OPEN.len()..name_end];
+        let e = name_end
+            + rest[name_end..]
+                .find(TOUR_CLOSE)
+                .expect("closing `<!-- /tour -->`");
+        let text = fs::read_to_string(root.join(format!("site/tour/{name}.fox")))
+            .unwrap_or_else(|_| panic!("no site/tour/{name}.fox"))
+            .replace("\r\n", "\n");
+        want.push_str(&rest[..name_end + 4]);
+        want.push('\n');
+        want.push_str(&tour_html(name, &parse_case(&text)));
+        want.push('\n');
+        want.push_str(TOUR_CLOSE);
+        rest = &rest[e + TOUR_CLOSE.len()..];
+    }
+    want.push_str(rest);
+    (path, page, want)
+}
+
+/// Blessing rewrites the page from `golden_cases`, after the snippets themselves are blessed.
+#[test]
+fn site_tour_is_current() {
+    if std::env::var_os("FOX_BLESS").is_some() {
+        return;
+    }
+    let (_, page, want) = tour_page();
+    assert!(
+        want == page,
+        "site/index.html tour snippets are stale: run `just bless`"
+    );
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("site/tour");
+    for entry in fs::read_dir(dir).unwrap() {
+        let file = entry.unwrap().file_name().into_string().unwrap();
+        let name = file.trim_end_matches(".fox");
+        assert!(
+            page.contains(&format!("{TOUR_OPEN}{name} -->")),
+            "site/tour/{file} is not shown on the site"
+        );
+    }
 }

@@ -220,12 +220,14 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].reduce(.+)  # 6`
 - `fold(xs: iter, init: any, f: (acc, x) → any) → any`: Folds with `f(acc, x)` from `init`; works on empty sequences.
   Example: `[1, 2, 3].fold(10, .+)  # 16`
-- `sum(xs: iter[num | list]) → num | list`: Adds the elements with `+` (element-wise for lists); an empty sequence gives 0.
-  Example: `[1, 2, 3].sum  # 6`
-- `prod(xs: iter[num]) → num`: Multiplies the elements with `*`; an empty sequence gives 1.
+- `sum(xs: iter[num | list], f?: x → num | list) → num | list`: Adds the elements with `+` (element-wise for lists); with `f`, adds `f(x)` instead. An empty sequence gives 0.
+  Example: `["ab", "cde"].sum(len)  # 5`
+- `mean(xs: iter[num | list], f?: x → num | list) → num | list`: The sum divided by the count with `//`, so always a float (element-wise for lists); with `f`, the mean of `f(x)`. An empty sequence is an error.
+  Example: `[1, 2, 3, 4].mean  # 2.5`
+- `prod(xs: iter[num], f?: x → num) → num`: Multiplies the elements with `*`; with `f`, multiplies `f(x)` instead. An empty sequence gives 1.
   Example: `(1..=5).prod  # 120`
 - `min(xs: iter, f?: x → any) → any`: The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error.
-  Example: `["bb", "a", "ccc"].min(.len)  # "a"`
+  Example: `["bb", "a", "ccc"].min(len)  # "a"`
 - `max(xs: iter, f?: x → any) → any`: The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error.
   Example: `["b", "c", "a"].max  # "c"`
 - `count(xs: iter, f: any | x → bool) → num`: How many elements satisfy `f`; a non-function `f` counts the elements equal to it.
@@ -237,7 +239,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 - `find(xs: iter, f: any | x → bool) → any`: The first element satisfying `f` (or equal to it, if it is not a function), or `nil`. Stops early, so it works on unbounded ranges.
   Example: `(1..).find({$*$ > 50})  # 8`
 - `sort(xs: iter, f?: x → any) → list | str | set | dict`: Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict (by key without `f`; `d.sort(.[1])` orders by value; default kept), anything else a list. Mixed types are an error.
-  Example: `["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]`
+  Example: `["bb", "a", "ccc"].sort(len)  # ["a", "bb", "ccc"]`
 - `rev(xs: iter) → list | str | set | range | dict`: Reverses a sequence: a str gives a str, a set a set, a range a range (counting down), a dict a dict, anything else a list.
   Example: `[1, 2, 3].rev  # [3, 2, 1]`
 - `rot(xs: list | str, k: num) → list | str`: Rotates left by `k`: the element at index `k` becomes the first. A negative `k` rotates right (`rot(-1)` moves the last element to the front); `k` wraps around the length. A str gives a str.
@@ -341,8 +343,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `2.7.floor  # 2`
 - `ceil(x: num) → num`: Rounds up to an integer (an integer passes through). Maps over lists.
   Example: `2.1.ceil  # 3`
-- `round(x: num) → num`: Rounds to an integer, halves away from zero (an integer passes through). Maps over lists.
-  Example: `2.5.round  # 3`
+- `round(x: num, digits?: num) → num`: Rounds to an integer, halves away from zero (an integer passes through). With `digits`, rounds a float to that many decimals and stays a float. Maps over lists.
+  Example: `(2 // 3).round(2)  # 0.67`
 
 ### Combinatorics
 
@@ -359,6 +361,10 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[0, 0].ortho  # [[0, -1], [1, 0], [0, 1], [-1, 0]]`
 - `ring(p: list[num]) → list[list[num]]`: All 3^N-1 neighbors of an N-dimensional integer point. In 2D the order is clockwise from up (up, up-right, right, ...). Other dimensions list the offsets in lexicographic order (`-1 < 0 < 1`).
   Example: `[0, 0].ring.len  # 8`
+- `dims(points: list[[num, num]] | set[[num, num]] | dict[[num, num], any]) → list[num]`: The size `[w, h]` of the bounding box of the points, as `plot` draws it; `$$.grid.dims` is the input's width and height. No points give `[0, 0]`.
+  Example: `"abc\ndef".grid.dims  # [3, 2]`
+- `cells(size: list[num]) → list[list[num]]`: Every point `[x, y]` of a `[w, h]` box from `[0, 0]`, row by row like `grid`'s keys. A grid of `.` is `[w, h].cells.map({[$, "."]}).dict`.
+  Example: `[2, 2].cells  # [[0, 0], [1, 0], [0, 1], [1, 1]]`
 - `plot(points: list[[num, num]] | set[[num, num]] | dict[[num, num], any], full?: str, empty?: str) → str`: Draws the bounding box of the points, one line per row, joined by `\n` (no trailing newline); same coordinates as `grid` (x the column, y the row, down). A list or set of integer `[x, y]` points draws `full` (default `"#"`) at each and `empty` (default `"."`) elsewhere. A dict `[x, y]: v` draws its values instead (strs raw, others as literals) and ignores `full`, so `$$.grid.plot` gives a rectangular input back. No points give `""`.
   Example: `[[0, 0], [2, 1]].plot  # "#..\n..#"`
 

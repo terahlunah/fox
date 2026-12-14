@@ -1,10 +1,10 @@
 pair = {x: [x, x * x]}
-[1, 2, 3].map(pair).print
-[1, 2, 3].map({[$, -$]}).print
-["ab", "c"].map(.len).print
-"1 2\n3 4".lines.map(.nums.sum).print
-[1, 2, 3].reduce(.+).print
-["a": 1, "b": 2].filter({k, v: v > 1}).print
+@ [1, 2, 3].map(pair)
+@ [1, 2, 3].map({[$, -$]})
+@ ["ab", "c"].map(len)
+@ "1 2\n3 4".lines.map(.nums.sum)
+@ [1, 2, 3].reduce(.+)
+@ ["a": 1, "b": 2].filter({k, v: v > 1})
 #== output
 # [[1, 1], [2, 4], [3, 9]]
 # [[1, -1], [2, -2], [3, -3]]

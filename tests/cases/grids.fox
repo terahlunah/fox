@@ -24,6 +24,12 @@ ring([0, 0, 0]).all({p: p != [0, 0, 0]}).print
 # A dict draws its values; `grid` and `plot` round-trip a rectangular input.
 "ab\nc.".grid.plot.print
 ["a b\nc d".grid.plot == "a b\nc d", [[0, 0]: 7, [1, 1]: "x"].plot("#", "_")].print
+# `dims` is the size of the bounding box `plot` draws; `cells` lists a box's points in `grid` order.
+"ab\ncd\nef".grid.dims.print
+[&[[2, 5], [4, 1]].dims, [].dims, [[-3, 0]: 1].dims].print
+[3, 2].cells.print
+[[0, 4].cells, "xy\nzw".grid.keys == [2, 2].cells].print
+[2, 1].cells.map({[$, "o"]}).dict.plot.print
 #== output
 # [[0, -1], [1, 0], [0, 1], [-1, 0]]
 # [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]
@@ -47,3 +53,8 @@ ring([0, 0, 0]).all({p: p != [0, 0, 0]}).print
 # ab
 # c.
 # [true, "7_\n_x"]
+# [2, 3]
+# [[3, 5], [0, 0], [1, 1]]
+# [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]
+# [[], true]
+# oo

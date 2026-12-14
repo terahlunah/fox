@@ -1,4 +1,4 @@
-//! `map filter reduce fold sum prod min max count any all find sort rev rot take drop flat
+//! `map filter reduce fold sum mean prod min max count any all find sort rev rot take drop flat
 //! len enum zip step transpose windows chunks idx del ins`
 
 use std::{cmp::Ordering, rc::Rc};
@@ -65,21 +65,31 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "sum",
-        params: "xs",
-        arity: 1,
+        params: "xs, f?",
+        arity: 2,
         lift: false,
-        sig: r#"sum(xs: iter[num | list]) → num | list"#,
-        doc: r#"Adds the elements with `+` (element-wise for lists); an empty sequence gives 0."#,
-        example: r#"[1, 2, 3].sum  # 6"#,
+        sig: r#"sum(xs: iter[num | list], f?: x → num | list) → num | list"#,
+        doc: r#"Adds the elements with `+` (element-wise for lists); with `f`, adds `f(x)` instead. An empty sequence gives 0."#,
+        example: r#"["ab", "cde"].sum(len)  # 5"#,
         f: sum,
     },
     Builtin {
-        name: "prod",
-        params: "xs",
-        arity: 1,
+        name: "mean",
+        params: "xs, f?",
+        arity: 2,
         lift: false,
-        sig: r#"prod(xs: iter[num]) → num"#,
-        doc: r#"Multiplies the elements with `*`; an empty sequence gives 1."#,
+        sig: r#"mean(xs: iter[num | list], f?: x → num | list) → num | list"#,
+        doc: r#"The sum divided by the count with `//`, so always a float (element-wise for lists); with `f`, the mean of `f(x)`. An empty sequence is an error."#,
+        example: r#"[1, 2, 3, 4].mean  # 2.5"#,
+        f: mean,
+    },
+    Builtin {
+        name: "prod",
+        params: "xs, f?",
+        arity: 2,
+        lift: false,
+        sig: r#"prod(xs: iter[num], f?: x → num) → num"#,
+        doc: r#"Multiplies the elements with `*`; with `f`, multiplies `f(x)` instead. An empty sequence gives 1."#,
         example: r#"(1..=5).prod  # 120"#,
         f: prod,
     },
@@ -90,7 +100,7 @@ pub const BUILTINS: &[Builtin] = &[
         lift: false,
         sig: r#"min(xs: iter, f?: x → any) → any"#,
         doc: r#"The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error."#,
-        example: r#"["bb", "a", "ccc"].min(.len)  # "a""#,
+        example: r#"["bb", "a", "ccc"].min(len)  # "a""#,
         f: min,
     },
     Builtin {
@@ -150,7 +160,7 @@ pub const BUILTINS: &[Builtin] = &[
         lift: false,
         sig: r#"sort(xs: iter, f?: x → any) → list | str | set | dict"#,
         doc: r#"Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict (by key without `f`; `d.sort(.[1])` orders by value; default kept), anything else a list. Mixed types are an error."#,
-        example: r#"["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]"#,
+        example: r#"["bb", "a", "ccc"].sort(len)  # ["a", "bb", "ccc"]"#,
         f: sort,
     },
     Builtin {
@@ -376,23 +386,47 @@ fn fold(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     Ok(acc)
 }
 
-fn combine(c: &Ctx, a: &[Value], op: BinOp, empty: i64) -> R {
+/// Folds the elements (or `f(x)` when argument 1 is a function) with `op`; also gives the count.
+fn combine(
+    it: &mut Interp,
+    c: &Ctx,
+    a: &[Value],
+    op: BinOp,
+) -> Result<(Option<Value>, usize), Flow> {
+    let f = match a.get(1) {
+        Some(Value::Nil) | None => None,
+        Some(_) => Some(func_arg(c, a, 1)?),
+    };
     let mut acc: Option<Value> = None;
+    let mut n = 0;
     for x in finite_arg(c, a, 0)? {
+        let x = match f {
+            Some(f) => it.call_cb(f, vec![x], c)?,
+            None => x,
+        };
+        n += 1;
         acc = Some(match acc {
             None => x,
             Some(p) => ops::binary(op, &p, &x).map_err(|e| c.op_err(op, e))?,
         });
     }
-    Ok(acc.unwrap_or(Value::Int(empty)))
+    Ok((acc, n))
 }
 
-fn sum(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    combine(c, &a, BinOp::Add, 0)
+fn sum(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    Ok(combine(it, c, &a, BinOp::Add)?.0.unwrap_or(Value::Int(0)))
 }
 
-fn prod(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    combine(c, &a, BinOp::Mul, 1)
+fn mean(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let (Some(total), n) = combine(it, c, &a, BinOp::Add)? else {
+        return Err(c.err("empty sequence has no mean"));
+    };
+    let n = Value::Int(i64::try_from(n).expect("count fits i64"));
+    ops::binary(BinOp::FDiv, &total, &n).map_err(|e| c.op_err(BinOp::FDiv, e))
+}
+
+fn prod(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    Ok(combine(it, c, &a, BinOp::Mul)?.0.unwrap_or(Value::Int(1)))
 }
 
 fn incomparable(c: &Ctx, x: &Value, y: &Value) -> Flow {

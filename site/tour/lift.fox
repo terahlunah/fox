@@ -1,6 +1,6 @@
-["1", ["2", "3"]].num.print
-[" a ", "b "].trim.print
-"4 8 15".words.num.sum.print
+@ ["1", ["2", "3"]].num
+@ [" a ", "b "].trim
+@ "4 8 15".words.num.sum
 #== output
 # [1, [2, 3]]
 # ["a", "b"]

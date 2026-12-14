@@ -1,0 +1,9 @@
+print(2 ** 70 % 0)
+#== error
+# error: division by zero
+#  --> err_big_div_zero.fox:1:15
+#   |
+# 1 | print(2 ** 70 % 0)
+#   |       ------- ^ - num 0
+#   |       |
+#   |       num 1180591620717411303424

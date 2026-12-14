@@ -2,6 +2,8 @@
 
 use std::{fmt, rc::Rc};
 
+use num_bigint::BigInt;
+
 use crate::diag::Span;
 
 /// Interned by the parser so equal names share one allocation.
@@ -147,6 +149,8 @@ pub enum ExprKind {
     Nil,
     Bool(bool),
     Int(i64),
+    /// Integer literal beyond i64.
+    Big(Rc<BigInt>),
     Float(f64),
     Str(Vec<StrPiece>),
     Name(Name),

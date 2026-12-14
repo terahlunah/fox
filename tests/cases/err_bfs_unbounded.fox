@@ -1,0 +1,8 @@
+bfs(1, {n: n..}).print
+#== error
+# error: `bfs`: `next` must return a list of neighbor nodes
+#  --> err_bfs_unbounded.fox:1:8
+#   |
+# 1 | bfs(1, {n: n..}).print
+#   |        ^^^^^^^^ returned range 1.. for node 1
+#   = hint: return the neighbors as a list, e.g. `{p: p.ortho}`; an empty list ends the search at that node

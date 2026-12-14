@@ -41,6 +41,7 @@ fn point_arg(c: &Ctx, a: &[Value]) -> Result<Vec<i64>, Flow> {
     l.iter()
         .map(|v| match v {
             Value::Int(n) => Ok(*n),
+            Value::Big(_) => Err(c.arg_err(0, "a list of integers that fit in 64 bits", &a[0])),
             _ => Err(c.arg_err(0, "a list of integers", &a[0])),
         })
         .collect()

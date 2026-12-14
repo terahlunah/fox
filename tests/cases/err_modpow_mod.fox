@@ -1,0 +1,7 @@
+pow(2, 3, 0).print
+#== error
+# error: `pow` expects a positive modulus, found num
+#  --> err_modpow_mod.fox:1:11
+#   |
+# 1 | pow(2, 3, 0).print
+#   |           ^ num 0

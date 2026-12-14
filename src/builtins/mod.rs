@@ -4,6 +4,7 @@
 mod combinatorics;
 mod conversions;
 mod dicts;
+mod graphs;
 mod grids;
 mod grouping;
 mod math;
@@ -110,6 +111,7 @@ pub fn all() -> impl Iterator<Item = &'static Builtin> {
         .chain(math::BUILTINS)
         .chain(combinatorics::BUILTINS)
         .chain(grids::BUILTINS)
+        .chain(graphs::BUILTINS)
         .chain(output::BUILTINS)
 }
 
@@ -141,6 +143,7 @@ pub fn str_arg<'a>(c: &Ctx, args: &'a [Value], i: usize) -> Result<&'a Rc<str>, 
 pub fn int_arg(c: &Ctx, args: &[Value], i: usize) -> Result<i64, Flow> {
     match &args[i] {
         Value::Int(n) => Ok(*n),
+        v @ Value::Big(_) => Err(c.arg_err(i, "an integer that fits in 64 bits", v)),
         v => Err(c.arg_err(i, "an integer", v)),
     }
 }
@@ -176,4 +179,32 @@ pub fn finite_arg(c: &Ctx, args: &[Value], i: usize) -> Result<ValIter, Flow> {
         .into());
     }
     iter_arg(c, args, i)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::all;
+
+    /// The VS Code grammar highlights builtins by name; it must list exactly the registered ones.
+    #[test]
+    fn vscode_grammar_lists_the_builtins() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/editors/vscode/syntaxes/fox.tmLanguage.json"
+        );
+        let text = std::fs::read_to_string(path).expect("grammar file");
+        let marker = text
+            .find("support.function.builtin.fox")
+            .expect("builtin scope in the grammar");
+        let rest = &text[marker..];
+        let (start, end) = (rest.find("(?:").unwrap() + 3, rest.find(")\\\\b").unwrap());
+        let in_grammar: BTreeSet<&str> = rest[start..end].split('|').collect();
+        let registered: BTreeSet<&str> = all().map(|b| b.name).collect();
+        assert_eq!(
+            in_grammar, registered,
+            "update the builtin regex in editors/vscode/syntaxes/fox.tmLanguage.json"
+        );
+    }
 }

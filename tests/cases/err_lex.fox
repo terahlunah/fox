@@ -1,6 +1,5 @@
 x = .5 + 1
 s = "bad \q escape"
-big = 99999999999999999999
 ok = !x
 @oops
 #== error
@@ -16,21 +15,15 @@ ok = !x
 # 2 | s = "bad \q escape"
 #   |          ^^
 #   = hint: escapes are `\n \t \\ \" \{`
-# error: integer literal out of range
-#  --> err_lex.fox:3:7
-#   |
-# 3 | big = 99999999999999999999
-#   |       ^^^^^^^^^^^^^^^^^^^^
-#   = hint: big integers are not supported yet
 # error: unexpected character `!`
-#  --> err_lex.fox:4:6
+#  --> err_lex.fox:3:6
 #   |
-# 4 | ok = !x
+# 3 | ok = !x
 #   |      ^
 #   = hint: use `not` for negation and `!=` for inequality
 # error: unexpected character `@`
-#  --> err_lex.fox:5:1
+#  --> err_lex.fox:4:1
 #   |
-# 5 | @oops
+# 4 | @oops
 #   | ^
 #   = hint: `@` only starts a set literal: `@[1, 2]`

@@ -7,3 +7,9 @@ publish = false
 [dependencies]
 # Insertion-ordered hash map/set: dicts and sets iterate in insertion order.
 indexmap = "2.15.0"
+# Big integers: correct division, gcd and modular exponentiation are too costly to hand-roll.
+num-bigint = "0.5.1"
+# `Integer::div_floor`/`mod_floor`/`gcd`/`lcm` on `BigInt`.
+num-integer = "0.1.47"
+# `ToPrimitive`/`FromPrimitive`/`Signed`/`Zero`, the conversion traits `BigInt` is used through.
+num-traits = "0.2.19"

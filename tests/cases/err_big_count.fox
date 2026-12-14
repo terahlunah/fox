@@ -1,0 +1,7 @@
+[1, 2, 3].take(2 ** 64).print
+#== error
+# error: `take` expects an integer that fits in 64 bits, found num
+#  --> err_big_count.fox:1:16
+#   |
+# 1 | [1, 2, 3].take(2 ** 64).print
+#   |                ^^^^^^^ num 18446744073709551616

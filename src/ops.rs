@@ -3,6 +3,9 @@
 use std::rc::Rc;
 
 use indexmap::IndexSet;
+use num_bigint::{BigInt, Sign};
+use num_integer::Integer;
+use num_traits::{ToPrimitive, Zero};
 
 use crate::{
     ast::BinOp,
@@ -19,12 +22,8 @@ pub enum OpErr {
     Other(String, Option<String>),
 }
 
-pub fn overflow() -> OpErr {
-    OpErr::Other(
-        "integer overflow".into(),
-        Some("big integers are not supported yet".into()),
-    )
-}
+/// Bit-size cap on `**` results (4 MiB): a typo like `2 ** 10 ** 10` must fail, not exhaust memory.
+const MAX_POW_BITS: u64 = 1 << 25;
 
 fn types(op: BinOp, a: &Value, b: &Value) -> OpErr {
     use Value::*;
@@ -58,11 +57,12 @@ fn types(op: BinOp, a: &Value, b: &Value) -> OpErr {
 }
 
 fn num_f(v: &Value) -> f64 {
-    match v {
-        Value::Int(n) => *n as f64,
-        Value::Float(f) => *f,
-        _ => unreachable!(),
-    }
+    v.as_f64().expect("caller matched a number")
+}
+
+/// Both operands as `BigInt`; only called on integer pairs.
+fn big_pair(a: &Value, b: &Value) -> (BigInt, BigInt) {
+    (a.to_bigint().unwrap(), b.to_bigint().unwrap())
 }
 
 pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
@@ -100,7 +100,13 @@ fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
     use Value::*;
     match (a, b) {
         (Int(x), Int(y)) => int_arith(op, *x, *y),
-        (Int(_) | Float(_), Int(_) | Float(_)) => float_arith(op, num_f(a), num_f(b)),
+        (Int(_) | Big(_), Int(_) | Big(_)) => {
+            let (x, y) = big_pair(a, b);
+            big_arith(op, &x, &y)
+        }
+        (Int(_) | Big(_) | Float(_), Int(_) | Big(_) | Float(_)) => {
+            float_arith(op, num_f(a), num_f(b))
+        }
         (Str(s), Int(n)) | (Int(n), Str(s)) if op == BinOp::Mul => {
             let n = usize::try_from(*n).map_err(|_| {
                 OpErr::Other(
@@ -124,12 +130,12 @@ fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
                 .collect::<Result<_, _>>()?;
             Ok(Value::list(out))
         }
-        (List(x), Int(_) | Float(_)) => Ok(Value::list(
+        (List(x), Int(_) | Big(_) | Float(_)) => Ok(Value::list(
             x.iter()
                 .map(|p| arith(op, p, b))
                 .collect::<Result<_, _>>()?,
         )),
-        (Int(_) | Float(_), List(y)) => Ok(Value::list(
+        (Int(_) | Big(_) | Float(_), List(y)) => Ok(Value::list(
             y.iter()
                 .map(|q| arith(op, a, q))
                 .collect::<Result<_, _>>()?,
@@ -141,6 +147,7 @@ fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
     }
 }
 
+/// The i64 fast path; an overflowing result is recomputed exactly on the slow path.
 fn int_arith(op: BinOp, x: i64, y: i64) -> Result<Value, OpErr> {
     let div_zero = || OpErr::Other("division by zero".into(), None);
     let r = match op {
@@ -151,12 +158,14 @@ fn int_arith(op: BinOp, x: i64, y: i64) -> Result<Value, OpErr> {
             if y == 0 {
                 return Err(div_zero());
             }
-            let q = x.checked_div(y).ok_or_else(overflow)?;
-            // Floor, not truncate.
-            Some(if x % y != 0 && ((x < 0) != (y < 0)) {
-                q - 1
-            } else {
-                q
+            // Only `i64::MIN / -1` overflows.
+            x.checked_div(y).map(|q| {
+                // Floor, not truncate.
+                if x % y != 0 && ((x < 0) != (y < 0)) {
+                    q - 1
+                } else {
+                    q
+                }
             })
         }
         BinOp::FDiv => {
@@ -176,20 +185,64 @@ fn int_arith(op: BinOp, x: i64, y: i64) -> Result<Value, OpErr> {
                 r
             })
         }
-        BinOp::Pow => {
-            if y < 0 {
-                return Ok(Value::Float((x as f64).powf(y as f64)));
-            }
-            match u32::try_from(y) {
-                Ok(e) => x.checked_pow(e),
-                Err(_) if matches!(x, 0 | 1) => Some(x),
-                Err(_) if x == -1 => Some(if y % 2 == 0 { 1 } else { -1 }),
-                Err(_) => None,
-            }
-        }
+        BinOp::Pow => u32::try_from(y).ok().and_then(|e| x.checked_pow(e)),
         _ => unreachable!(),
     };
-    r.map(Value::Int).ok_or_else(overflow)
+    match r {
+        Some(n) => Ok(Value::Int(n)),
+        None => big_arith(op, &BigInt::from(x), &BigInt::from(y)),
+    }
+}
+
+/// Exact integer arithmetic with the same flooring and sign rules as `int_arith`.
+fn big_arith(op: BinOp, x: &BigInt, y: &BigInt) -> Result<Value, OpErr> {
+    let div_zero = || OpErr::Other("division by zero".into(), None);
+    Ok(Value::big(match op {
+        BinOp::Add => x + y,
+        BinOp::Sub => x - y,
+        BinOp::Mul => x * y,
+        BinOp::Div if y.is_zero() => return Err(div_zero()),
+        BinOp::Div => x.div_floor(y),
+        BinOp::Rem if y.is_zero() => return Err(div_zero()),
+        BinOp::Rem => x.mod_floor(y),
+        BinOp::FDiv => {
+            return float_arith(
+                op,
+                x.to_f64().unwrap_or(f64::NAN),
+                y.to_f64().unwrap_or(f64::NAN),
+            );
+        }
+        BinOp::Pow => return big_pow(x, y),
+        _ => unreachable!(),
+    }))
+}
+
+fn big_pow(base: &BigInt, exp: &BigInt) -> Result<Value, OpErr> {
+    if exp.sign() == Sign::Minus {
+        return Err(OpErr::Other(
+            "negative exponent on integers".into(),
+            Some("use a float base for a fractional result: `2.0 ** -1`".into()),
+        ));
+    }
+    // Bases whose powers stay small, even for an exponent beyond u32.
+    if let Some(b @ -1..=1) = base.to_i64() {
+        return Ok(Value::Int(match b {
+            0 => i64::from(exp.is_zero()),
+            -1 if exp.bit(0) => -1,
+            _ => 1,
+        }));
+    }
+    let too_large = || {
+        OpErr::Other(
+            "the result of `**` is too large".into(),
+            Some("for a remainder only, `pow(b, e, m)` stays small".into()),
+        )
+    };
+    let e = exp.to_u32().ok_or_else(too_large)?;
+    if base.bits().saturating_mul(u64::from(e)) > MAX_POW_BITS {
+        return Err(too_large());
+    }
+    Ok(Value::big(base.pow(e)))
 }
 
 fn float_arith(op: BinOp, x: f64, y: f64) -> Result<Value, OpErr> {
@@ -220,6 +273,15 @@ fn bitwise(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
         (BinOp::BitOr, Int(x), Int(y)) => Ok(Int(x | y)),
         (BinOp::BitAnd, Int(x), Int(y)) => Ok(Int(x & y)),
         (BinOp::BitXor, Int(x), Int(y)) => Ok(Int(x ^ y)),
+        (BinOp::BitOr | BinOp::BitAnd | BinOp::BitXor, Int(_) | Big(_), Int(_) | Big(_)) => {
+            // Two's complement semantics for negative values, as for i64.
+            let (x, y) = big_pair(a, b);
+            Ok(Value::big(match op {
+                BinOp::BitOr => x | y,
+                BinOp::BitAnd => x & y,
+                _ => x ^ y,
+            }))
+        }
         (BinOp::BitOr, List(x), List(y)) => {
             let mut v = Vec::with_capacity(x.len() + y.len());
             v.extend(x.iter().cloned());
@@ -314,7 +376,10 @@ pub fn contains(needle: &Value, hay: &Value) -> Result<bool, OpErr> {
 
 pub fn negate(a: &Value) -> Result<Value, OpErr> {
     match a {
-        Value::Int(n) => n.checked_neg().map(Value::Int).ok_or_else(overflow),
+        Value::Int(n) => Ok(n
+            .checked_neg()
+            .map_or_else(|| Value::big(-BigInt::from(*n)), Value::Int)),
+        Value::Big(b) => Ok(Value::big(-&**b)),
         Value::Float(f) => Ok(Value::Float(-f)),
         Value::List(l) => Ok(Value::list(l.iter().map(negate).collect::<Result<_, _>>()?)),
         _ => Err(OpErr::Types {

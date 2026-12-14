@@ -1,0 +1,40 @@
+# bfs: distance in steps, in discovery order with the start first; unreachable nodes are absent.
+adj = [1: [2, 3], 2: [4], 3: [4, 1], 4: [4], 5: [1]]
+d = bfs(1, {n: adj[n]})
+d.print
+[d[4], d.get(5), 1 in d, 5 in d].print
+# `next` may return any iterable, and nodes may be any value (here a string).
+bfs(1, {n: n < 4 ? (n + 1)..(n + 3) : []}).print
+bfs(0, {n: n < 4 ? @[n + 1, n + 2] : []}).print
+bfs("a", {s: s.len < 3 ? [s | "a", s | "b"] : []}).print
+bfs("x", {s: ""}).print
+2.bfs({n: []}).print
+# State-space search over [pos, dir] lists on a track of length 4: step ahead, or turn around.
+ahead = {[p, v]: 0 <= p + v and p + v < 4 ? [[p + v, v]] : []}
+s = bfs([0, 1], {st: ahead(st) | [[st[0], -st[1]]]})
+s.print
+[s[[3, 1]], s[[0, -1]], s.get([4, 1])].print
+# Flood fill of a grid through `ortho`; `#` is a wall. The walls at [2, 0] and [4, 2] are never reached.
+g = $$.grid
+fill = bfs([0, 0], {p: p.ortho.filter({q: g.get(q) == "."})})
+[fill.len, fill.vals.max, fill[[4, 0]], [2, 0] in fill, [4, 2] in fill].print
+fill.keys.take(5).print
+# Distances are minimal even with several routes.
+bfs(0, {n: [n + 1, n + 2, n + 3].filter(.<= 7)}).vals.print
+#== input
+# ..#..
+# .#...
+# ....#
+#== output
+# [1: 0, 2: 1, 3: 1, 4: 2]
+# [2, nil, true, false]
+# [1: 0, 2: 1, 3: 1, 4: 2, 5: 2]
+# [0: 0, 1: 1, 2: 1, 3: 2, 4: 2, 5: 3]
+# ["a": 0, "aa": 1, "ab": 1, "aaa": 2, "aab": 2, "aba": 2, "abb": 2]
+# ["x": 0]
+# [2: 0]
+# [[0, 1]: 0, [1, 1]: 1, [0, -1]: 1, [2, 1]: 2, [1, -1]: 2, [3, 1]: 3, [2, -1]: 3, [3, -1]: 4]
+# [3, 1, nil]
+# [12, 8, 8, false, false]
+# [[0, 0], [1, 0], [0, 1], [0, 2], [1, 2]]
+# [0, 1, 1, 1, 2, 2, 2, 3]

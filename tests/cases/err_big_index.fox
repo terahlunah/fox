@@ -1,0 +1,10 @@
+xs = [1, 2, 3]
+print(xs[2 ** 64])
+#== error
+# error: index 18446744073709551616 out of bounds for list of length 3
+#  --> err_big_index.fox:2:10
+#   |
+# 2 | print(xs[2 ** 64])
+#   |       -- ^^^^^^^ index beyond 64 bits
+#   |       |
+#   |       list

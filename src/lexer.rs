@@ -3,6 +3,8 @@
 //! Newlines are emitted as tokens (collapsed); the parser decides where they are insignificant.
 //! Interpolated strings carry the tokens of each `{expr}` so the parser needs no re-lexing.
 
+use num_bigint::BigInt;
+
 use crate::diag::{Diag, Span};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -15,6 +17,8 @@ pub enum StrPart {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Int(i64),
+    /// An integer literal beyond i64.
+    Big(BigInt),
     Float(f64),
     Str(Vec<StrPart>),
     Ident(String),
@@ -85,6 +89,7 @@ impl Tok {
         let sym = |s: &str| format!("'{s}'");
         match self {
             Tok::Int(n) => format!("number {n}"),
+            Tok::Big(n) => format!("number {n}"),
             Tok::Float(n) => format!("number {n}"),
             Tok::Str(_) => "string".into(),
             Tok::Ident(s) => format!("name '{s}'"),
@@ -497,10 +502,7 @@ impl Lexer<'_> {
                 self.err("missing digits after the radix prefix", span);
                 return Tok::Int(0);
             }
-            return match i64::from_str_radix(&self.src[ds..self.pos], radix) {
-                Ok(n) => Tok::Int(n),
-                Err(_) => self.int_overflow(span),
-            };
+            return self.integer(ds, radix);
         }
         while self.peek().is_some_and(|c| c.is_ascii_digit()) {
             self.bump();
@@ -513,16 +515,18 @@ impl Lexer<'_> {
             }
             return Tok::Float(self.src[start..self.pos].parse().unwrap_or(0.0));
         }
-        match self.src[start..self.pos].parse::<i64>() {
-            Ok(n) => Tok::Int(n),
-            Err(_) => self.int_overflow(Span::new(start, self.pos)),
-        }
+        self.integer(start, 10)
     }
 
-    fn int_overflow(&mut self, span: Span) -> Tok {
-        self.err("integer literal out of range", span);
-        self.hint("big integers are not supported yet");
-        Tok::Int(0)
+    /// The digits `src[from..pos]`, as `Int` when they fit and `Big` otherwise.
+    fn integer(&mut self, from: usize, radix: u32) -> Tok {
+        let digits = &self.src[from..self.pos];
+        match i64::from_str_radix(digits, radix) {
+            Ok(n) => Tok::Int(n),
+            Err(_) => Tok::Big(
+                BigInt::parse_bytes(digits.as_bytes(), radix).expect("lexer checked the digits"),
+            ),
+        }
     }
 
     fn string(&mut self, open: usize) -> Tok {

@@ -1,7 +1,7 @@
-round(float("1e30")).print
+round(2.0 ** 2000).print
 #== error
-# error: `round` expects a finite number that fits an integer, found num
+# error: `round` expects a finite number, found num
 #  --> err_round_big.fox:1:7
 #   |
-# 1 | round(float("1e30")).print
-#   |       ^^^^^^^^^^^^^ num 1000000000000000000000000000000
+# 1 | round(2.0 ** 2000).print
+#   |       ^^^^^^^^^^^ num inf

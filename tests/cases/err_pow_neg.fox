@@ -1,0 +1,11 @@
+n = -1
+print(2 ** n)
+#== error
+# error: negative exponent on integers
+#  --> err_pow_neg.fox:2:9
+#   |
+# 2 | print(2 ** n)
+#   |       - ^^ - num -1
+#   |       |
+#   |       num 2
+#   = hint: use a float base for a fractional result: `2.0 ** -1`

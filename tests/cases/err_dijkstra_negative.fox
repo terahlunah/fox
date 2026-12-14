@@ -1,0 +1,8 @@
+dijkstra(1, {n: n < 3 ? [[n + 1, 2 - n * 3]] : []}).print
+#== error
+# error: `dijkstra`: negative cost on the edge 1 -> 2
+#  --> err_dijkstra_negative.fox:1:13
+#   |
+# 1 | dijkstra(1, {n: n < 3 ? [[n + 1, 2 - n * 3]] : []}).print
+#   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cost num -1 on the edge 1 -> 2
+#   = hint: Dijkstra needs costs of at least 0

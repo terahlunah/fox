@@ -1,0 +1,13 @@
+step = {n: [n + "x"]}
+bfs(1, {n: step(n)}).print
+#== error
+# error: cannot add num and str
+#  --> err_bfs_callback.fox:1:15
+#   |
+# 1 | step = {n: [n + "x"]}
+#   |             - ^ --- str
+#   |             |
+#   |             num
+#   = hint: build strings with interpolation ("{x}") or `str(x)`; `+` only adds numbers
+#   = in step, called at 2:12
+#   = in {lambda}, called at 2:1

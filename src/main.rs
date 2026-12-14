@@ -19,6 +19,15 @@ const STACK_SIZE: usize = 4 << 30;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "check") {
+        return match args.get(1) {
+            Some(script) if args.len() == 2 => check(script),
+            _ => {
+                eprintln!("usage: fox check script.fox");
+                ExitCode::from(2)
+            }
+        };
+    }
     let (Some(script), input_path) = (args.first().cloned(), args.get(1).cloned()) else {
         eprintln!("usage: fox script.fox [input.txt | -]");
         return ExitCode::from(2);
@@ -30,13 +39,43 @@ fn main() -> ExitCode {
     worker.join().unwrap_or(ExitCode::from(101))
 }
 
-fn run(script: &str, input_path: Option<&str>) -> ExitCode {
-    let src = match std::fs::read_to_string(script) {
-        Ok(s) => s.replace("\r\n", "\n"),
+fn read_script(script: &str) -> Result<String, ExitCode> {
+    match std::fs::read_to_string(script) {
+        Ok(s) => Ok(s.replace("\r\n", "\n")),
         Err(e) => {
             eprintln!("error: cannot read `{script}`: {e}");
-            return ExitCode::from(2);
+            Err(ExitCode::from(2))
         }
+    }
+}
+
+fn report(script: &str, src: &str, errs: &[Diag]) -> ExitCode {
+    for e in errs {
+        eprint!("{}", e.render(script, src));
+    }
+    ExitCode::from(1)
+}
+
+/// Lexes and parses only, so editors get diagnostics without running (or feeding) the script.
+fn check(script: &str) -> ExitCode {
+    let src = match read_script(script) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let (toks, lex_errs) = lexer::lex(&src);
+    if !lex_errs.is_empty() {
+        return report(script, &src, &lex_errs);
+    }
+    match parser::parse(&src, toks) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(errs) => report(script, &src, &errs),
+    }
+}
+
+fn run(script: &str, input_path: Option<&str>) -> ExitCode {
+    let src = match read_script(script) {
+        Ok(s) => s,
+        Err(code) => return code,
     };
     let input = match input_path {
         Some("-") => {
@@ -55,19 +94,13 @@ fn run(script: &str, input_path: Option<&str>) -> ExitCode {
         }
     };
 
-    let report = |errs: &[Diag]| {
-        for e in errs {
-            eprint!("{}", e.render(script, &src));
-        }
-        ExitCode::from(1)
-    };
     let (toks, lex_errs) = lexer::lex(&src);
     if !lex_errs.is_empty() {
-        return report(&lex_errs);
+        return report(script, &src, &lex_errs);
     }
     let prog = match parser::parse(&src, toks) {
         Ok(p) => p,
-        Err(errs) => return report(&errs),
+        Err(errs) => return report(script, &src, &errs),
     };
     let out = std::io::BufWriter::new(std::io::stdout());
     let mut interp = eval::Interp::new(input, Box::new(out));
@@ -78,7 +111,7 @@ fn run(script: &str, input_path: Option<&str>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(d) => {
             let _ = std::io::stdout().flush();
-            report(&[*d])
+            report(script, &src, &[*d])
         }
     }
 }

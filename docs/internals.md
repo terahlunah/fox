@@ -20,11 +20,11 @@ Fox calls deeper than 100 000 give a "recursion too deep" error instead of a cra
 
 ## Values (`value.rs`)
 
-`Value` is a 16-byte enum. Ints and floats are separate variants (one `num` type to users).
+`Value` is a 16-byte enum. Ints, big integers and floats are separate variants (one `num` type to users). `Big` (`Rc<BigInt>`) holds only integers outside i64: `Value::big` demotes to `Int` whenever the value fits, so `Eq`/`Hash` need no Int-vs-Big case. The i64 arithmetic in `ops.rs` is the fast path; an overflowing result is recomputed exactly in `big_arith`.
 Strings, lists, dicts (`IndexMap` + optional default), sets (`IndexSet`) and ranges are behind `Rc`
 and mutated with `Rc::make_mut`: assignment is a refcount bump and the first write to a shared
 value copies it. Assignment targets are therefore moved out of their slot before in-place updates
-(`x |= [..]` extends without copying). `Eq`/`Hash` are structural; `1 == 1.0` and equal hashes,
+(`x |= [..]` extends without copying). `Eq`/`Hash` are structural; `1 == 1.0` (also for floats beyond i64 against `Big`) and equal hashes,
 and dicts/sets compare and hash independent of order. Ranges are `(start, end?, inclusive, step)`
 with O(1) `len`, `in`, indexing and `rev` (a negative step).
 

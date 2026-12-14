@@ -1,0 +1,7 @@
+float(10 ** 400).print
+#== error
+# error: `float` expects an integer within the float range, found num
+#  --> err_big_float.fox:1:7
+#   |
+# 1 | float(10 ** 400).print
+#   |       ^^^^^^^^^ num 100000000000000000000000000000…

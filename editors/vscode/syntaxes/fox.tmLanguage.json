@@ -1,0 +1,100 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Fox",
+  "scopeName": "source.fox",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#number" },
+    { "include": "#input" },
+    { "include": "#param" },
+    { "include": "#lambda" },
+    { "include": "#block" },
+    { "include": "#keyword" },
+    { "include": "#constant" },
+    { "include": "#builtin" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.fox",
+      "match": "#.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.fox",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.fox", "match": "\\\\[nt\\\\\"{]" },
+        { "name": "invalid.illegal.escape.fox", "match": "\\\\." },
+        {
+          "name": "meta.interpolation.fox",
+          "begin": "\\{",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.fox" } },
+          "end": "\\}",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.fox" } },
+          "contentName": "meta.embedded.expression.fox",
+          "patterns": [{ "include": "$self" }]
+        }
+      ]
+    },
+    "number": {
+      "patterns": [
+        { "name": "constant.numeric.hex.fox", "match": "\\b0x[0-9a-fA-F]+\\b" },
+        { "name": "constant.numeric.binary.fox", "match": "\\b0b[01]+\\b" },
+        { "name": "constant.numeric.float.fox", "match": "\\b\\d+\\.\\d+\\b" },
+        { "name": "constant.numeric.integer.fox", "match": "\\b\\d+\\b" }
+      ]
+    },
+    "input": {
+      "name": "variable.language.input.fox",
+      "match": "\\$\\$"
+    },
+    "param": {
+      "name": "variable.parameter.implicit.fox",
+      "match": "\\$\\d*"
+    },
+    "lambda": {
+      "begin": "(\\{)\\s*((?:[A-Za-z_][A-Za-z0-9_]*|\\[[^\\]]*\\])(?:\\s*,\\s*(?:[A-Za-z_][A-Za-z0-9_]*|\\[[^\\]]*\\]))*)\\s*(:)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.section.block.begin.fox" },
+        "2": {
+          "patterns": [
+            { "name": "variable.parameter.fox", "match": "[A-Za-z_][A-Za-z0-9_]*" }
+          ]
+        },
+        "3": { "name": "punctuation.separator.lambda.fox" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.fox" } },
+      "patterns": [{ "include": "$self" }]
+    },
+    "block": {
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.block.begin.fox" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.fox" } },
+      "patterns": [{ "include": "$self" }]
+    },
+    "keyword": {
+      "patterns": [
+        { "name": "keyword.control.fox", "match": "\\b(?:if|else|while|for|break|continue)\\b" },
+        { "name": "keyword.operator.word.fox", "match": "\\b(?:and|or|not|in)\\b" }
+      ]
+    },
+    "constant": {
+      "name": "constant.language.fox",
+      "match": "\\b(?:true|false|nil)\\b"
+    },
+    "builtin": {
+      "name": "support.function.builtin.fox",
+      "match": "\\b(?:abs|all|any|bfs|ceil|chars|chr|chunks|combs|count|cross|dbg|dijkstra|drop|ends|enum|filter|find|float|floor|fold|freq|gcd|get|grid|group|idx|ints|items|join|keys|lcm|len|lines|list|lower|map|max|memo|min|num|ord|ortho|paras|perms|pow|print|prod|reduce|replace|rev|ring|round|set|sign|sort|sortby|split|sqrt|starts|step|str|sum|take|transpose|trim|uniq|upper|vals|windows|words|zip)\\b"
+    },
+    "operator": {
+      "patterns": [
+        { "name": "keyword.operator.set.fox", "match": "@\\[" },
+        { "name": "keyword.operator.fox", "match": "\\?\\?|\\.\\.=|\\.\\.|\\*\\*|//|[-+*/|&]=|==|!=|<=|>=|[-+*/%|&^<>=?:]" }
+      ]
+    }
+  }
+}

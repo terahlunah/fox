@@ -11,6 +11,8 @@ use std::{
 };
 
 use indexmap::{IndexMap, IndexSet};
+use num_bigint::{BigInt, Sign};
+use num_traits::{FromPrimitive, ToPrimitive};
 
 use crate::{
     ast::{LambdaDef, Name},
@@ -22,6 +24,8 @@ pub enum Value {
     Nil,
     Bool(bool),
     Int(i64),
+    /// Only integers outside the i64 range; everything that fits is `Int` (see `Value::big`).
+    Big(Rc<BigInt>),
     Float(f64),
     Str(Rc<str>),
     List(Rc<Vec<Value>>),
@@ -170,6 +174,33 @@ impl Value {
         Value::Str(s.into())
     }
 
+    /// Canonical integer: demotes to `Int` when it fits, so `==` and hashing need no mixed case.
+    pub fn big(b: BigInt) -> Value {
+        match i64::try_from(&b) {
+            Ok(n) => Value::Int(n),
+            Err(_) => Value::Big(Rc::new(b)),
+        }
+    }
+
+    /// Either integer representation as a `BigInt` (allocates; for slow paths).
+    pub fn to_bigint(&self) -> Option<BigInt> {
+        match self {
+            Value::Int(n) => Some(BigInt::from(*n)),
+            Value::Big(b) => Some((**b).clone()),
+            _ => None,
+        }
+    }
+
+    /// Any number as a float (a huge big integer becomes infinity).
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Int(n) => Some(*n as f64),
+            Value::Big(b) => Some(b.to_f64().unwrap_or(f64::NAN)),
+            Value::Float(f) => Some(*f),
+            _ => None,
+        }
+    }
+
     pub fn list(v: Vec<Value>) -> Value {
         Value::List(Rc::new(v))
     }
@@ -182,7 +213,7 @@ impl Value {
         match self {
             Value::Nil => "nil",
             Value::Bool(_) => "bool",
-            Value::Int(_) | Value::Float(_) => "num",
+            Value::Int(_) | Value::Big(_) | Value::Float(_) => "num",
             Value::Str(_) => "str",
             Value::List(_) => "list",
             Value::Dict(_) => "dict",
@@ -198,6 +229,7 @@ impl Value {
             Value::Nil => false,
             Value::Bool(b) => *b,
             Value::Int(n) => *n != 0,
+            Value::Big(_) => true,
             Value::Float(n) => *n != 0.0,
             Value::Str(s) => !s.is_empty(),
             Value::List(l) => !l.is_empty(),
@@ -260,6 +292,9 @@ impl Value {
             Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             Value::Int(n) => {
                 let _ = write!(out, "{n}");
+            }
+            Value::Big(b) => {
+                let _ = write!(out, "{b}");
             }
             Value::Float(f) => out.push_str(&fmt_float(*f)),
             Value::Str(s) => write_quoted(out, s),
@@ -352,6 +387,13 @@ impl Value {
                 }
                 ("[", "]", v)
             }
+            Value::Big(b) => {
+                let digits = b.to_string();
+                return match digits.char_indices().nth(PREVIEW_DIGITS) {
+                    Some((cut, _)) => format!("{}…", &digits[..cut]),
+                    None => digits,
+                };
+            }
             v => return v.repr(),
         };
         let truncated = items.last().is_some_and(|s| s == "…");
@@ -378,6 +420,16 @@ impl Value {
     pub fn compare(&self, other: &Value) -> Option<Ordering> {
         match (self, other) {
             (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
+            (Value::Big(a), Value::Big(b)) => Some(a.cmp(b)),
+            // A big integer lies beyond every i64, so its sign decides.
+            (Value::Int(_), Value::Big(b)) => Some(if b.sign() == Sign::Plus {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            }),
+            (Value::Big(_), Value::Int(_)) => other.compare(self).map(Ordering::reverse),
+            (Value::Big(a), Value::Float(b)) => cmp_big_float(a, *b),
+            (Value::Float(a), Value::Big(b)) => cmp_big_float(b, *a).map(Ordering::reverse),
             (Value::Int(a), Value::Float(b)) => (*a as f64).partial_cmp(b),
             (Value::Float(a), Value::Int(b)) => a.partial_cmp(&(*b as f64)),
             (Value::Float(a), Value::Float(b)) => a.partial_cmp(b),
@@ -395,6 +447,22 @@ impl Value {
             _ => None,
         }
     }
+}
+
+/// Exact comparison, so ordering agrees with `==` for huge floats.
+fn cmp_big_float(b: &BigInt, f: f64) -> Option<Ordering> {
+    if f.is_nan() {
+        return None;
+    }
+    if f.is_infinite() {
+        return Some(if f > 0.0 {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        });
+    }
+    let whole = BigInt::from_f64(f.trunc())?;
+    Some(b.cmp(&whole).then(0.0.partial_cmp(&f.fract())?))
 }
 
 /// Forms that re-parse to the same elements: `a..b`, `(a..b).step(n)`, `(a..=b).rev`.
@@ -481,6 +549,9 @@ fn write_seq<'a>(
 }
 
 /// Exact `i64` value of an integral float.
+/// Digits of a big integer shown in error previews.
+const PREVIEW_DIGITS: usize = 30;
+
 fn float_as_int(f: f64) -> Option<i64> {
     // `i64::MAX as f64` is 2^63, the first float past the range.
     ((i64::MIN as f64..i64::MAX as f64).contains(&f) && f.fract() == 0.0).then_some(f as i64)
@@ -501,6 +572,10 @@ impl PartialEq for Value {
             (Value::Float(a), Value::Float(b)) => a == b || (a.is_nan() && b.is_nan()),
             (Value::Int(a), Value::Float(b)) | (Value::Float(b), Value::Int(a)) => {
                 float_as_int(*b) == Some(*a)
+            }
+            (Value::Big(a), Value::Big(b)) => a == b,
+            (Value::Big(a), Value::Float(f)) | (Value::Float(f), Value::Big(a)) => {
+                f.is_finite() && f.fract() == 0.0 && BigInt::from_f64(*f).as_ref() == Some(&**a)
             }
             (Value::Str(a), Value::Str(b)) => a == b,
             (Value::List(a), Value::List(b)) => Rc::ptr_eq(a, b) || a == b,
@@ -530,9 +605,14 @@ impl Hash for Value {
             Value::Bool(b) => b.hash(state),
             // Integral floats hash like the equal integer.
             Value::Int(n) => n.hash(state),
+            Value::Big(b) => b.hash(state),
             Value::Float(f) => match float_as_int(*f) {
                 Some(n) => n.hash(state),
                 None if f.is_nan() => 1u8.hash(state),
+                // Integral floats beyond i64 equal a big integer, so they hash like it.
+                None if f.is_finite() && f.fract() == 0.0 => {
+                    BigInt::from_f64(*f).unwrap_or_default().hash(state)
+                }
                 None => f.to_bits().hash(state),
             },
             Value::Str(s) => s.hash(state),
@@ -582,6 +662,28 @@ mod tests {
         assert_eq!(Value::Int(1), Value::Float(1.0));
         assert_eq!(hash_one(&Value::Int(1)), hash_one(&Value::Float(1.0)));
         assert_ne!(Value::Int(1), Value::Float(1.5));
+    }
+
+    #[test]
+    fn big_is_canonical_and_equals_integral_floats() {
+        let big = |s: &str| Value::big(s.parse().unwrap());
+        assert!(matches!(big("5"), Value::Int(5)));
+        assert_eq!(
+            big("18446744073709551616"),
+            Value::Float(18446744073709551616.0)
+        );
+        assert_eq!(
+            hash_one(&big("18446744073709551616")),
+            hash_one(&Value::Float(18446744073709551616.0))
+        );
+        assert_eq!(
+            big("-9223372036854775809").compare(&Value::Int(i64::MIN)),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            Value::Float(1e30).compare(&big("2000000000000000000000000000000")),
+            Some(Ordering::Less)
+        );
     }
 
     #[test]

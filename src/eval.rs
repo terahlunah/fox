@@ -215,6 +215,7 @@ impl Interp {
             ExprKind::Nil => Ok(Value::Nil),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
             ExprKind::Int(n) => Ok(Value::Int(*n)),
+            ExprKind::Big(n) => Ok(Value::Big(n.clone())),
             ExprKind::Float(n) => Ok(Value::Float(*n)),
             ExprKind::Str(pieces) => self.eval_str(pieces, f),
             ExprKind::Name(n) => self.lookup(n, e.span, f),
@@ -409,6 +410,10 @@ impl Interp {
             None => None,
         };
         let bad = |v: &Value, sp: Span| {
+            if matches!(v, Value::Big(_)) {
+                return Diag::new("range bound does not fit in 64 bits", e.span)
+                    .label(sp, v.describe());
+            }
             Diag::new("range bounds must be integers", e.span)
                 .label(sp, v.describe())
                 .hint("use `.step(n)` for strides, and `/` for integer division")
@@ -773,6 +778,17 @@ fn index_diag(er: IndexErr, b: &Value, i: &Value, base: Span, index: Span) -> Fl
             .primary_text(b.describe())
             .label(index, "index")
             .hint("lists, strings, dicts and ranges can be indexed"),
+        IndexErr::BadIndexType if matches!(i, Value::Big(_)) => Diag::new(
+            format!(
+                "index {} out of bounds for {} of length {}",
+                i.preview(),
+                b.type_name(),
+                b.count().unwrap_or(0)
+            ),
+            index,
+        )
+        .primary_text("index beyond 64 bits")
+        .label(base, b.type_name()),
         IndexErr::BadIndexType => Diag::new(
             format!("cannot index {} with {}", b.type_name(), i.type_name()),
             index,

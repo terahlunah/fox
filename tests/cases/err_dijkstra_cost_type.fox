@@ -1,0 +1,8 @@
+dijkstra(1, {n: [[n + 1, "far"]]}).print
+#== error
+# error: `dijkstra`: edge cost must be a number, found str
+#  --> err_dijkstra_cost_type.fox:1:13
+#   |
+# 1 | dijkstra(1, {n: [[n + 1, "far"]]}).print
+#   |             ^^^^^^^^^^^^^^^^^^^^^ cost str "far" on the edge 1 -> 2
+#   = hint: each neighbor is `[node, cost]` with a numeric cost

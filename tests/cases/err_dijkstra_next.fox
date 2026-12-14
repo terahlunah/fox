@@ -1,0 +1,8 @@
+dijkstra(1, {n: n + 1}).print
+#== error
+# error: `dijkstra`: `next` must return a list of `[node, cost]` pairs
+#  --> err_dijkstra_next.fox:1:13
+#   |
+# 1 | dijkstra(1, {n: n + 1}).print
+#   |             ^^^^^^^^^^ returned num 2 for node 1
+#   = hint: return pairs such as `{p: p.ortho.map({q: [q, 1]})}`

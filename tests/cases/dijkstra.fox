@@ -1,0 +1,51 @@
+# Minimal total cost, keyed in the order nodes are settled; unreachable nodes are absent.
+edges = ["a": [["b", 7], ["c", 2]], "c": [["b", 3], ["d", 8]], "b": [["d", 1]], "d": [], "e": [["a", 1]]]
+d = dijkstra("a", {n: edges[n]})
+d.print
+[d["b"], d.get("e"), d.keys].print
+# Ties keep the order they were found in.
+tie = ["a": [["b", 1], ["c", 1]], "b": [["d", 1]], "c": [["d", 1]], "d": []]
+dijkstra("a", {n: tie[n]}).print
+# A node reached again more cheaply is settled at its best cost.
+cheaper = [1: [[2, 10], [3, 1]], 3: [[2, 1]], 2: []]
+dijkstra(1, {n: cheaper[n]}).print
+# Zero-cost edges, self loops and cycles.
+zero = [0: [[1, 0], [2, 1]], 1: [[2, 0], [0, 0], [1, 5]], 2: [[0, 3]]]
+dijkstra(0, {n: zero[n]}).print
+dijkstra("only", {n: []}).print
+# Float costs, and integers mixed with floats; the start is always the integer 0.
+fl = ["a": [["b", 0.5], ["c", 1]], "b": [["c", 0.25]], "c": []]
+dijkstra("a", {n: fl[n]}).print
+mixed = [0: [[1, 0.5], [2, 1]], 1: [[2, 0.25]], 2: [[3, 2]], 3: []]
+dijkstra(0, {n: mixed[n]}).print
+# State graph over [pos, dir] on a track of 4 cells: stepping ahead costs 1, turning around costs 5.
+ahead = {[p, v]: 0 <= p + v and p + v < 4 ? [[[p + v, v], 1]] : []}
+turn = {[p, v]: [[[p, -v], 5]]}
+s = dijkstra([0, 1], {st: ahead(st) | turn(st)})
+s.print
+[s[[3, 1]], s[[0, -1]], s[[3, -1]]].print
+# Grid with a cost to enter each cell, neighbors from `ortho`; the top-left start costs nothing.
+g = $$.grid
+cost = dijkstra([0, 0], {p: p.ortho.filter({q: q in g}).map({q: [q, num(g[q])]})})
+[cost[[2, 2]], cost[[2, 0]], cost.len, cost.vals.max].print
+cost.keys.take(4).print
+# Large costs stay exact.
+dijkstra(0, {n: n < 2 ? [[n + 1, 9223372036854775807]] : []}).vals.print
+#== input
+# 119
+# 191
+# 111
+#== output
+# ["a": 0, "c": 2, "b": 5, "d": 6]
+# [5, nil, ["a", "c", "b", "d"]]
+# ["a": 0, "b": 1, "c": 1, "d": 2]
+# [1: 0, 3: 1, 2: 2]
+# [0: 0, 1: 0, 2: 0]
+# ["only": 0]
+# ["a": 0, "b": 0.5, "c": 0.75]
+# [0: 0, 1: 0.5, 2: 0.75, 3: 2.75]
+# [[0, 1]: 0, [1, 1]: 1, [2, 1]: 2, [3, 1]: 3, [0, -1]: 5, [1, -1]: 6, [2, -1]: 7, [3, -1]: 8]
+# [3, 5, 8]
+# [4, 10, 9, 10]
+# [[0, 0], [1, 0], [0, 1], [0, 2]]
+# [0, 9223372036854775807, 18446744073709551614]

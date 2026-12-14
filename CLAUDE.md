@@ -40,3 +40,4 @@ Minimalist, code-golf-friendly interpreted language for Advent of Code, written 
 - `README.md`: what Fox is, how to build/run/test.
 - `docs/spec.md`: language reference, source of truth. Short inline "why" for non-obvious decisions.
 - `docs/internals.md`: interpreter architecture, one page max.
+- `editors/vscode/README.md`: editor extension install and tasks (its grammar's builtin list is checked by a test).

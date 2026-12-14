@@ -228,3 +228,37 @@ fn input_from_file() {
         .expect("run fox");
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
 }
+
+/// `fox check` parses only: syntax errors render like a run's, a runtime-only error passes.
+#[test]
+fn check_subcommand() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    fs::write(dir.join("bad.fox"), "x = (1 +\ny = 2\n").unwrap();
+    fs::write(dir.join("fine.fox"), "print(nope)\n").unwrap();
+    let check = |file: &str| {
+        Command::new(env!("CARGO_BIN_EXE_fox"))
+            .args(["check", file])
+            .current_dir(&dir)
+            .output()
+            .expect("run fox check")
+    };
+    let run = Command::new(env!("CARGO_BIN_EXE_fox"))
+        .arg("bad.fox")
+        .current_dir(&dir)
+        .output()
+        .expect("run fox");
+
+    let bad = check("bad.fox");
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(bad.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&bad.stderr).replace("\r\n", "\n");
+    assert_eq!(
+        stderr,
+        String::from_utf8_lossy(&run.stderr).replace("\r\n", "\n")
+    );
+    assert!(stderr.contains(" --> bad.fox:"), "{stderr}");
+
+    let fine = check("fine.fox");
+    assert_eq!(fine.status.code(), Some(0));
+    assert!(fine.stdout.is_empty() && fine.stderr.is_empty());
+}

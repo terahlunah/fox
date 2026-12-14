@@ -96,6 +96,7 @@ fn starts_expr(t: &Tok) -> bool {
     matches!(
         t,
         Tok::Int(_)
+            | Tok::Big(_)
             | Tok::Float(_)
             | Tok::Str(_)
             | Tok::Ident(_)
@@ -707,6 +708,10 @@ impl Parser<'_> {
             Tok::Int(n) => {
                 self.next();
                 Ok(mk(ExprKind::Int(n), sp))
+            }
+            Tok::Big(n) => {
+                self.next();
+                Ok(mk(ExprKind::Big(Rc::new(n)), sp))
             }
             Tok::Float(n) => {
                 self.next();

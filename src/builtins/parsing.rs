@@ -1,6 +1,7 @@
 //! `lines paras words chars ints split grid`
 
 use indexmap::IndexMap;
+use num_bigint::BigInt;
 
 use super::{Builtin, Ctx, str_arg};
 use crate::{
@@ -108,10 +109,15 @@ fn ints(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         while i < b.len() && b[i].is_ascii_digit() {
             i += 1;
         }
-        let n: i64 = s[start..i]
-            .parse()
-            .map_err(|_| c.err(format!("integer `{}` is out of range", &s[start..i])))?;
-        out.push(Value::Int(if neg { -n } else { n }));
+        // Digit runs beyond i64 are big integers; negating after parsing keeps `-2^63` exact.
+        let digits = &s[start..i];
+        out.push(match digits.parse::<i64>() {
+            Ok(n) => Value::Int(if neg { -n } else { n }),
+            Err(_) => {
+                let n: BigInt = digits.parse().expect("ascii digits");
+                Value::big(if neg { -n } else { n })
+            }
+        });
     }
     Ok(Value::list(out))
 }

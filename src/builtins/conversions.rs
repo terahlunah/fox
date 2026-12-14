@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use num_bigint::BigInt;
+
 use super::{Builtin, Ctx, finite_arg};
 use crate::{
     eval::{Interp, R},
@@ -51,6 +53,11 @@ fn to_str(_: &mut Interp, _: &Ctx, a: Vec<Value>) -> R {
 fn parse_num(s: &str) -> Option<Value> {
     let s = s.trim();
     s.parse::<i64>().map(Value::Int).ok().or_else(|| {
+        // Only plain digits: `parse::<f64>` would turn a long digit string into an inexact float.
+        let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+            return s.parse::<BigInt>().ok().map(Value::big);
+        }
         s.parse::<f64>()
             .ok()
             .filter(|f| f.is_finite())
@@ -60,7 +67,7 @@ fn parse_num(s: &str) -> Option<Value> {
 
 fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     match &a[0] {
-        Value::Int(_) | Value::Float(_) => Ok(a[0].clone()),
+        Value::Int(_) | Value::Big(_) | Value::Float(_) => Ok(a[0].clone()),
         Value::Str(s) => {
             parse_num(s).ok_or_else(|| c.arg_err(0, "a string holding a number", &a[0]))
         }
@@ -68,12 +75,20 @@ fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     }
 }
 
+/// An integer as a float; a value beyond the float range is an error rather than infinity.
+fn finite_float(c: &Ctx, v: &Value) -> R {
+    v.as_f64()
+        .filter(|f| f.is_finite())
+        .map(Value::Float)
+        .ok_or_else(|| c.arg_err(0, "an integer within the float range", v))
+}
+
 fn to_float(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     match &a[0] {
-        Value::Int(n) => Ok(Value::Float(*n as f64)),
+        Value::Int(_) | Value::Big(_) => finite_float(c, &a[0]),
         Value::Float(_) => Ok(a[0].clone()),
         Value::Str(s) => match parse_num(s) {
-            Some(Value::Int(n)) => Ok(Value::Float(n as f64)),
+            Some(v @ (Value::Int(_) | Value::Big(_))) => finite_float(c, &v),
             Some(v) => Ok(v),
             None => Err(c.arg_err(0, "a string holding a number", &a[0])),
         },

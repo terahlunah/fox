@@ -1,0 +1,8 @@
+dijkstra(1, {n: n < 3 ? [n + 1] : []}).print
+#== error
+# error: `dijkstra`: `next` must return `[node, cost]` pairs
+#  --> err_dijkstra_pair.fox:1:13
+#   |
+# 1 | dijkstra(1, {n: n < 3 ? [n + 1] : []}).print
+#   |             ^^^^^^^^^^^^^^^^^^^^^^^^^ returned the item num 2 for node 1
+#   = hint: each neighbor is a 2-element list: the node, then the cost of the step to it

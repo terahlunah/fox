@@ -12,13 +12,15 @@ s.take(3).sum.print
 
 `fox script.fox input.txt` runs `script.fox` with the content of `input.txt` bound to `$$`; `fox script.fox -` reads it from stdin instead. With no input argument `$$` is `""` (stdin is never read implicitly). Scripts have no file or I/O access: input in, output out.
 
+`fox check script.fox` only lexes and parses: syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given) with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
+
 ## Lexical structure
 
 - Comments: `#` to end of line.
 - Statements are separated by newlines or `;`. A newline does not end a statement inside `()`, `[]`, after a binary operator, or before a line starting with `.` (so chains can span lines).
 - Identifiers: `[a-zA-Z_][a-zA-Z0-9_]*`. `_` alone is the wildcard pattern.
 - Keywords: `if else while for in break continue and or not true false nil`.
-- Numbers: `42`, `0x1f`, `0b101`, `1.5`. A float needs a leading digit (`0.5`, not `.5`): a leading `.` starts a lambda.
+- Numbers: `42`, `0x1f`, `0b101`, `1.5`; integer literals may exceed 64 bits. A float needs a leading digit (`0.5`, not `.5`): a leading `.` starts a lambda.
 - Strings: `"..."` only. Escapes: `\n \t \\ \" \{`. Interpolation: `"x={x+1}"`. A character is a string of length 1.
 - `$$` is the input. `$`, `$1`, `$2`, … are implicit lambda parameters.
 
@@ -48,7 +50,9 @@ Dicts and sets iterate in insertion order (removal keeps the order of the rest);
 
 One `num` type with three internal representations, converted automatically:
 
-- Integers are i64; an operation that overflows promotes to a big integer, which demotes back when it fits.
+- Integers are i64; an operation that overflows promotes to a big integer (arbitrary size), and every integer result that fits in i64 is an i64 again, so equality and dict keys never distinguish the two (`2**70 / 2**10 == 1 << 60` as a literal value).
+- Big integers support `+ - * / % **`, comparisons, `| & ^`, `abs sign gcd lcm pow`, `str`, `num`, `ints` and printing. Mixed with a float they become floats. Where an integer is a position or count (indexing, range bounds, `take`, `chr`, ...) a value beyond i64 is an error.
+- `**` on integers is exact; a negative exponent is an error (`2.0 ** -1 == 0.5`). A result too large to hold in memory is an error.
 - A float operand makes the result a float.
 - `/` on two integers is floor division (`7/2 == 3`, `-7/2 == -4`). `//` is float division (`7//2 == 3.5`). *Why: AoC almost always wants integer division.*
 - `%` takes the sign of the divisor (`-1 % 5 == 4`). *Why: grid wrap-around.*
@@ -155,11 +159,13 @@ Grouped by area; `x.f(a)` form shown.
   - `idx(x)`: the first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`.
 - **Grouping**: `group(f)` (dict `f(x)` to the list of elements with that key) `freq` (dict element to count) `uniq` (list without duplicates, first occurrences in order) `keys` `vals` `items` `get(k)` `set` (to set) `list` (to list). Dict results are in first-seen order and, like all sequence builtins, these accept any iterable.
 - **Strings**: `trim` `replace(a, b)` `join(sep)` `starts(prefix)` `ends(suffix)` `upper` `lower` `str` `num`; `ord` (one-character string to its code point) and `chr` (code point to a one-character string).
-- **Math**: `abs` `sign` (`-1`, `0` or `1`, an integer) `gcd(a, b)` `lcm(a, b)` (integers, never negative; `reduce(gcd)` folds a list) `float` `sqrt` (always a float; negative is an error) `floor` `ceil` `round` (return integers, which pass through unchanged; `round` takes halves away from zero). Integer overflow is an error.
+- **Math**: `abs` `sign` (`-1`, `0` or `1`, an integer) `gcd(a, b)` `lcm(a, b)` (integers, never negative; `reduce(gcd)` folds a list) `pow(b, e, m)` (`b**e % m` for integers without the huge intermediate: `e >= 0`, `m > 0`, result in `[0, m)`) `float` `sqrt` (always a float; negative is an error) `floor` `ceil` `round` (return integers, which pass through unchanged; `round` takes halves away from zero; a float beyond i64 gives a big integer).
 - **Combinatorics**: `perms` (all orderings as lists, in positional lexicographic order, so repeated values repeat; at most 11 elements) `combs(k)` (all `k`-element subsets in input order) `cross(ys)` (Cartesian product as pairs, first sequence varying slowest: `[1,2].cross([3,4]) == [[1,3],[1,4],[2,3],[2,4]]`; `zip` pairs by position)
 - **Grids**: `ortho(p)` (the 2N orthogonal neighbors of an N-dimensional integer point) `ring(p)` (all 3^N-1 neighbors). In 2D the order is clockwise from up (`[0, -1]`, y grows downward): `ortho` is up, right, down, left; `ring` is up, up-right, right, down-right, down, down-left, left, up-left. Other dimensions: `ortho` goes per axis, `-1` then `+1`; `ring` lists the offsets in lexicographic order (`-1 < 0 < 1`, first coordinate slowest).
 - **Output**: `print(x)` writes `x` to stdout (strings raw, other values as literals such as `[1, 2]` or `["a": 1]`, newline-terminated) and returns `nil`; `x.print` ends a chain. All script output goes through it. `dbg(x)` writes `[line N] x` to stderr, with `x` as a literal (strings quoted), and returns `x`; `N` is the line of the call.
-- **Higher-order**: `memo(f)` (a function that caches results by its argument list; recursion through the global name hits the cache, and copies of the value share it) `bfs(start, next)` `dijkstra(start, next)` (both return a dict of distances from `start`; `next` returns neighbors, `[node, cost]` pairs for `dijkstra`)
+- **Higher-order**: `memo(f)` (a function that caches results by its argument list; recursion through the global name hits the cache, and copies of the value share it) `bfs(start, next)` `dijkstra(start, next)` (shortest paths from `start`; nodes are any values, and `next(node)` is called once per reachable node)
+  - `bfs`: `next` returns an iterable of neighbor nodes. The result is a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0).
+  - `dijkstra`: `next` returns an iterable of `[node, cost]` pairs, each cost a number of at least 0 (a negative or non-numeric cost is an error). The result is a dict from every reachable node to its minimal total cost, in the order nodes are settled (increasing cost; equal costs in the order they were found). An unreachable node is absent from the dict (`d.get(n)` is `nil`). A `next` result that is not an iterable (or, for `dijkstra`, whose items are not 2-element lists) is an error.
 
 ## Errors
 

@@ -23,8 +23,12 @@ cargo run -q -- script.fox - < input.txt # or from stdin (`-`)
 cargo test                               # unit tests and golden cases
 ```
 
-Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
+`fox check script.fox` reports syntax errors without running the script. Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
 [`just`](https://github.com/casey/just): `just lint`, `just fmt`, `just test`, `just bless`.
+
+## Editor support
+
+`editors/vscode/` is a VS Code extension (highlighting; see its README for install and tasks), and `.vscode/` has the tasks to run or check the open file.
 
 ## Tests
 
@@ -47,3 +51,4 @@ after a deliberate change; review the result with `git diff`.
 ## Dependencies
 
 - `indexmap`: insertion-ordered hash map and set, which dicts and sets are specified to be.
+- `num-bigint` (with `num-integer`, `num-traits`): big integers; correct division, gcd and modular exponentiation are too costly to hand-roll.

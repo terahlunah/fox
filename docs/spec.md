@@ -120,7 +120,7 @@ From lowest to highest precedence:
 ### Indexing
 
 - `xs[i]` on a list or string; a negative `i` counts from the end (`xs[-1]` is the last element). Out of bounds is an error.
-- `xs[a..b]` slices: a range as index returns a sub-list or substring. Negative bounds count from the end; `xs[-3..]` is the last three. A range may omit its start, which is then 0: `..n` is `0..n`, and `xs[..k]` is the first `k` elements.
+- `xs[a..b]` slices lists, strings and ranges: a range as index returns a sub-list, substring or sub-range (a range gives a range in O(1), `(0..10).step(2)[1..3]` is `2, 4`). Negative bounds count from the end; `xs[-3..]` is the last three. A range may omit its start, which is then 0: `..n` is `0..n`, and `xs[..k]` is the first `k` elements. Negative bounds need a finite range: `(0..)[-3..]` is an error, `(0..)[..3]` is fine.
 - `d[k]` on a dict: the value, the dict's default if `k` is missing, or an error if it has none. `d.get(k)` returns `nil` instead.
 
 ## Statements

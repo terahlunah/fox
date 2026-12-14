@@ -436,8 +436,13 @@ pub fn negate(a: &Value) -> Result<Value, OpErr> {
 // ---- indexing ----
 
 pub enum IndexErr {
-    OutOfBounds { index: i64, len: usize },
+    OutOfBounds {
+        index: i64,
+        len: usize,
+    },
     MissingKey,
+    /// A negative slice bound on a range with no end.
+    FromEnd,
     NotIndexable,
     BadIndexType,
     Immutable,
@@ -468,6 +473,27 @@ pub fn slice_bounds(r: &RangeVal, len: usize) -> Result<(usize, usize), IndexErr
         }
     };
     Ok((a as usize, b.max(a) as usize))
+}
+
+/// Slices a range by an index range with the semantics of slicing the list of its elements.
+fn slice_range(r: &RangeVal, idx: &RangeVal) -> Result<RangeVal, IndexErr> {
+    match r.len() {
+        Some(len) => {
+            let (a, b) = slice_bounds(idx, len as usize)?;
+            Ok(r.sub(a as u64, Some(b as u64)))
+        }
+        None => {
+            // Without an end there is nothing to count back from.
+            slice_bounds(idx, 0)?; // only for its step check
+            if idx.start < 0 || idx.end.is_some_and(|e| e < 0) {
+                return Err(IndexErr::FromEnd);
+            }
+            let end = idx
+                .end
+                .map(|e| e.saturating_add(i64::from(idx.inclusive)) as u64);
+            Ok(r.sub(idx.start as u64, end))
+        }
+    }
 }
 
 pub fn index(base: &Value, idx: &Value) -> Result<Value, IndexErr> {
@@ -519,6 +545,7 @@ pub fn index(base: &Value, idx: &Value) -> Result<Value, IndexErr> {
                     len: len.unwrap_or(0) as usize,
                 })
         }
+        (Value::Range(r), Value::Range(i)) => slice_range(r, i).map(|r| Value::Range(Rc::new(r))),
         (Value::List(_) | Value::Str(_) | Value::Range(_), _) => Err(IndexErr::BadIndexType),
         _ => Err(IndexErr::NotIndexable),
     }

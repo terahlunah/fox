@@ -1,0 +1,10 @@
+(0..)[-3..].print
+#== error
+# error: cannot count from the end of an unbounded range
+#  --> err_slice_unbounded.fox:1:7
+#   |
+# 1 | (0..)[-3..].print
+#   | ----- ^^^^ negative bound
+#   | |
+#   | range 0..
+#   = hint: slice with non-negative bounds, or bound the range first

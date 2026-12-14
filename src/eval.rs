@@ -843,6 +843,10 @@ fn index_diag(er: IndexErr, b: &Value, i: &Value, base: Span, index: Span) -> Fl
             .primary_text("missing key")
             .label(base, b.describe())
             .hint("this dict has no default: `d.get(k)` returns nil for a missing key, and `[:0]` makes a dict that reads missing keys as 0"),
+        IndexErr::FromEnd => Diag::new("cannot count from the end of an unbounded range", index)
+            .primary_text("negative bound")
+            .label(base, b.describe())
+            .hint("slice with non-negative bounds, or bound the range first"),
         IndexErr::NotIndexable => Diag::new(format!("cannot index {}", b.type_name()), base)
             .primary_text(b.describe())
             .label(index, "index")
@@ -864,7 +868,7 @@ fn index_diag(er: IndexErr, b: &Value, i: &Value, base: Span, index: Span) -> Fl
         )
         .primary_text(i.describe())
         .label(base, b.type_name())
-        .hint("lists and strings take an integer or a range as index"),
+        .hint("lists, strings and ranges take an integer or a range as index"),
         IndexErr::Immutable => Diag::new("strings are immutable", base)
             .hint("build a new string instead, e.g. with `|`, or `.chars` to get a list"),
         IndexErr::Other(msg) => Diag::new(msg, index),

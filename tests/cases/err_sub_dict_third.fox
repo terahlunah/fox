@@ -1,0 +1,8 @@
+"ab".sub(["a": "b"], "c").print
+#== error
+# error: `sub` takes a dict, or a value and its replacement
+#  --> err_sub_dict_third.fox:1:10
+#   |
+# 1 | "ab".sub(["a": "b"], "c").print
+#   |          ^^^^^^^^^^ dict ["a": "b"]
+#   = hint: `x.sub(a, b)` replaces `a` with `b`; `x.sub([a: b, c: d])` does several substitutions at once

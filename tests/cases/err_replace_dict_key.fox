@@ -1,7 +1,0 @@
-"ab".replace(["": "b"]).print
-#== error
-# error: `replace` expects a dict with non-empty str keys, found dict
-#  --> err_replace_dict_key.fox:1:14
-#   |
-# 1 | "ab".replace(["": "b"]).print
-#   |              ^^^^^^^^^ dict ["": "b"]

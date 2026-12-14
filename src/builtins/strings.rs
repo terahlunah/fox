@@ -1,4 +1,4 @@
-//! `trim join replace starts ends upper lower ord chr`
+//! `trim join sub starts ends upper lower ord chr`
 
 use super::{Builtin, Ctx, finite_arg, int_arg, sequences::holds, str_arg};
 use crate::{
@@ -29,14 +29,14 @@ pub const BUILTINS: &[Builtin] = &[
         f: join,
     },
     Builtin {
-        name: "replace",
+        name: "sub",
         params: "x, a, b?",
         arity: 3,
         lift: false,
-        sig: r#"replace(x: str | list, a: any | x → bool | dict, b?: any) → str | list"#,
+        sig: r#"sub(x: str | list, a: any | x → bool | dict, b?: any) → str | list"#,
         doc: r#"On a str, replaces every occurrence of `a` with `b` (both strs; an empty `a` is an error). On a list, replaces each element matching `a` with `b`; as in `filter`, a non-function `a` matches the elements equal to it. With a dict instead of `a` and `b`, all its substitutions happen at once: in a str in one left-to-right pass where the longest key wins and replaced text is not rescanned (keys are non-empty strs, values shown like `str`), in a list for each element that is a key. The dict's default is ignored."#,
-        example: r#"[1, 0, 2].replace(0, 9)  # [1, 9, 2]"#,
-        f: replace,
+        example: r#"[1, 0, 2].sub(0, 9)  # [1, 9, 2]"#,
+        f: sub,
     },
     Builtin {
         name: "starts",
@@ -117,14 +117,14 @@ fn join(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     Ok(Value::str(out))
 }
 
-fn replace(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+fn sub(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let by_dict = || {
-        Diag::new("`replace` takes a dict, or a value and its replacement", c.arg_span(1))
+        Diag::new("`sub` takes a dict, or a value and its replacement", c.arg_span(1))
             .primary_text(a[1].describe())
-            .hint("`x.replace(a, b)` replaces `a` with `b`; `x.replace([a: b, c: d])` does several substitutions at once")
+            .hint("`x.sub(a, b)` replaces `a` with `b`; `x.sub([a: b, c: d])` does several substitutions at once")
             .into()
     };
-    // The argument count, not nil, tells the dict form from `replace(a, nil)`.
+    // The argument count, not nil, tells the dict form from `sub(a, nil)`.
     let subs = match (&a[1], c.argc) {
         (Value::Dict(d), 2) => Some(d),
         (_, 2) | (Value::Dict(_), _) => return Err(by_dict()),
@@ -132,7 +132,7 @@ fn replace(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     };
     match &a[0] {
         Value::Str(s) => Ok(Value::str(match subs {
-            Some(d) => replace_many(c, &a[1], d, s)?,
+            Some(d) => sub_many(c, &a[1], d, s)?,
             None => {
                 let from = str_arg(c, &a, 1)?;
                 let to = str_arg(c, &a, 2)?;
@@ -158,7 +158,7 @@ fn replace(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 /// One left-to-right pass, longest key first like `split`, so substituted text is never rescanned.
-fn replace_many(c: &Ctx, arg: &Value, d: &Dict, s: &str) -> Result<String, Flow> {
+fn sub_many(c: &Ctx, arg: &Value, d: &Dict, s: &str) -> Result<String, Flow> {
     let mut subs = Vec::with_capacity(d.map.len());
     for (k, v) in &d.map {
         match k {

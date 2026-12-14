@@ -1,0 +1,7 @@
+"ab".sub(["": "b"]).print
+#== error
+# error: `sub` expects a dict with non-empty str keys, found dict
+#  --> err_sub_dict_key.fox:1:10
+#   |
+# 1 | "ab".sub(["": "b"]).print
+#   |          ^^^^^^^^^ dict ["": "b"]

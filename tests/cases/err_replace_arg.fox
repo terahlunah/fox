@@ -1,8 +1,0 @@
-[1, 2].replace(2).print
-#== error
-# error: `replace` takes a dict, or a value and its replacement
-#  --> err_replace_arg.fox:1:16
-#   |
-# 1 | [1, 2].replace(2).print
-#   |                ^ num 2
-#   = hint: `x.replace(a, b)` replaces `a` with `b`; `x.replace([a: b, c: d])` does several substitutions at once

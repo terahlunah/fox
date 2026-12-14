@@ -103,7 +103,7 @@
     },
     "builtin": {
       "name": "support.function.builtin.fox",
-      "match": "\\b(?:abs|all|any|bfs|ceil|chars|chr|chunks|combs|count|cross|dbg|del|dict|dijkstra|drop|ends|enum|filter|find|float|flat|floor|fold|freq|gcd|get|grid|group|idx|ins|join|keys|lcm|len|lines|list|lower|map|max|memo|min|num|nums|ord|ortho|paras|perms|plot|pow|print|prod|reduce|reject|replace|rev|ring|rot|round|scan|set|sign|sort|split|sqrt|starts|step|str|sum|take|transpose|trim|uniq|upper|vals|windows|words|zip)\\b"
+      "match": "\\b(?:abs|all|any|bfs|ceil|chars|chr|chunks|combs|count|cross|dbg|del|dict|dijkstra|drop|ends|enum|filter|find|float|flat|floor|fold|freq|gcd|get|grid|group|idx|ins|join|keys|lcm|len|lines|list|lower|map|max|memo|min|num|nums|ord|ortho|paras|perms|plot|pow|print|prod|reduce|reject|rev|ring|rot|round|scan|set|sign|sort|split|sqrt|starts|step|str|sub|sum|take|transpose|trim|uniq|upper|vals|windows|words|zip)\\b"
     },
     "operator": {
       "patterns": [

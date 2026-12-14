@@ -26,6 +26,8 @@
 # Slicing and reordering.
 [[1, 2, 3].rev, "abc".rev, [1, 2, 3, 4].take(2), "hello".take(2), [1, 2, 3, 4].drop(3), "hello".drop(3)].print
 [[1, 2].take(5), [1, 2].drop(5), [1, 2].take(0)].print
+# A negative count works from the end, like `xs[-n..]` and `xs[..-n]`, and clamps the same way.
+[[1, 2, 3, 4].take(-2), [1, 2, 3, 4].drop(-1), [1, 2].take(-5), [1, 2].drop(-5), "hello".take(-2), "hello".drop(-2), @[1, 2, 3].take(-1), (0..10).take(-2), (0..10).drop(-3), (0..10).step(3).drop(-1), (0..4).drop(-9).len].print
 [1, 2, 3].enum.print
 ["a", "b"].enum.map({[i, c]: "{i}{c}"}).print
 [[1, 2, 3].zip("ab"), [1, 2, 3, 4, 5].step(2), "abcdef".chars.step(3)].print
@@ -103,6 +105,7 @@ d = ["a": 1, "b": 2]
 # [[0, "b"], [0, "d"], [1, "a"], [1, "c"]]
 # [[3, 2, 1], "cba", [1, 2], "he", [4], "lo"]
 # [[1, 2], [], []]
+# [[3, 4], [1, 2, 3], [1, 2], [], "lo", "hel", @[3], [8, 9], 0..=6, (0..=6).step(3), 0]
 # [[0, 1], [1, 2], [2, 3]]
 # ["0a", "1b"]
 # [[[1, "a"], [2, "b"]], [1, 3, 5], ["a", "d"]]

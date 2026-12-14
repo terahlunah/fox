@@ -102,6 +102,34 @@ impl RangeVal {
         i64::try_from(self.start as i128 + i as i128 * self.step as i128).ok()
     }
 
+    /// The elements at positions `a..b` (`None`: to the end) as a range with the same step.
+    /// Positions past the end of a bounded range must be clamped by the caller.
+    pub fn sub(&self, a: u64, b: Option<u64>) -> RangeVal {
+        let at = |i: u64| self.start as i128 + i as i128 * self.step as i128;
+        let clamp = |x: i128| x.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+        let start = clamp(at(a));
+        match b {
+            None => RangeVal {
+                start,
+                ..self.clone()
+            },
+            // Empty: an exclusive range ending where it starts.
+            Some(b) if b <= a => RangeVal {
+                start,
+                end: Some(start),
+                inclusive: false,
+                step: self.step,
+            },
+            // Ending inclusively on the last kept element avoids computing an end past the last one.
+            Some(b) => RangeVal {
+                start,
+                end: Some(clamp(at(b - 1))),
+                inclusive: true,
+                step: self.step,
+            },
+        }
+    }
+
     pub fn contains(&self, x: i64) -> bool {
         let d = x as i128 - self.start as i128;
         let st = self.step as i128;

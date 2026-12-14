@@ -1,0 +1,8 @@
+(1..).take(-2).print
+#== error
+# error: `take`: a negative count needs a finite sequence
+#  --> err_take_unbounded.fox:1:1
+#   |
+# 1 | (1..).take(-2).print
+#   | ^^^^^^^^^^^^^^
+#   = hint: an unbounded range has no end to count back from; use a bounded range or a positive count

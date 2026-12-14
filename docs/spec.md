@@ -230,9 +230,9 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].rev  # [3, 2, 1]`
 - `rot(xs: list | str, k: num) → list | str`: Rotates left by `k`: the element at index `k` becomes the first. A negative `k` rotates right (`rot(-1)` moves the last element to the front); `k` wraps around the length. A str gives a str.
   Example: `[1, 2, 3, 4, 5].rot(2)  # [3, 4, 5, 1, 2]`
-- `take(xs: iter, n: num) → list | str | set | dict`: The first `n` elements (a str gives a str, a set a set, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error.
-  Example: `(1..).take(3)  # [1, 2, 3]`
-- `drop(xs: iter, n: num) → list | str | set | range | dict`: All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict).
+- `take(xs: iter, n: num) → list | str | set | dict`: The first `n` elements (a str gives a str, a set a set, a dict a dict). A negative `n` takes the last `-n` elements, like `xs[-n..]`; it needs a finite sequence. A positive `n` stops early, so `(0..).take(n)` works.
+  Example: `[1, 2, 3, 4].take(-2)  # [3, 4]`
+- `drop(xs: iter, n: num) → list | str | set | range | dict`: All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict). A negative `n` drops the last `-n` elements instead, like `xs[..-n]`; it needs a finite sequence.
   Example: `[1, 2, 3, 4].drop(2)  # [3, 4]`
 - `flat(xs: iter) → list`: Splices the list elements one level deep; every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced.
   Example: `[[1, 2], 3, [], [4]].flat  # [1, 2, 3, 4]`

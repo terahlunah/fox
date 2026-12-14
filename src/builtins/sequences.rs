@@ -179,8 +179,8 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 2,
         lift: false,
         sig: r#"take(xs: iter, n: num) → list | str | set | dict"#,
-        doc: r#"The first `n` elements (a str gives a str, a set a set, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error."#,
-        example: r#"(1..).take(3)  # [1, 2, 3]"#,
+        doc: r#"The first `n` elements (a str gives a str, a set a set, a dict a dict). A negative `n` takes the last `-n` elements, like `xs[-n..]`; it needs a finite sequence. A positive `n` stops early, so `(0..).take(n)` works."#,
+        example: r#"[1, 2, 3, 4].take(-2)  # [3, 4]"#,
         f: take,
     },
     Builtin {
@@ -189,7 +189,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 2,
         lift: false,
         sig: r#"drop(xs: iter, n: num) → list | str | set | range | dict"#,
-        doc: r#"All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict)."#,
+        doc: r#"All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict). A negative `n` drops the last `-n` elements instead, like `xs[..-n]`; it needs a finite sequence."#,
         example: r#"[1, 2, 3, 4].drop(2)  # [3, 4]"#,
         f: drop,
     },
@@ -570,28 +570,52 @@ fn rot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     }
 }
 
-fn count_arg(c: &Ctx, a: &[Value]) -> Result<usize, Flow> {
-    let n = int_arg(c, a, 1)?;
-    usize::try_from(n).map_err(|_| c.arg_err(1, "a non-negative count", &a[1]))
+/// A negative count of `take`/`drop` counts from the end, so the sequence must be finite.
+fn from_end_check(c: &Ctx, a: &[Value]) -> Result<(), Flow> {
+    match &a[0] {
+        Value::Range(r) if r.end.is_none() => Err(Diag::new(
+            format!("`{}`: a negative count needs a finite sequence", c.name),
+            c.site,
+        )
+        .hint("an unbounded range has no end to count back from; use a bounded range or a positive count")
+        .into()),
+        _ => Ok(()),
+    }
 }
 
 fn take(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let n = count_arg(c, &a)?;
-    Ok(rebuilt(&a[0], iter_arg(c, &a, 0)?.take(n).collect()))
+    let n = int_arg(c, &a, 1)?;
+    if n >= 0 {
+        return Ok(rebuilt(
+            &a[0],
+            iter_arg(c, &a, 0)?.take(n as usize).collect(),
+        ));
+    }
+    from_end_check(c, &a)?;
+    let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    let keep = xs.len().saturating_sub(n.unsigned_abs() as usize);
+    Ok(rebuilt(&a[0], xs[keep..].to_vec()))
 }
 
 fn drop(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let n = count_arg(c, &a)?;
+    let n = int_arg(c, &a, 1)?;
     match &a[0] {
+        Value::Range(r) if n >= 0 => Ok(Value::Range(Rc::new(r.sub(n as u64, None)))),
         Value::Range(r) => {
-            let start = (r.start as i128 + n as i128 * r.step as i128)
-                .clamp(i64::MIN as i128, i64::MAX as i128) as i64;
-            Ok(Value::Range(Rc::new(RangeVal {
-                start,
-                ..(**r).clone()
-            })))
+            from_end_check(c, &a)?;
+            let len = r.len().unwrap_or(0);
+            let kept = len.saturating_sub(n.unsigned_abs());
+            Ok(Value::Range(Rc::new(r.sub(0, Some(kept)))))
         }
-        _ => Ok(rebuilt(&a[0], finite_arg(c, &a, 0)?.skip(n).collect())),
+        _ if n >= 0 => Ok(rebuilt(
+            &a[0],
+            finite_arg(c, &a, 0)?.skip(n as usize).collect(),
+        )),
+        _ => {
+            let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+            let kept = xs.len().saturating_sub(n.unsigned_abs() as usize);
+            Ok(rebuilt(&a[0], xs[..kept].to_vec()))
+        }
     }
 }
 

@@ -50,7 +50,7 @@ Exit code 0 for Passed and Partial, 1 for Failed, 2 for usage errors. `dbg` outp
 
 All values have **value semantics**: assigning or passing a value copies it (cheaply, copy on first write). Mutating one variable never affects another. Equality (`==`) is structural, and any value can be a dict key or set element.
 
-Dicts and sets iterate in insertion order (removal keeps the order of the rest); `d.sort` gives a dict ordered by key. Equality ignores order. A set iterates as its elements, a dict as `[key, value]` pairs.
+Dicts and sets iterate in insertion order (removal keeps the order of the rest); `d.sort` gives a dict ordered by key, `d.sort(.[1])` by value. Equality ignores order. A set iterates as its elements, a dict as `[key, value]` pairs.
 
 **Truthiness**: `nil`, `false`, `0`, `""`, `[]`, `[:]`, `&[]` and empty ranges are false; everything else is true. A fn has no truth value: using one as a condition (`if`, `while`, `?:`, `and`/`or`/`not` operand) or as the result of a predicate (`filter`, `any`, `all`, `count`, `find`) is an error. *Why: a fn in a condition is almost always a missing call or a nested `.` lambda.*
 
@@ -225,7 +225,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[2, 4].all({$%2 == 0})  # true`
 - `find(xs: iter, f: any | x → bool) → any`: The first element satisfying `f` (or equal to it, if it is not a function), or `nil`. Stops early, so it works on unbounded ranges.
   Example: `(1..).find({$*$ > 50})  # 8`
-- `sort(xs: iter, f?: x → any) → list | str | set | dict`: Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict ordered by key (default kept), anything else a list. Mixed types are an error.
+- `sort(xs: iter, f?: x → any) → list | str | set | dict`: Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict (by key without `f`; `d.sort(.[1])` orders by value; default kept), anything else a list. Mixed types are an error.
   Example: `["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]`
 - `rev(xs: iter) → list | str | set | range | dict`: Reverses a sequence: a str gives a str, a set a set, a range a range (counting down), a dict a dict, anything else a list.
   Example: `[1, 2, 3].rev  # [3, 2, 1]`

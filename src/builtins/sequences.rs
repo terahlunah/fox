@@ -149,7 +149,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 2,
         lift: false,
         sig: r#"sort(xs: iter, f?: x → any) → list | str | set | dict"#,
-        doc: r#"Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict ordered by key (default kept), anything else a list. Mixed types are an error."#,
+        doc: r#"Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict (by key without `f`; `d.sort(.[1])` orders by value; default kept), anything else a list. Mixed types are an error."#,
         example: r#"["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]"#,
         f: sort,
     },

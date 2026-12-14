@@ -242,6 +242,29 @@ function chooseInput(candidates) {
   return { action: candidates.length > 1 ? 'ask' : 'none' };
 }
 
+/** The absolute path of command `name` found on PATH, or `name` itself when it already has a
+ * directory or is not found. VS Code's own lookup of a terminal's `shellPath` can fail when its
+ * environment spells the variable `PATH` rather than Windows' `Path` (e.g. launched from nushell),
+ * and it then silently starts the default shell instead, so the lookup is done here. */
+function resolveCommand(name, env = process.env, platform = process.platform) {
+  if (path.isAbsolute(name) || name.includes('/') || name.includes('\\')) return name;
+  const key = (k) => Object.keys(env).find((e) => e.toUpperCase() === k);
+  const dirs = (env[key('PATH')] || '').split(path.delimiter).filter(Boolean);
+  const exts =
+    platform === 'win32' ? [...(env[key('PATHEXT')] || '.EXE;.CMD;.BAT').split(';').filter(Boolean), ''] : [''];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const file = path.join(dir, name + ext);
+      try {
+        if (fs.statSync(file).isFile()) return file;
+      } catch (_) {
+        // Not in this directory.
+      }
+    }
+  }
+  return name;
+}
+
 /** Interpreter arguments; no input file means `$$` is empty. */
 const foxArgs = (script, input) => (input ? [script, input] : [script]);
 
@@ -485,7 +508,7 @@ function activate(context) {
 
 function activateRunning(context) {
   const cfg = () => vscode.workspace.getConfiguration('fox');
-  const foxBin = () => cfg().get('path') || 'fox';
+  const foxBin = () => resolveCommand(cfg().get('path') || 'fox');
   const inputKey = (script) => 'fox.input:' + script;
   const state = context.workspaceState;
 
@@ -768,7 +791,7 @@ function startDiagnostics() {
     runs.set(key, seq);
     const file = tmpFile(doc);
     fs.writeFileSync(file, doc.getText());
-    const bin = vscode.workspace.getConfiguration('fox').get('path') || 'fox';
+    const bin = resolveCommand(vscode.workspace.getConfiguration('fox').get('path') || 'fox');
     cp.execFile(bin, ['check', file], { timeout: 10000 }, (err, stdout, stderr) => {
       if (runs.get(key) !== seq) return;
       if (err && (err.code === 'ENOENT' || err.code === 'EACCES')) {
@@ -833,6 +856,7 @@ module.exports = {
   paramRanges,
   parseDiagnostics,
   listInputCandidates,
+  resolveCommand,
   chooseInput,
   foxArgs,
   debugConfigName,

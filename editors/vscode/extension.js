@@ -1,4 +1,5 @@
-// Fox language support: completion, hover, signature help and `fox check` diagnostics.
+// Fox language support: completion, hover, signature help, `fox check` diagnostics, run/watch
+// commands, input selection and a `fox` debug type.
 // Plain CommonJS with no build step; the pure helpers are exported so they can be tested in node.
 'use strict';
 
@@ -195,6 +196,149 @@ function parseDiagnostics(output) {
   return diags.filter((d) => d.located).map(({ located, ...d }) => d);
 }
 
+// ---- run / input / debug helpers ----
+
+/** `.txt` files (absolute paths, sorted by name) in `dir`; empty when the folder is unreadable. */
+function listInputCandidates(dir) {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.txt'))
+      .map((e) => path.join(dir, e.name))
+      .sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
+  } catch (_) {
+    return [];
+  }
+}
+
+/** What to do for a script with no remembered input: use the only candidate, ask among several, or run bare. */
+function chooseInput(candidates) {
+  if (candidates.length === 1) return { action: 'use', file: candidates[0] };
+  return { action: candidates.length > 1 ? 'ask' : 'none' };
+}
+
+/** Interpreter arguments; no input file means `$$` is empty. */
+const foxArgs = (script, input) => (input ? [script, input] : [script]);
+
+const debugConfigName = (script, input) =>
+  input ? `${path.basename(script)} < ${path.basename(input)}` : `${path.basename(script)} (no input)`;
+
+/** One launch configuration per candidate input, plus a no-input one. */
+function dynamicConfigs(script, inputs) {
+  const make = (input) => ({
+    type: 'fox',
+    request: 'launch',
+    name: debugConfigName(script, input),
+    program: script,
+    ...(input ? { input } : {}),
+  });
+  return [...inputs.map(make), make(null)];
+}
+
+// Bare environment for tests; the real one is vscode.EventEmitter.
+class MiniEmitter {
+  constructor() {
+    this.listeners = [];
+    this.event = (l) => {
+      this.listeners.push(l);
+      return { dispose: () => (this.listeners = this.listeners.filter((x) => x !== l)) };
+    };
+  }
+  fire(e) {
+    this.listeners.slice().forEach((l) => l(e));
+  }
+  dispose() {
+    this.listeners = [];
+  }
+}
+
+// Replies for requests that expect a body shape; everything else gets an empty success.
+const EMPTY_BODIES = {
+  threads: { threads: [{ id: 1, name: 'main' }] },
+  setBreakpoints: { breakpoints: [] },
+  stackTrace: { stackFrames: [], totalFrames: 0 },
+  scopes: { scopes: [] },
+  variables: { variables: [] },
+};
+
+/**
+ * A minimal Debug Adapter Protocol server that runs the script and streams its output to the
+ * Debug Console. `bin` is the interpreter (a string or a function, read at launch); `spawn` is
+ * injectable for tests. The returned object fits `vscode.DebugAdapter`.
+ */
+function createDebugAdapter({ bin = 'fox', spawn = cp.spawn } = {}) {
+  const emitter = vscode ? new vscode.EventEmitter() : new MiniEmitter();
+  let seq = 1;
+  let child = null;
+  let launchArgs = null;
+  let done = false;
+
+  const send = (m) => emitter.fire({ seq: seq++, ...m });
+  const event = (name, body) => send({ type: 'event', event: name, body });
+  const respond = (req, body) =>
+    send({ type: 'response', request_seq: req.seq, command: req.command, success: true, body: body || {} });
+  const fail = (req, message) =>
+    send({ type: 'response', request_seq: req.seq, command: req.command, success: false, message });
+  const output = (category, text) => event('output', { category, output: text });
+  const finish = (code) => {
+    if (done) return;
+    done = true;
+    event('exited', { exitCode: code });
+    event('terminated');
+  };
+
+  // Spawned on configurationDone so the client is ready for the output events.
+  function start() {
+    const { program, input, cwd } = launchArgs;
+    const exe = typeof bin === 'function' ? bin() : bin;
+    child = spawn(exe, foxArgs(program, input), { cwd, windowsHide: true });
+    child.stdin && child.stdin.end();
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => output('stdout', d));
+    child.stderr.on('data', (d) => output('stderr', d));
+    child.on('error', (e) => {
+      output('stderr', `error: cannot run \`${exe}\`: ${e.message}\n`);
+      finish(1);
+    });
+    // `close`, not `exit`: it fires after the pipes drain, so no output arrives after `terminated`.
+    child.on('close', (code) => finish(code === null ? 1 : code));
+  }
+
+  function handleMessage(msg) {
+    if (!msg || msg.type !== 'request') return;
+    switch (msg.command) {
+      case 'initialize':
+        respond(msg, { supportsConfigurationDoneRequest: true, supportsTerminateRequest: true });
+        event('initialized');
+        break;
+      case 'launch': {
+        const a = msg.arguments || {};
+        if (!a.program) return fail(msg, 'Fox: no "program" to run');
+        const cwd = path.dirname(a.program);
+        // A relative input is taken from the script's folder, matching the `cwd` it runs in.
+        launchArgs = { program: a.program, input: a.input ? path.resolve(cwd, a.input) : null, cwd };
+        respond(msg);
+        break;
+      }
+      case 'configurationDone':
+        respond(msg);
+        if (launchArgs && !child) start();
+        break;
+      case 'terminate':
+      case 'disconnect':
+        respond(msg);
+        if (msg.command === 'disconnect') done = true;
+        if (child) child.kill();
+        break;
+      default:
+        respond(msg, EMPTY_BODIES[msg.command]);
+    }
+  }
+
+  return { onDidSendMessage: emitter.event, handleMessage, dispose: () => child && child.kill() };
+}
+
 // ---- docs ----
 
 function loadDocs() {
@@ -308,6 +452,194 @@ function activate(context) {
   );
 
   context.subscriptions.push(completion, hover, signature, ...startDiagnostics());
+  activateRunning(context);
+}
+
+// ---- run, watch, input selection and debugging ----
+
+function activateRunning(context) {
+  const cfg = () => vscode.workspace.getConfiguration('fox');
+  const foxBin = () => cfg().get('path') || 'fox';
+  const inputKey = (script) => 'fox.input:' + script;
+  const state = context.workspaceState;
+
+  const activeFox = () => {
+    const ed = vscode.window.activeTextEditor;
+    return ed && ed.document.languageId === 'fox' && ed.document.uri.scheme === 'file' ? ed.document : null;
+  };
+
+  // '' is a remembered "no input"; undefined means the user never chose.
+  const remembered = (script) => {
+    const v = state.get(inputKey(script));
+    return v === '' || (v && fs.existsSync(v)) ? v : undefined;
+  };
+
+  /** The input a run would use without prompting; `ask` when several candidates need a choice. */
+  function currentInput(script) {
+    const r = remembered(script);
+    if (r !== undefined) return { file: r || null };
+    const c = chooseInput(listInputCandidates(path.dirname(script)));
+    return c.action === 'use' ? { file: c.file } : c.action === 'ask' ? { ask: true } : { file: null };
+  }
+
+  /** Quick pick over the folder's `.txt` files; resolves to the chosen file, `''` for none, undefined if cancelled. */
+  async function pickInput(script) {
+    const items = [
+      ...listInputCandidates(path.dirname(script)).map((f) => ({ label: path.basename(f), file: f })),
+      { label: '(no input)', file: '' },
+      { label: 'Browse…', browse: true },
+    ];
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: `Input for ${path.basename(script)}` });
+    if (!picked) return undefined;
+    let file = picked.file;
+    if (picked.browse) {
+      const uris = await vscode.window.showOpenDialog({ defaultUri: vscode.Uri.file(path.dirname(script)), canSelectMany: false });
+      if (!uris || !uris.length) return undefined;
+      file = uris[0].fsPath;
+    }
+    await state.update(inputKey(script), file);
+    updateStatus();
+    return file;
+  }
+
+  /** The input file for `script` (null for none), prompting when ambiguous; undefined if the user cancelled. */
+  async function resolveInput(script) {
+    const cur = currentInput(script);
+    if (!cur.ask) return cur.file;
+    const picked = await pickInput(script);
+    return picked === undefined ? undefined : picked || null;
+  }
+
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  status.command = 'fox.selectInput';
+  status.tooltip = 'Fox: select input file';
+  function updateStatus() {
+    const doc = activeFox();
+    if (!doc) return status.hide();
+    const cur = currentInput(doc.uri.fsPath);
+    status.text = cur.ask ? '$(file) choose input…' : cur.file ? `$(file) ${path.basename(cur.file)}` : '$(file) no input';
+    status.show();
+  }
+
+  /** The active fox document, saved, with its input; null (after telling the user) when not runnable.
+   * `ask` always shows the input pick (the "With Input…" commands). */
+  async function prepare(ask = false) {
+    const doc = activeFox();
+    if (!doc) {
+      vscode.window.showWarningMessage('Fox: open a saved .fox file first.');
+      return null;
+    }
+    if (doc.isDirty && !(await doc.save())) return null;
+    const script = doc.uri.fsPath;
+    const input = ask ? await pickInput(script).then((f) => (f === undefined ? undefined : f || null)) : await resolveInput(script);
+    return input === undefined ? null : { script, input };
+  }
+
+  let running = null;
+  const quoted = (value) => ({ value, quoting: vscode.ShellQuoting.Strong });
+
+  async function run(ask = false) {
+    const target = await prepare(ask === true);
+    if (!target) return;
+    if (running) running.terminate();
+    // A task takes an argument array, so VS Code does the quoting for the user's shell (PowerShell, cmd, POSIX).
+    const exec = new vscode.ShellExecution(quoted(foxBin()), foxArgs(target.script, target.input).map(quoted), {
+      cwd: path.dirname(target.script),
+    });
+    const task = new vscode.Task({ type: 'fox' }, vscode.TaskScope.Global, 'Fox', 'fox', exec, '$fox');
+    task.presentationOptions = {
+      reveal: vscode.TaskRevealKind.Always,
+      panel: vscode.TaskPanelKind.Shared,
+      clear: true,
+      focus: false,
+      showReuseMessage: false,
+    };
+    running = await vscode.tasks.executeTask(task);
+  }
+
+  // One watch at a time: watching another script (or changing the watched script's input) replaces it.
+  let watcher = null; // { script, term }
+
+  function startWatch(script, input) {
+    if (watcher) watcher.term.dispose();
+    // shellPath + shellArgs start the binary directly: no shell, so no quoting.
+    const term = vscode.window.createTerminal({
+      name: `Fox watch: ${path.basename(script)}`,
+      shellPath: foxBin(),
+      shellArgs: ['watch', ...foxArgs(script, input)],
+      cwd: path.dirname(script),
+    });
+    watcher = { script, term };
+    term.show(true);
+  }
+
+  async function watch(ask = false) {
+    const target = await prepare(ask === true);
+    if (target) startWatch(target.script, target.input);
+  }
+
+  async function selectInput() {
+    const doc = activeFox();
+    if (!doc) return vscode.window.showWarningMessage('Fox: open a saved .fox file first.');
+    const script = doc.uri.fsPath;
+    const picked = await pickInput(script);
+    if (picked !== undefined && watcher && watcher.script === script) startWatch(script, picked || null);
+  }
+
+  // F5 without a launch.json: fill from the active editor, as `fox.run` would.
+  const initialProvider = {
+    async resolveDebugConfiguration(_folder, config) {
+      if (!config.type && !config.request && !config.name) {
+        const target = await prepare();
+        if (!target) return undefined;
+        return {
+          type: 'fox',
+          request: 'launch',
+          name: debugConfigName(target.script, target.input),
+          program: target.script,
+          ...(target.input ? { input: target.input } : {}),
+        };
+      }
+      if (!config.program) {
+        const doc = activeFox();
+        if (!doc) {
+          vscode.window.showWarningMessage('Fox: no "program" set and no .fox file is active.');
+          return undefined;
+        }
+        config.program = doc.uri.fsPath;
+      }
+      return config;
+    },
+  };
+  const dynamicProvider = {
+    provideDebugConfigurations() {
+      const doc = activeFox();
+      return doc ? dynamicConfigs(doc.uri.fsPath, listInputCandidates(path.dirname(doc.uri.fsPath))) : [];
+    },
+  };
+
+  context.subscriptions.push(
+    status,
+    vscode.commands.registerCommand('fox.run', () => run()),
+    vscode.commands.registerCommand('fox.watch', () => watch()),
+    vscode.commands.registerCommand('fox.watchWithInput', () => watch(true)),
+    vscode.commands.registerCommand('fox.runWithInput', () => run(true)),
+    vscode.commands.registerCommand('fox.selectInput', selectInput),
+    vscode.window.onDidChangeActiveTextEditor(updateStatus),
+    vscode.workspace.onDidOpenTextDocument(updateStatus),
+    vscode.window.onDidCloseTerminal((t) => {
+      if (watcher && watcher.term === t) watcher = null;
+    }),
+    vscode.tasks.onDidEndTask((e) => {
+      if (e.execution === running) running = null;
+    }),
+    vscode.debug.registerDebugConfigurationProvider('fox', initialProvider),
+    vscode.debug.registerDebugConfigurationProvider('fox', dynamicProvider, vscode.DebugConfigurationProviderTriggerKind.Dynamic),
+    vscode.debug.registerDebugAdapterDescriptorFactory('fox', {
+      createDebugAdapterDescriptor: () => new vscode.DebugAdapterInlineImplementation(createDebugAdapter({ bin: foxBin })),
+    })
+  );
+  updateStatus();
 }
 
 /** `fox check` on open, save and (debounced) edit, run on a temp copy so unsaved text is checked. */
@@ -381,4 +713,20 @@ function startDiagnostics() {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate, maskLine, tokenAt, noteKey, scanIdentifiers, findCall, paramRanges, parseDiagnostics };
+module.exports = {
+  activate,
+  deactivate,
+  maskLine,
+  tokenAt,
+  noteKey,
+  scanIdentifiers,
+  findCall,
+  paramRanges,
+  parseDiagnostics,
+  listInputCandidates,
+  chooseInput,
+  foxArgs,
+  debugConfigName,
+  dynamicConfigs,
+  createDebugAdapter,
+};

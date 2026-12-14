@@ -1,7 +1,7 @@
 {
   "name": "fox",
   "displayName": "Fox",
-  "description": "Syntax highlighting, completion, hover docs, signature help and diagnostics for the Fox language",
+  "description": "Syntax highlighting, completion, hover docs, signature help, diagnostics, run/watch and debug-console runs for the Fox language",
   "version": "0.0.1",
   "publisher": "local",
   "engines": {
@@ -12,7 +12,9 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:fox"
+    "onLanguage:fox",
+    "onDebugResolve:fox",
+    "onDebugDynamicConfigurations:fox"
   ],
   "contributes": {
     "languages": [
@@ -41,9 +43,144 @@
         "fox.path": {
           "type": "string",
           "default": "fox",
-          "description": "Path to the fox binary used for `fox check` diagnostics."
+          "description": "Path to the fox binary used for diagnostics, running, watching and debugging."
         }
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "fox.run",
+        "title": "Fox: Run File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "fox.runWithInput",
+        "title": "Fox: Run File With Input…",
+        "icon": "$(play)"
+      },
+      {
+        "command": "fox.watch",
+        "title": "Fox: Watch File",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "fox.watchWithInput",
+        "title": "Fox: Watch File With Input…",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "fox.selectInput",
+        "title": "Fox: Select Input File"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "fox.run",
+          "when": "resourceLangId == fox",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fox.runWithInput",
+          "when": "resourceLangId == fox",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fox.watch",
+          "when": "resourceLangId == fox",
+          "group": "navigation@3"
+        },
+        {
+          "command": "fox.watchWithInput",
+          "when": "resourceLangId == fox",
+          "group": "navigation@4"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "fox.run",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "editorLangId == fox"
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "fox",
+        "owner": "fox",
+        "source": "fox",
+        "fileLocation": "absolute",
+        "pattern": [
+          {
+            "regexp": "^(error|warning): (.*)$",
+            "severity": 1,
+            "message": 2
+          },
+          {
+            "regexp": "^\\s*--> (.*):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "fox",
+        "label": "Fox",
+        "languages": [
+          "fox"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .fox script to run.",
+                "default": "${file}"
+              },
+              "input": {
+                "type": "string",
+                "description": "Optional input file bound to $$. A relative path is resolved from the script's folder."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "fox",
+            "request": "launch",
+            "name": "Fox: run file",
+            "program": "${file}",
+            "input": "${fileDirname}/input.txt"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Fox: Run with input",
+            "description": "Run the current script with an input file",
+            "body": {
+              "type": "fox",
+              "request": "launch",
+              "name": "Fox: run file",
+              "program": "^\"\\${file}\"",
+              "input": "^\"\\${fileDirname}/input.txt\""
+            }
+          },
+          {
+            "label": "Fox: Run without input",
+            "description": "Run the current script with an empty $$",
+            "body": {
+              "type": "fox",
+              "request": "launch",
+              "name": "Fox: run file (no input)",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ]
   }
 }

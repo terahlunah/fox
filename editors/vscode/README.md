@@ -1,6 +1,6 @@
 # Fox for VS Code
 
-Language support for `.fox` files: syntax highlighting, completion, hover docs, signature help and syntax diagnostics. Plain JS, no build step and no npm dependencies.
+Language support for `.fox` files: syntax highlighting, completion, hover docs, signature help and syntax diagnostics, plus a run button, input selection, watch mode and an F5 debug type. Plain JS, no build step and no npm dependencies.
 
 Install: run **Developer: Install Extension from Location...** and pick this folder. It links the folder, so grammar edits apply after **Developer: Reload Window**. (Copying into `~/.vscode/extensions` is not picked up by recent VS Code.)
 
@@ -15,39 +15,16 @@ Highlighted: comments, keywords, `true false nil`, numbers (`0x`, `0b`, floats),
 
 The docs come from `fox-docs.json`, which is generated from the builtin registry in the interpreter (`fox builtins --json`). A unit test fails when it is stale: run `just docs` to regenerate it (and the builtin list in `docs/spec.md`). The pure helpers in `extension.js` (token detection, call scanning, diagnostic parsing) are exported so they can be exercised from plain node.
 
-## Tasks
+## Running
 
-`.vscode/tasks.json` in this repo defines a run task (copy it to use it elsewhere). It needs the `fox` binary on `PATH` (see above). Without installing, replace `fox` in the command with `cargo run -q --manifest-path <fox repo>/Cargo.toml --`.
+All of this needs the `fox` binary (see Diagnostics; `fox.path` applies).
 
-- **fox: run file** (the default build task, `Ctrl+Shift+B`) runs the open script on `input.txt` from the same folder.
-
-It uses a problem matcher, so runtime errors show up in the Problems panel and as squiggles at the reported `file:line:col`. The matcher reads Fox's diagnostic format (an `error: <message>` line followed by ` --> <file>:<line>:<col>`) and expects the absolute path that `${file}` gives.
-
-```json
-{
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "label": "fox: run file",
-      "type": "shell",
-      "command": "fox ${file} ${fileDirname}/input.txt",
-      "group": { "kind": "build", "isDefault": true },
-      "problemMatcher": {
-        "owner": "fox",
-        "source": "fox",
-        "fileLocation": "absolute",
-        "pattern": [
-          { "regexp": "^(error|warning): (.*)$", "severity": 1, "message": 2 },
-          { "regexp": "^\\s*--> (.*):(\\d+):(\\d+)$", "file": 1, "line": 2, "column": 3 }
-        ]
-      }
-    }
-  ]
-}
-```
+- **Run**: the play button in the editor title (or **Fox: Run File**, `Ctrl+Alt+R` / `Cmd+Alt+R`; F5 is the debugger) saves the file and runs it in the shared "Fox" terminal panel. It is a task with an argument array, so paths with spaces are quoted correctly for any shell. Runtime errors also land in the Problems panel.
+- **Input**: remembered per script (workspace state). The first run uses the script folder's only `.txt` file; with several it asks (a pick list, `(no input)` or `Browse…`); with none it runs without input. The status bar shows the current input while a `.fox` file is active; click it, run **Fox: Select Input File**, or use **Run/Watch File With Input…** (play button dropdown) to change it.
+- **Watch**: **Fox: Watch File** (the eye button next to play) opens a "Fox watch: <file>" terminal running `fox watch script input`, re-running on every save of the script or input. One watch at a time: watching another script replaces it, and changing the watched script's input (status bar item or **Fox: Select Input File**) restarts it with the new input.
+- **Run and Debug** (F5, no launch.json needed): the `fox` debug type runs the script and streams stdout and stderr to the Debug Console, errors keeping their multi-line format. Without a launch.json, F5 uses the active file and its input as above; the debug configuration picker also lists `<script> < <input.txt>` for every `.txt` beside the script, and `<script> (no input)`. There is no stepping or breakpoints. Launch attributes: `program` (default `${file}`) and `input` (optional; relative paths resolve from the script's folder).
 
 ## Using it outside this repo
 
 1. Install the extension from this folder as above (it is global, not per workspace).
 2. Put the `files.associations` entry in your user or workspace settings: `"files.associations": { "*.fox": "fox" }` (this repo's `.vscode/settings.json` has it).
-3. Optionally copy `.vscode/tasks.json` into your puzzle repo's `.vscode/` folder. It expects `fox` on `PATH` and the puzzle input next to the script as `input.txt`; change the run command's second argument if yours is named differently.

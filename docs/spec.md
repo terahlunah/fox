@@ -14,6 +14,8 @@ s.take(3).sum.print
 
 `fox check script.fox` only lexes and parses: syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given) with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
 
+`fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state.
+
 ## Lexical structure
 
 - Comments: `#` to end of line.

@@ -82,7 +82,17 @@ pub struct Interp {
     input: Value,
     out: Box<dyn Write>,
     src: String,
+    /// Script path and color choice for diagnostics that do not stop the run (failed checks).
+    report: (String, bool),
+    checks: Checks,
     depth: usize,
+}
+
+/// How many `?` checks ran and how many of them failed.
+#[derive(Clone, Copy, Default)]
+pub struct Checks {
+    pub run: u32,
+    pub failed: u32,
 }
 
 impl Interp {
@@ -96,6 +106,8 @@ impl Interp {
             input: Value::str(input),
             out,
             src: String::new(),
+            report: (String::new(), false),
+            checks: Checks::default(),
             depth: 0,
         }
     }
@@ -117,7 +129,16 @@ impl Interp {
         let _ = self.out.flush();
     }
 
-    /// The script text, for `dbg` line numbers.
+    pub fn checks(&self) -> Checks {
+        self.checks
+    }
+
+    /// Where failed checks render their diagnostics: the script path as shown and whether to color.
+    pub fn set_report(&mut self, file: &str, color: bool) {
+        self.report = (file.to_string(), color);
+    }
+
+    /// The script text, for `dbg` line numbers and the source shown by failed checks.
     pub fn set_source(&mut self, src: &str) {
         self.src = src.to_string();
     }
@@ -302,6 +323,10 @@ impl Interp {
             ExprKind::Dbg(x) => {
                 let v = self.eval_shown(x, f)?;
                 eprintln!("[line {}] {}", self.line_of(e.span.start), v.repr());
+                Ok(Value::Nil)
+            }
+            ExprKind::Check(x) => {
+                self.eval_check(x, f)?;
                 Ok(Value::Nil)
             }
             ExprKind::Assign { target, op, value } => {
@@ -497,6 +522,56 @@ impl Interp {
                 .into()),
             },
         }
+    }
+
+    /// Runs `? x`. A comparison is evaluated here rather than through `eval` so each operand
+    /// is computed once and can label the failure with its value.
+    fn eval_check(&mut self, x: &Expr, f: &mut Frame) -> R<()> {
+        self.checks.run += 1;
+        let mut operands = None;
+        let v = match &x.kind {
+            ExprKind::Binary {
+                op:
+                    op @ (BinOp::Eq
+                    | BinOp::Ne
+                    | BinOp::Lt
+                    | BinOp::Le
+                    | BinOp::Gt
+                    | BinOp::Ge
+                    | BinOp::In
+                    | BinOp::NotIn),
+                lhs,
+                rhs,
+                op_span,
+            } => {
+                let l = self.eval(lhs, f)?;
+                let r = self.eval(rhs, f)?;
+                let v = ops::binary(*op, &l, &r)
+                    .map_err(|er| op_diag(*op, er, &l, &r, lhs.span, rhs.span, *op_span))?;
+                operands = Some(((lhs.span, l), (rhs.span, r)));
+                v
+            }
+            _ => self.eval(x, f)?,
+        };
+        if truth(&v, x.span)? {
+            return Ok(());
+        }
+        self.checks.failed += 1;
+        let text = self.src[x.span.start..x.span.end].replace('\n', " ");
+        let msg = format!("check failed: {text}");
+        let diag = match operands {
+            // No primary mark: it would cover the operand marks. The location is the first label's.
+            Some(((ls, l), (rs, r))) => Diag::unmarked(msg)
+                .label(ls, l.preview())
+                .label(rs, r.preview()),
+            None => Diag::new(msg, x.span).primary_text(v.preview()),
+        };
+        let (file, color) = &self.report;
+        let rendered = diag.render(file, &self.src, *color);
+        // Keep stdout and stderr in order on a terminal.
+        self.flush();
+        eprint!("{rendered}");
+        Ok(())
     }
 
     /// The value `@` and `@@` show: an assignment gives the value it stored (the whole right

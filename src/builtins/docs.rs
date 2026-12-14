@@ -261,6 +261,12 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         S,
+        "?expr",
+        "A statement starting with `?` checks the expression after it: nothing happens when it is true, otherwise a `check failed` error is written to stderr (a comparison shows the value of each side), the script goes on and the exit code ends up 1.",
+        "? 1 + 1 == 2; 7  # 7",
+    ),
+    n(
+        S,
         "$$",
         "The script's input as a single str; empty when no input file is given.",
         "$$  # \"\"",

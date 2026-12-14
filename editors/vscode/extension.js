@@ -86,8 +86,12 @@ function tokenAt(line, col) {
 // Detected tokens whose note is listed under a longer, more readable token.
 const NOTE_ALIASES = { '?': '?:', '&[': '&[...]', '[:': '[k: v]' };
 
-/** The note key for an operator token (`$2` shares the `$` note). */
-const noteKey = (text) => (/^\$\d+$/.test(text) ? '$' : NOTE_ALIASES[text] || text);
+/**
+ * The note key for an operator token (`$2` shares the `$` note). A `?` that starts a statement is
+ * the check statement, not the ternary.
+ */
+const noteKey = (text, before = '.') =>
+  /^\$\d+$/.test(text) ? '$' : text === '?' && /(^|;)\s*$/.test(before) ? '?expr' : NOTE_ALIASES[text] || text;
 
 const identsIn = (s) => (s.match(/[A-Za-z_]\w*/g) || []).filter((n) => n !== '_' && !KEYWORDS.includes(n));
 
@@ -457,7 +461,7 @@ function activate(context) {
       if (!tok) return null;
       const range = new vscode.Range(pos.line, tok.start, pos.line, tok.end);
       if (tok.kind === 'op') {
-        const note = docs.notes.get(noteKey(tok.text));
+        const note = docs.notes.get(noteKey(tok.text, doc.lineAt(pos.line).text.slice(0, tok.start)));
         return note ? new vscode.Hover(md((s) => s.appendMarkdown(note.doc)), range) : null;
       }
       const b = docs.builtins.get(tok.text);

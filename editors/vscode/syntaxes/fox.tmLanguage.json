@@ -13,6 +13,7 @@
     { "include": "#keyword" },
     { "include": "#constant" },
     { "include": "#print-statement" },
+    { "include": "#check-statement" },
     { "include": "#output" },
     { "include": "#builtin" },
     { "include": "#operator" }
@@ -95,6 +96,10 @@
     "print-statement": {
       "name": "variable.language.output.fox",
       "match": "@"
+    },
+    "check-statement": {
+      "name": "variable.language.output.fox",
+      "match": "^\\s*\\?(?!\\?)"
     },
     "builtin": {
       "name": "support.function.builtin.fox",

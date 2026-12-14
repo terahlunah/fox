@@ -37,6 +37,12 @@ function highlight(src) {
       i += len;
       continue;
     }
+    // A `?` that starts a line is the check statement (the ternary never does), styled like `@`.
+    if (ch === "?" && src[i + 1] !== "?" && /^\s*$/.test(src.slice(src.lastIndexOf("\n", i - 1) + 1, i))) {
+      out += span("t-i", ch);
+      i++;
+      continue;
+    }
     TOKEN.lastIndex = i;
     const m = TOKEN.exec(src);
     if (!m) {

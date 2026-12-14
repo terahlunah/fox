@@ -1,0 +1,8 @@
+x = 1
+?
+#== error
+# error: expected an expression after `?`, found newline
+#  --> err_check_empty.fox:2:2
+#   |
+# 2 | ?
+#   |  ^ expected an expression after `?`

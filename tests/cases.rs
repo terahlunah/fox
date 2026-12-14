@@ -285,6 +285,8 @@ fn expect_subcommand() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     fs::write(dir.join("e.fox"), "1.print\n2.print\n").unwrap();
     fs::write(dir.join("boom.fox"), "1.print\n(1/0).print\n").unwrap();
+    fs::write(dir.join("chk.fox"), "1.print\n? 1 == 1\n? 2 == 3\n").unwrap();
+    fs::write(dir.join("chk_ok.fox"), "1.print\n? 1 == 1\n").unwrap();
     fs::write(dir.join("e_in.txt"), "").unwrap();
     for (name, expected) in [
         ("e_pass", "1\r\n2\r\n"),
@@ -336,6 +338,18 @@ fn expect_subcommand() {
         (
             Some(1),
             format!("{result}✓ 1  1\n… 2  2\n… 3  3\n── Failed ──\n")
+        )
+    );
+    // Check counts ride on the status rule; a failed check fails the run.
+    assert_eq!(
+        expect("chk_ok.fox", "e_part"),
+        (Some(0), format!("{result}✓ 1  1\n── Passed · 1 check ──\n"))
+    );
+    assert_eq!(
+        expect("chk.fox", "e_part"),
+        (
+            Some(1),
+            format!("{result}✓ 1  1\n── Failed · 1/2 checks failed ──\n")
         )
     );
 }

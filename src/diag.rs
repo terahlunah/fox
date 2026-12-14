@@ -59,6 +59,16 @@ impl Diag {
         }
     }
 
+    /// No labels yet: for a diagnostic made only of secondary labels, located at the first.
+    pub fn unmarked(msg: impl Into<String>) -> Self {
+        Diag {
+            msg: msg.into(),
+            labels: Vec::new(),
+            hints: Vec::new(),
+            trace: Vec::new(),
+        }
+    }
+
     /// Secondary labeled span.
     pub fn label(mut self, span: Span, text: impl Into<String>) -> Self {
         self.labels.push(Label {

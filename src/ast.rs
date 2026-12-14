@@ -212,6 +212,8 @@ pub enum ExprKind {
     Print(Box<Expr>),
     /// `@@ e`: writes `e` like `dbg(e)` (line of the statement) and evaluates to nil.
     Dbg(Box<Expr>),
+    /// `? e`: a non-fatal assertion; a falsy `e` reports a diagnostic and the script goes on.
+    Check(Box<Expr>),
     Assign {
         target: Target,
         op: Option<BinOp>,

@@ -18,6 +18,7 @@ use std::{
 };
 
 use diag::Diag;
+use eval::Checks;
 
 /// Deep Fox recursion nests many Rust frames per call; the main thread's stack is too small.
 const STACK_SIZE: usize = 4 << 30;
@@ -76,7 +77,7 @@ fn main() -> ExitCode {
         eprintln!("usage: fox script.fox [input.txt | -]");
         return ExitCode::from(2);
     };
-    on_big_stack(move || ExitCode::from(run(&script, input_path.as_deref())))
+    on_big_stack(move || ExitCode::from(run(&script, input_path.as_deref()).0))
 }
 
 /// Runs `f` on a thread with a large stack; the one place that sets it up, shared by `run` and `watch`.
@@ -112,14 +113,15 @@ fn stamp(paths: &[&str]) -> Stamp {
 fn watch(script: &str, input: Option<&str>) -> ExitCode {
     let paths: Vec<&str> = std::iter::once(script).chain(input).collect();
     let given = input.map_or(String::new(), |i| format!(" < {i}"));
-    watch_loop(
-        &paths,
-        &format!("{script}{given}"),
-        || match std::panic::catch_unwind(|| run(script, input)).unwrap_or(101) {
-            0 => ("ok".to_string(), "32"),
-            code => (format!("exit {code}"), "31"),
-        },
-    )
+    watch_loop(&paths, &format!("{script}{given}"), || {
+        let (code, checks) =
+            std::panic::catch_unwind(|| run(script, input)).unwrap_or((101, Checks::default()));
+        let note = checks_note(checks, true);
+        match code {
+            0 => (format!("ok{note}"), "32"),
+            code => (format!("exit {code}{note}"), "31"),
+        }
+    })
 }
 
 /// Calls `f` (which returns the status shown in the footer and its SGR color), then again whenever one of
@@ -198,26 +200,45 @@ fn parse_expect_args(args: &[String]) -> Result<(bool, [&str; 3]), String> {
     }
 }
 
+/// ` · N checks` (dim) or ` · F/N checks failed` for a status line; empty when none ran. A
+/// failure needs no color of its own: it always sits on a red status line.
+fn checks_note(c: Checks, color: bool) -> String {
+    if c.run == 0 {
+        return String::new();
+    }
+    if c.failed > 0 {
+        return format!(" · {}/{} checks failed", c.failed, c.run);
+    }
+    let s = if c.run == 1 { "" } else { "s" };
+    let note = format!(" · {} check{s}", c.run);
+    if color {
+        format!("\x1b[2m{note}\x1b[22m")
+    } else {
+        note
+    }
+}
+
 /// Runs the script once and prints the comparison with the expected file.
-fn expect_once(script: &str, input: &str, expected: &str, color: bool) -> expect::Status {
+fn expect_once(script: &str, input: &str, expected: &str, color: bool) -> (expect::Status, Checks) {
     let Ok(expected) = std::fs::read_to_string(expected)
         .inspect_err(|e| eprintln!("error: cannot read `{expected}`: {e}"))
     else {
-        return expect::Status::Failed;
+        return (expect::Status::Failed, Checks::default());
     };
     let captured = Rc::new(RefCell::new(Vec::new()));
     let sink = Capture(captured.clone());
     // A panic in one run must not end the watch.
-    let code = std::panic::catch_unwind(AssertUnwindSafe(|| {
+    let (code, checks) = std::panic::catch_unwind(AssertUnwindSafe(|| {
         run_to(script, Some(input), Box::new(sink))
     }))
-    .unwrap_or(101);
+    .unwrap_or((101, Checks::default()));
     let actual = String::from_utf8_lossy(&captured.borrow()).into_owned();
+    // A failed check makes the run's exit code 1, so the status is Failed like a runtime error.
     let (status, report) = expect::compare(&actual, &expected, code == 0, color);
     println!("{}", rule("result", None, color));
     print!("{report}");
     let _ = std::io::stdout().flush();
-    status
+    (status, checks)
 }
 
 /// Collects the script's stdout; shared so it can be read once the interpreter is dropped.
@@ -250,13 +271,17 @@ fn expect_cmd(watch: bool, [script, input, expected]: [&str; 3]) -> ExitCode {
             &[script, input, expected],
             &format!("expect {script} < {input}"),
             || {
-                let status = expect_once(script, input, expected, color);
-                (status.name().to_string(), status.code())
+                let (status, checks) = expect_once(script, input, expected, color);
+                (
+                    format!("{}{}", status.name(), checks_note(checks, true)),
+                    status.code(),
+                )
             },
         );
     }
-    let status = expect_once(script, input, expected, color);
-    println!("{}", rule(status.name(), Some(status.code()), color));
+    let (status, checks) = expect_once(script, input, expected, color);
+    let title = format!("{}{}", status.name(), checks_note(checks, color));
+    println!("{}", rule(&title, Some(status.code()), color));
     match status {
         expect::Status::Failed => ExitCode::FAILURE,
         _ => ExitCode::SUCCESS,
@@ -297,7 +322,7 @@ fn check(script: &str) -> u8 {
     }
 }
 
-fn run(script: &str, input_path: Option<&str>) -> u8 {
+fn run(script: &str, input_path: Option<&str>) -> (u8, Checks) {
     run_to(
         script,
         input_path,
@@ -305,11 +330,13 @@ fn run(script: &str, input_path: Option<&str>) -> u8 {
     )
 }
 
-/// A run with its stdout going to `out`; diagnostics always go to stderr.
-fn run_to(script: &str, input_path: Option<&str>, out: Box<dyn Write>) -> u8 {
+/// A run with its stdout going to `out`; diagnostics always go to stderr. The exit code is 1
+/// when a `?` check failed, even if the script otherwise completed.
+fn run_to(script: &str, input_path: Option<&str>, out: Box<dyn Write>) -> (u8, Checks) {
+    let none = Checks::default();
     let src = match read_script(script) {
         Ok(s) => s,
-        Err(code) => return code,
+        Err(code) => return (code, none),
     };
     let input = match input_path {
         Some("-") => {
@@ -326,29 +353,32 @@ fn run_to(script: &str, input_path: Option<&str>, out: Box<dyn Write>) -> u8 {
         Ok(s) => s.replace("\r\n", "\n"),
         Err(e) => {
             eprintln!("error: cannot read the input: {e}");
-            return 2;
+            return (2, none);
         }
     };
 
     let (toks, lex_errs) = lexer::lex(&src);
     if !lex_errs.is_empty() {
-        return report(script, &src, &lex_errs);
+        return (report(script, &src, &lex_errs), none);
     }
     let prog = match parser::parse(&src, toks) {
         Ok(p) => p,
-        Err(errs) => return report(script, &src, &errs),
+        Err(errs) => return (report(script, &src, &errs), none),
     };
     let mut interp = eval::Interp::new(input, out);
     interp.set_source(&src);
+    interp.set_report(script, diag::use_color(std::io::stderr().is_terminal()));
     let result = interp.run(&prog);
     interp.flush();
-    match result {
-        Ok(()) => 0,
+    let checks = interp.checks();
+    let code = match result {
+        Ok(()) => u8::from(checks.failed > 0),
         Err(d) => {
             let _ = std::io::stdout().flush();
             report(script, &src, &[*d])
         }
-    }
+    };
+    (code, checks)
 }
 
 #[cfg(test)]

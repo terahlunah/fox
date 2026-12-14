@@ -91,6 +91,10 @@ fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         Value::Str(s) => parse_num(s).ok_or_else(|| {
             let d = c.arg_diag(0, "a string holding exactly one number", &a[0]);
             match scan_ints(s).len() {
+                // Most often a blank line separating blocks of `lines`.
+                0 if s.trim().is_empty() => d.hint(
+                    "the str is empty (a blank line?): split blocks with `paras`, or skip it with `filter`",
+                ),
                 0 => d,
                 1 => d.hint("the str has other text around its number: `nums` extracts it"),
                 _ => d.hint("the str holds several numbers: use `nums`"),

@@ -1,0 +1,12 @@
+$$.lines.num.print
+#== input
+# 1
+#
+# 2
+#== error
+# error: `num` expects a string holding exactly one number, found str
+#  --> err_num_blank.fox:1:1
+#   |
+# 1 | $$.lines.num.print
+#   | ^^^^^^^^ str ""
+#   = hint: the str is empty (a blank line?): split blocks with `paras`, or skip it with `filter`

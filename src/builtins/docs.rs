@@ -1,6 +1,6 @@
 //! Editor documentation generated from the registry: `fox builtins --json` feeds the VS Code
-//! extension, and the same data renders the builtin list in `docs/spec.md`. Both generated files
-//! are checked by tests; `just docs` rewrites them.
+//! extension, and the same data renders the builtin list in `docs/spec.md` and the static entry
+//! list of `site/reference.html`. The generated files are checked by tests; `just docs` rewrites them.
 
 use std::fmt::Write as _;
 
@@ -415,6 +415,76 @@ fn markdown() -> String {
 }
 
 #[cfg(test)]
+const REF_BEGIN: &str = "<!-- reference:begin -->";
+#[cfg(test)]
+const REF_END: &str = "<!-- reference:end -->";
+
+#[cfg(test)]
+fn html_esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The static entry list of `site/reference.html`, markers included: what readers without
+/// JavaScript (and crawlers) get. `app.js` replaces it with the searchable, highlighted cards.
+#[cfg(test)]
+fn reference_html() -> String {
+    let card = |out: &mut String, name: &str, group: &str, sig: &str, doc: &str, example: &str| {
+        // Backtick spans become <code>, as `renderDoc` does in app.js.
+        let doc: String = html_esc(doc)
+            .split('`')
+            .enumerate()
+            .map(|(i, part)| {
+                if i % 2 == 1 {
+                    format!("<code>{part}</code>")
+                } else {
+                    part.to_string()
+                }
+            })
+            .collect();
+        let _ = write!(
+            out,
+            "<article class=\"b\"><header><span class=\"name\">{}</span><span class=\"badge area\">{}</span></header>",
+            html_esc(name),
+            html_esc(group)
+        );
+        if !sig.is_empty() {
+            let _ = write!(out, "<div class=\"sig\">{}</div>", html_esc(sig));
+        }
+        let _ = writeln!(
+            out,
+            "<div class=\"doc\">{doc}</div><div class=\"ex\"><pre><code>{}</code></pre></div></article>",
+            html_esc(example)
+        );
+    };
+    let mut out = format!(
+        "{REF_BEGIN}\n<!-- Generated from the registry in `src/builtins`; edit the docs there and run `just docs`. -->\n"
+    );
+    for kind in [Kind::Keywords, Kind::Operators, Kind::Syntax] {
+        let _ = writeln!(
+            out,
+            "<h3 class=\"area-h\">{}</h3><div class=\"bgrid\">",
+            kind.name()
+        );
+        for n in NOTES.iter().filter(|n| n.kind.name() == kind.name()) {
+            card(&mut out, n.token, kind.name(), "", n.doc, n.example);
+        }
+        out.push_str("</div>\n");
+    }
+    for (area, builtins) in super::AREAS {
+        let _ = writeln!(out, "<h3 class=\"area-h\">{area}</h3><div class=\"bgrid\">");
+        for b in *builtins {
+            card(&mut out, b.name, area, b.sig, &full_doc(b), b.example);
+        }
+        out.push_str("</div>\n");
+    }
+    out.push_str(REF_END);
+    out
+}
+
+#[cfg(test)]
 mod tests {
     use std::{cell::RefCell, io::Write, path::PathBuf, rc::Rc};
 
@@ -700,6 +770,23 @@ mod tests {
     #[test]
     fn extension_docs_are_current() {
         check_generated("editors/vscode/fox-docs.json", &json());
+    }
+
+    #[test]
+    fn site_reference_list_is_current() {
+        let page = read_lf("site/reference.html");
+        let (b, e) = (
+            page.find(REF_BEGIN)
+                .expect("begin marker in reference.html"),
+            page.find(REF_END).expect("end marker in reference.html"),
+        );
+        let want = format!(
+            "{}{}{}",
+            &page[..b],
+            reference_html(),
+            &page[e + REF_END.len()..]
+        );
+        check_generated("site/reference.html", &want);
     }
 
     #[test]

@@ -210,6 +210,8 @@ footer { margin-top: 6rem; border-top: 1px solid var(--border); padding: 2rem 0 
 footer .wrap > span:last-child { display: flex; gap: 1.4rem; }
 footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .noscript { color: var(--muted); }
+/* Without JavaScript the page is the static list: search and filters would do nothing. */
+html:not(.js) .searchbar, html:not(.js) .skip { display: none; }
 
 @media (max-width: 820px) {
   .hero .grid { grid-template-columns: minmax(0, 1fr); gap: 2rem; }

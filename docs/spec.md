@@ -21,8 +21,8 @@ s.take(3).sum.print
 `fox expect [-w] script.fox input.txt expected.txt` runs the script on the input and compares its stdout to `expected.txt`. *Why: AoC gives the example's answer before the real one, and part 1's before part 2's.* Both texts are normalized (CRLF to LF, trailing whitespace at the end of the whole text trimmed), then compared line by line, by position. stderr (`dbg` lines, a runtime error's diagnostic) comes first, as in a normal run; then a `── result ──` rule and one numbered line (1-based) per output or expected line: `✓ n  line` (match), `✗ n  expected X` followed by an aligned `got` line (mismatch), `… n  X` (expected line the output has not reached yet) and `✗ n  unexpected X` (output beyond the expected lines). The last line is a rule with the status (with `-w`, the watch footer carries it instead):
 
 - `Passed`: every expected line matches and the line counts are equal.
-- `Partial`: every output line matches but there are fewer than expected (e.g. part 2 not implemented yet). No output at all with a non-empty expected file is Partial.
-- `Failed`: any mismatch, any extra output line, a runtime or syntax error (the lines printed before it are still compared), a failed `?` check and unreadable files.
+- `Partial`: every output line matches but there are fewer than expected (e.g. part 2 not implemented yet). No output at all with a non-empty expected file is Failed: nothing matched.
+- `Failed`: any mismatch, any extra output line, no output against a non-empty expected file, a runtime or syntax error (the lines printed before it are still compared), a failed `?` check and unreadable files.
 
 Exit code 0 for Passed and Partial, 1 for Failed, 2 for usage errors. `dbg` output goes to stderr as usual. Colors (ANSI) are used only when stdout is a terminal and `NO_COLOR` is unset (green, yellow and red for Passed, Partial and Failed). With `-w` it behaves like `fox watch`, also watching `expected.txt`; `-` (stdin) is rejected, and without `-w` stdin input is allowed but the expected file must be a file.
 

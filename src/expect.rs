@@ -39,7 +39,8 @@ impl Status {
 /// Compares by line position (outputs are a line or two, a diff would add nothing). `run_ok` is
 /// false when the run errored: the lines are still shown, but the status is Failed.
 /// Returns the status and the numbered per-line report (no status line: the caller puts it in
-/// a rule). Expected lines the output has not reached yet are Partial, extra output lines Failed.
+/// a rule). Expected lines the output has not reached yet are Partial, extra output lines Failed;
+/// no output at all against a non-empty expectation is Failed, since nothing matched.
 pub fn compare(actual: &str, expected: &str, run_ok: bool, color: bool) -> (Status, String) {
     let paint = |code: &str, s: &str| {
         if color {
@@ -54,7 +55,8 @@ pub fn compare(actual: &str, expected: &str, run_ok: bool, color: bool) -> (Stat
     // Continuation lines align under the text after "<mark> <number>  ".
     let indent = " ".repeat(w + 4);
     let mut report = String::new();
-    let (mut failed, mut missing) = (!run_ok, false);
+    let mut failed = !run_ok || (actual.is_empty() && !expected.is_empty());
+    let mut missing = false;
     for i in 0..count {
         let n = format!("{:>w$}", i + 1);
         match (actual.get(i), expected.get(i)) {
@@ -114,7 +116,14 @@ mod tests {
             plain("3\n", "3\n4\n"),
             (Status::Partial, "\u{2713} 1  3\n\u{2026} 2  4\n".into())
         );
-        assert_eq!(plain("", "3").0, Status::Partial);
+    }
+
+    #[test]
+    fn failed_without_output() {
+        assert_eq!(
+            plain("", "3\n4"),
+            (Status::Failed, "\u{2026} 1  3\n\u{2026} 2  4\n".into())
+        );
     }
 
     #[test]

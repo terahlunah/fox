@@ -842,7 +842,11 @@ fn index_diag(er: IndexErr, b: &Value, i: &Value, base: Span, index: Span) -> Fl
         IndexErr::MissingKey => Diag::new(format!("key {} not found in dict", i.preview()), index)
             .primary_text("missing key")
             .label(base, b.describe())
-            .hint("this dict has no default: `d.get(k)` returns nil for a missing key, and `[:0]` makes a dict that reads missing keys as 0"),
+            .hint(if matches!(i, Value::Range(_)) {
+                "a range index on a dict is a key lookup; `take(n)` gives the first entries and `take(-n)` the last"
+            } else {
+                "this dict has no default: `d.get(k)` returns nil for a missing key, and `[:0]` makes a dict that reads missing keys as 0"
+            }),
         IndexErr::FromEnd => Diag::new("cannot count from the end of an unbounded range", index)
             .primary_text("negative bound")
             .label(base, b.describe())

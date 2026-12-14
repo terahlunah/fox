@@ -9,12 +9,19 @@ publish = false
 ctrlc = "3.5.4"
 # Insertion-ordered hash map/set: dicts and sets iterate in insertion order.
 indexmap = "2.15.0"
+# Global allocator: the Windows heap took 30-45% of run time on allocation-heavy scripts (`just bench`).
+mimalloc = "0.1.52"
 # Big integers: correct division, gcd and modular exponentiation are too costly to hand-roll.
 num-bigint = "0.5.1"
 # `Integer::div_floor`/`mod_floor`/`gcd`/`lcm` on `BigInt`.
 num-integer = "0.1.47"
 # `ToPrimitive`/`FromPrimitive`/`Signed`/`Zero`, the conversion traits `BigInt` is used through.
 num-traits = "0.2.19"
+
+[profile.release]
+# A few percent on `just bench`, for a slower release build.
+lto = "fat"
+codegen-units = 1
 
 [profile.profiling]
 # `just bench` and profilers: release code with symbols.

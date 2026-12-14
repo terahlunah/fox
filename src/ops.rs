@@ -2,14 +2,13 @@
 
 use std::rc::Rc;
 
-use indexmap::IndexSet;
 use num_bigint::{BigInt, Sign};
 use num_integer::Integer;
 use num_traits::{ToPrimitive, Zero};
 
 use crate::{
     ast::BinOp,
-    value::{Dict, RangeVal, Value},
+    value::{Dict, RangeVal, VSet, Value},
 };
 
 pub enum OpErr {
@@ -333,7 +332,7 @@ fn bitwise(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
         }
         (BinOp::BitOr, Str(x), Str(y)) => Ok(Value::str(format!("{x}{y}"))),
         (BinOp::BitOr, Set(x), Set(y)) => {
-            let mut s: IndexSet<Value> = (**x).clone();
+            let mut s: VSet = (**x).clone();
             s.extend(y.iter().cloned());
             Ok(Set(Rc::new(s)))
         }
@@ -341,7 +340,7 @@ fn bitwise(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
             x.iter().filter(|v| y.contains(*v)).cloned().collect(),
         ))),
         (BinOp::BitXor, Set(x), Set(y)) => {
-            let mut s: IndexSet<Value> = x.iter().filter(|v| !y.contains(*v)).cloned().collect();
+            let mut s: VSet = x.iter().filter(|v| !y.contains(*v)).cloned().collect();
             s.extend(y.iter().filter(|v| !x.contains(*v)).cloned());
             Ok(Set(Rc::new(s)))
         }

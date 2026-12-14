@@ -2,14 +2,13 @@
 
 use std::rc::Rc;
 
-use indexmap::IndexMap;
 use num_bigint::BigInt;
 
 use super::{Builtin, Ctx, finite_arg, int_arg, parsing::scan_ints};
 use crate::{
     diag::Diag,
     eval::{Flow, Interp, R},
-    value::{Dict, Value},
+    value::{Dict, VMap, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
@@ -189,7 +188,7 @@ fn to_dict(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     if let Value::Dict(_) = &a[0] {
         return Ok(a[0].clone());
     }
-    let mut map = IndexMap::new();
+    let mut map = VMap::default();
     for (i, x) in finite_arg(c, &a, 0)?.enumerate() {
         match &x {
             Value::List(kv) if kv.len() == 2 => {

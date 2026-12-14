@@ -1,13 +1,12 @@
 //! `lines paras words chars nums split scan grid`
 
-use indexmap::IndexMap;
 use num_bigint::BigInt;
 
 use super::{Builtin, Ctx, str_arg};
 use crate::{
     diag::Diag,
     eval::{Interp, R},
-    value::{Dict, Value},
+    value::{Dict, VMap, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
@@ -261,7 +260,7 @@ fn capture(text: &str) -> Value {
 /// `[[x, y]: char]`, x the column and y the row.
 fn grid(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let s = str_arg(c, &a, 0)?;
-    let mut map = IndexMap::new();
+    let mut map = VMap::default();
     for (y, line) in s.lines().enumerate() {
         for (x, ch) in line.chars().enumerate() {
             map.insert(

@@ -19,6 +19,41 @@ use crate::{
     builtins::Builtin,
 };
 
+/// FxHash (rustc's hasher): far cheaper than SipHash for small keys; Fox has no untrusted input.
+#[derive(Default, Clone, Copy)]
+pub struct FxHasher(u64);
+
+impl Hasher for FxHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for c in bytes.chunks(8) {
+            let mut b = [0u8; 8];
+            b[..c.len()].copy_from_slice(c);
+            self.write_u64(u64::from_le_bytes(b));
+        }
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.write_u64(n as u64)
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.write_u64(n as u64)
+    }
+    fn write_i64(&mut self, n: i64) {
+        self.write_u64(n as u64)
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+pub type Fx = std::hash::BuildHasherDefault<FxHasher>;
+/// Dicts and other `Value`-keyed maps.
+pub type VMap<V> = IndexMap<Value, V, Fx>;
+/// Sets and other `Value` sets.
+pub type VSet = IndexSet<Value, Fx>;
+
 #[derive(Clone)]
 pub enum Value {
     Nil,
@@ -30,14 +65,14 @@ pub enum Value {
     Str(Rc<str>),
     List(Rc<Vec<Value>>),
     Dict(Rc<Dict>),
-    Set(Rc<IndexSet<Value>>),
+    Set(Rc<VSet>),
     Range(Rc<RangeVal>),
     Func(Rc<Func>),
 }
 
 #[derive(Clone, Default)]
 pub struct Dict {
-    pub map: IndexMap<Value, Value>,
+    pub map: VMap<Value>,
     /// Value read for missing keys (`[:0]`).
     pub default: Option<Value>,
 }
@@ -52,7 +87,30 @@ pub enum Func {
 
 pub struct Memo {
     pub f: Value,
-    pub cache: RefCell<HashMap<Vec<Value>, Value>>,
+    pub cache: RefCell<HashMap<MemoKey, Value, Fx>>,
+}
+
+/// A memo cache key: the argument list with its hash computed once, so growing the table does
+/// not rehash every (possibly long) argument list.
+#[derive(PartialEq, Eq)]
+pub struct MemoKey {
+    hash: u64,
+    pub args: Vec<Value>,
+}
+
+impl MemoKey {
+    pub fn new(args: Vec<Value>) -> MemoKey {
+        MemoKey {
+            hash: hash_one(&args),
+            args,
+        }
+    }
+}
+
+impl Hash for MemoKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.hash);
+    }
 }
 
 pub struct Closure {
@@ -157,7 +215,7 @@ impl RangeVal {
 
 pub enum ValIter {
     List(Rc<Vec<Value>>, usize),
-    Set(Rc<IndexSet<Value>>, usize),
+    Set(Rc<VSet>, usize),
     Dict(Rc<Dict>, usize),
     Str(Rc<str>, usize),
     Range(Rc<RangeVal>, u64),
@@ -673,7 +731,7 @@ impl Hash for Value {
 }
 
 fn hash_one<T: Hash>(v: &T) -> u64 {
-    let mut h = std::hash::DefaultHasher::new();
+    let mut h = FxHasher::default();
     v.hash(&mut h);
     h.finish()
 }

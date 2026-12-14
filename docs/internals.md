@@ -25,7 +25,7 @@ Fox calls deeper than 100 000 give a "recursion too deep" error instead of a cra
 Strings, lists, dicts (`IndexMap` + optional default), sets (`IndexSet`) and ranges are behind `Rc`
 and mutated with `Rc::make_mut`: assignment is a refcount bump and the first write to a shared
 value copies it. Assignment targets are therefore moved out of their slot before in-place updates
-(`x |= [..]` extends without copying). `Eq`/`Hash` are structural; `1 == 1.0` (also for floats beyond i64 against `Big`) and equal hashes,
+(`x |= [..]` extends without copying). Hashing uses FxHash (`value::FxHasher`, also for globals and the builtin table): scripts are trusted, so SipHash's flooding resistance buys nothing. `Eq`/`Hash` are structural; `1 == 1.0` (also for floats beyond i64 against `Big`) and equal hashes,
 and dicts/sets compare and hash independent of order. Ranges are `(start, end?, inclusive, step)`
 with O(1) `len`, `in`, indexing and `rev` (a negative step).
 
@@ -46,7 +46,7 @@ not captured.
 
 `Func` is `User` (closure), `Builtin`, or `Memo`: the wrapped function plus a `RefCell` cache keyed by
 the argument list, living in the shared `Rc<Func>`. `Interp::call` checks the cache, calls through,
-and stores the result; the borrow is dropped around the call because the body re-enters the cache.
+and stores the result; the borrow is dropped around the call because the body re-enters the cache. A key (`MemoKey`) stores its hash, so table growth does not rehash long argument lists.
 
 ## Builtins (`builtins/`)
 

@@ -6,14 +6,12 @@
 
 use std::{collections::HashMap, io::Write, rc::Rc};
 
-use indexmap::IndexSet;
-
 use crate::{
     ast::*,
     builtins::{self, Builtin, Ctx},
     diag::{self, Diag, Span, TraceFrame, closest},
     ops::{self, IndexErr, OpErr},
-    value::{Closure, Dict, Func, RangeVal, Value},
+    value::{Closure, Dict, Func, MemoKey, RangeVal, VSet, Value},
 };
 
 /// Deepest nesting of Fox calls before a "recursion too deep" error.
@@ -79,8 +77,8 @@ pub struct CallInfo<'a> {
 }
 
 pub struct Interp {
-    globals: HashMap<Name, Value>,
-    builtins: HashMap<&'static str, Value>,
+    globals: HashMap<Name, Value, crate::value::Fx>,
+    builtins: HashMap<&'static str, Value, crate::value::Fx>,
     input: Value,
     out: Box<dyn Write>,
     src: String,
@@ -103,7 +101,7 @@ impl Interp {
             .map(|b| (b.name, Value::builtin(b)))
             .collect();
         Interp {
-            globals: HashMap::new(),
+            globals: HashMap::default(),
             builtins,
             input: Value::str(input),
             out,
@@ -251,7 +249,7 @@ impl Interp {
                 Ok(Value::list(out))
             }
             ExprKind::Set(items) => {
-                let mut out = IndexSet::with_capacity(items.len());
+                let mut out = VSet::with_capacity_and_hasher(items.len(), Default::default());
                 for i in items {
                     out.insert(self.eval(i, f)?);
                 }
@@ -753,12 +751,13 @@ impl Interp {
             }
             Func::User(c) => self.call_user(c, args, info),
             Func::Memo(m) => {
-                if let Some(v) = m.cache.borrow().get(&args) {
+                let key = MemoKey::new(args);
+                if let Some(v) = m.cache.borrow().get(&key) {
                     return Ok(v.clone());
                 }
                 // The borrow is released before the call: the body re-enters this cache.
-                let v = self.call(&m.f, args.clone(), info)?;
-                m.cache.borrow_mut().insert(args, v.clone());
+                let v = self.call(&m.f, key.args.clone(), info)?;
+                m.cache.borrow_mut().insert(key, v.clone());
                 Ok(v)
             }
         }

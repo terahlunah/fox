@@ -6,15 +6,13 @@ use std::{
     rc::Rc,
 };
 
-use indexmap::IndexMap;
-
 use super::{Builtin, Ctx, func_arg};
 use crate::{
     ast::BinOp,
     diag::Diag,
     eval::{Flow, Interp, R},
     ops,
-    value::{Dict, ValIter, Value},
+    value::{Dict, VMap, ValIter, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
@@ -40,7 +38,7 @@ pub const BUILTINS: &[Builtin] = &[
     },
 ];
 
-fn dict(map: IndexMap<Value, Value>) -> Value {
+fn dict(map: VMap<Value>) -> Value {
     Value::Dict(Rc::new(Dict { map, default: None }))
 }
 
@@ -76,7 +74,7 @@ fn neighbors(
 /// Distance in steps from `start` to every reachable node, in discovery order.
 fn bfs(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let next = func_arg(c, &a, 1)?;
-    let mut dist: IndexMap<Value, Value> = IndexMap::new();
+    let mut dist: VMap<Value> = Default::default();
     let mut queue = VecDeque::new();
     dist.insert(a[0].clone(), Value::Int(0));
     queue.push_back((a[0].clone(), 0i64));
@@ -133,8 +131,8 @@ impl Ord for Entry {
 /// Minimal total cost from `start` to every reachable node, in the order they are settled.
 fn dijkstra(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let next = func_arg(c, &a, 1)?;
-    let mut settled: IndexMap<Value, Value> = IndexMap::new();
-    let mut best: IndexMap<Value, Value> = IndexMap::new();
+    let mut settled: VMap<Value> = Default::default();
+    let mut best: VMap<Value> = Default::default();
     let mut heap = BinaryHeap::new();
     let mut seq = 0u64;
     best.insert(a[0].clone(), Value::Int(0));
@@ -197,10 +195,11 @@ fn dijkstra(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 /// Costs must be non-negative numbers; Dijkstra's settled distances are wrong otherwise.
 fn check_cost(c: &Ctx, from: &Value, to: &Value, w: &Value) -> Result<(), Flow> {
-    let edge = format!("the edge {} -> {}", from.preview(), to.preview());
+    // Built only on failure: this runs for every edge.
+    let edge = || format!("the edge {} -> {}", from.preview(), to.preview());
     let bad = |msg: String, hint: &str| -> Flow {
         Diag::new(msg, c.arg_span(1))
-            .primary_text(format!("cost {} on {edge}", w.describe()))
+            .primary_text(format!("cost {} on {}", w.describe(), edge()))
             .hint(hint)
             .into()
     };
@@ -215,11 +214,11 @@ fn check_cost(c: &Ctx, from: &Value, to: &Value, w: &Value) -> Result<(), Flow> 
     }
     match w.compare(&Value::Int(0)) {
         Some(Ordering::Less) => Err(bad(
-            format!("`dijkstra`: negative cost on {edge}"),
+            format!("`dijkstra`: negative cost on {}", edge()),
             "Dijkstra needs costs of at least 0",
         )),
         None => Err(bad(
-            format!("`dijkstra`: edge cost must not be NaN, on {edge}"),
+            format!("`dijkstra`: edge cost must not be NaN, on {}", edge()),
             "check the arithmetic that produced the cost",
         )),
         _ => Ok(()),

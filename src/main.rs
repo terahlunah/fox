@@ -18,6 +18,11 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+/// The Windows system heap is several times slower on the small, short-lived allocations
+/// values and frames make.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use diag::Diag;
 use eval::Checks;
 

@@ -63,4 +63,5 @@ after a deliberate change; review the result with `git diff`.
 ## Dependencies
 
 - `indexmap`: insertion-ordered hash map and set, which dicts and sets are specified to be.
+- `mimalloc`: global allocator; the Windows system heap took 30-45% of run time on allocation-heavy scripts.
 - `num-bigint` (with `num-integer`, `num-traits`): big integers; correct division, gcd and modular exponentiation are too costly to hand-roll.

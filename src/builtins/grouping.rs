@@ -2,12 +2,10 @@
 
 use std::rc::Rc;
 
-use indexmap::{IndexMap, IndexSet};
-
 use super::{Builtin, Ctx, finite_arg, func_arg, rebuilt};
 use crate::{
     eval::{Interp, R},
-    value::{Dict, Value},
+    value::{Dict, VMap, VSet, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
@@ -43,13 +41,13 @@ pub const BUILTINS: &[Builtin] = &[
     },
 ];
 
-fn dict(map: IndexMap<Value, Value>) -> Value {
+fn dict(map: VMap<Value>) -> Value {
     Value::Dict(Rc::new(Dict { map, default: None }))
 }
 
 fn group(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let f = func_arg(c, &a, 1)?;
-    let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
+    let mut groups: VMap<Vec<Value>> = Default::default();
     for x in finite_arg(c, &a, 0)? {
         let k = it.call_cb(f, vec![x.clone()], c)?;
         groups.entry(k).or_default().push(x);
@@ -63,7 +61,7 @@ fn group(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn freq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let mut counts: IndexMap<Value, i64> = IndexMap::new();
+    let mut counts: VMap<i64> = Default::default();
     for x in finite_arg(c, &a, 0)? {
         *counts.entry(x).or_default() += 1;
     }
@@ -76,6 +74,6 @@ fn freq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn uniq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let seen: IndexSet<Value> = finite_arg(c, &a, 0)?.collect();
+    let seen: VSet = finite_arg(c, &a, 0)?.collect();
     Ok(rebuilt(&a[0], seen.into_iter().collect()))
 }

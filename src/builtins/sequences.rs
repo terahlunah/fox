@@ -485,31 +485,40 @@ fn find(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 /// Stable merge sort with a fallible comparison: `slice::sort_by` may panic on an inconsistent
-/// order, which is what incomparable values would produce.
-fn merge_sort<T: Clone>(
+/// order, which is what incomparable values would produce. Bottom-up over indices, so elements
+/// are moved once instead of cloned at every level.
+fn merge_sort<T>(
     v: Vec<T>,
     cmp: &mut impl FnMut(&T, &T) -> Result<Ordering, Flow>,
 ) -> Result<Vec<T>, Flow> {
-    if v.len() <= 1 {
-        return Ok(v);
-    }
-    let right = v[v.len() / 2..].to_vec();
-    let left = v[..v.len() / 2].to_vec();
-    let (left, right) = (merge_sort(left, cmp)?, merge_sort(right, cmp)?);
-    let mut out = Vec::with_capacity(left.len() + right.len());
-    let (mut i, mut j) = (0, 0);
-    while i < left.len() && j < right.len() {
-        if cmp(&right[j], &left[i])? == Ordering::Less {
-            out.push(right[j].clone());
-            j += 1;
-        } else {
-            out.push(left[i].clone());
-            i += 1;
+    let n = v.len();
+    let mut idx: Vec<usize> = (0..n).collect();
+    let mut buf = vec![0; n];
+    let mut width = 1;
+    while width < n {
+        for lo in (0..n).step_by(2 * width) {
+            let mid = (lo + width).min(n);
+            let hi = (lo + 2 * width).min(n);
+            let (mut i, mut j) = (lo, mid);
+            for slot in &mut buf[lo..hi] {
+                // Take from the right only when the left is strictly greater: equal elements keep
+                // their order. Comparing in element order makes errors name the types in that order.
+                let right =
+                    j < hi && (i == mid || cmp(&v[idx[i]], &v[idx[j]])? == Ordering::Greater);
+                if right {
+                    *slot = idx[j];
+                    j += 1;
+                } else {
+                    *slot = idx[i];
+                    i += 1;
+                }
+            }
         }
+        std::mem::swap(&mut idx, &mut buf);
+        width *= 2;
     }
-    out.extend_from_slice(&left[i..]);
-    out.extend_from_slice(&right[j..]);
-    Ok(out)
+    let mut items: Vec<Option<T>> = v.into_iter().map(Some).collect();
+    Ok(idx.into_iter().map(|i| items[i].take().unwrap()).collect())
 }
 
 /// Without a key function a dict is ordered by key alone: the pairs would compare the same

@@ -284,6 +284,7 @@ impl Parser<'_> {
                 | ExprKind::While { .. }
                 | ExprKind::For { .. }
                 | ExprKind::Print(_)
+                | ExprKind::Dbg(_)
                 | ExprKind::Break
                 | ExprKind::Continue
         ) {
@@ -386,17 +387,33 @@ impl Parser<'_> {
                     span,
                 ))
             }
-            Tok::At => {
+            Tok::At | Tok::AtAt => {
+                let (is_dbg, mark) = (
+                    *self.peek() == Tok::AtAt,
+                    if *self.peek() == Tok::AtAt { "@@" } else { "@" },
+                );
                 self.next();
                 if matches!(
                     self.peek(),
                     Tok::Newline | Tok::Semi | Tok::Eof | Tok::RBrace
                 ) {
-                    return Err(self.expected("an expression after `@`"));
+                    return Err(self.expected(&format!("an expression after `{mark}`")));
                 }
-                let x = self.expr()?;
+                // An assignment is allowed (`@ x = e`); other statement keywords get the
+                // natural expression error.
+                let x = Box::new(match self.peek() {
+                    Tok::At | Tok::AtAt | Tok::Break | Tok::Continue => self.expr()?,
+                    _ => self.statement()?,
+                });
                 let span = start.to(x.span);
-                Ok(mk(ExprKind::Print(Box::new(x)), span))
+                Ok(mk(
+                    if is_dbg {
+                        ExprKind::Dbg(x)
+                    } else {
+                        ExprKind::Print(x)
+                    },
+                    span,
+                ))
             }
             Tok::Break | Tok::Continue => {
                 let is_break = *self.peek() == Tok::Break;

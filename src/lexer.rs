@@ -47,6 +47,8 @@ pub enum Tok {
     RBrace,
     /// `@`: marks a print statement
     At,
+    /// `@@`: marks a dbg statement
+    AtAt,
     Comma,
     Colon,
     Semi,
@@ -120,6 +122,7 @@ impl Tok {
             Tok::LBrace => sym("{"),
             Tok::RBrace => sym("}"),
             Tok::At => sym("@"),
+            Tok::AtAt => sym("@@"),
             Tok::Comma => sym(","),
             Tok::Colon => sym(":"),
             Tok::Semi => sym(";"),
@@ -356,6 +359,7 @@ impl Lexer<'_> {
                     depth = depth.saturating_sub(1);
                     Tok::RBrace
                 }
+                '@' if self.eat('@') => Tok::AtAt,
                 '@' => Tok::At,
                 ',' => Tok::Comma,
                 ':' => Tok::Colon,

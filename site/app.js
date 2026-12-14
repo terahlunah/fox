@@ -30,10 +30,11 @@ function highlight(src) {
       i = next;
       continue;
     }
-    // `@` marks a print statement; it has no other use, so it is styled like `print`.
+    // `@` and `@@` mark print and dbg statements; they have no other use, so they are styled like `print`.
     if (ch === "@") {
-      out += span("t-i", ch);
-      i++;
+      const len = src[i + 1] === "@" ? 2 : 1;
+      out += span("t-i", src.slice(i, i + len));
+      i += len;
       continue;
     }
     TOKEN.lastIndex = i;

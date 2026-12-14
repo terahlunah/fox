@@ -9,6 +9,10 @@ for i in 0..2 {
 f = {n: dbg(n) + 1}
 f(7).print
 "done {dbg(nil)}".print
+@@ [1, "a"]
+k = 1
+@@ k += 4
+@@ [p, q] = [8, 9]
 #== output
 # text
 # [3, 2, 1]
@@ -23,3 +27,6 @@ f(7).print
 # [line 7] ["i": 1]
 # [line 9] 7
 # [line 11] nil
+# [line 12] [1, "a"]
+# [line 14] 5
+# [line 15] [8, 9]

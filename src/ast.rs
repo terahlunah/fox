@@ -210,6 +210,8 @@ pub enum ExprKind {
     Continue,
     /// `@ e`: prints `e` like `print(e)`; kept out of the call path so a user `print` cannot shadow it.
     Print(Box<Expr>),
+    /// `@@ e`: writes `e` like `dbg(e)` (line of the statement) and evaluates to nil.
+    Dbg(Box<Expr>),
     Assign {
         target: Target,
         op: Option<BinOp>,

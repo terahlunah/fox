@@ -295,11 +295,18 @@ impl Interp {
             ExprKind::Break => Err(Flow::Break),
             ExprKind::Continue => Err(Flow::Continue),
             ExprKind::Print(x) => {
-                let v = self.eval(x, f)?;
+                let v = self.eval_shown(x, f)?;
                 self.print(&v);
                 Ok(Value::Nil)
             }
-            ExprKind::Assign { target, op, value } => self.eval_assign(e, target, *op, value, f),
+            ExprKind::Dbg(x) => {
+                let v = self.eval_shown(x, f)?;
+                eprintln!("[line {}] {}", self.line_of(e.span.start), v.repr());
+                Ok(Value::Nil)
+            }
+            ExprKind::Assign { target, op, value } => {
+                self.eval_assign(e, target, *op, value, f, false)
+            }
         }
     }
 
@@ -492,6 +499,19 @@ impl Interp {
         }
     }
 
+    /// The value `@` and `@@` show: an assignment gives the value it stored (the whole right
+    /// side for a pattern), anything else its own value.
+    fn eval_shown(&mut self, x: &Expr, f: &mut Frame) -> R {
+        match &x.kind {
+            ExprKind::Assign { target, op, value } => {
+                self.eval_assign(x, target, *op, value, f, true)
+            }
+            _ => self.eval(x, f),
+        }
+    }
+
+    /// Nil, or with `want` a copy of the stored value (taken only then: a second reference
+    /// would defeat the in-place updates).
     fn eval_assign(
         &mut self,
         e: &Expr,
@@ -499,7 +519,9 @@ impl Interp {
         op: Option<BinOp>,
         value: &Expr,
         f: &mut Frame,
+        want: bool,
     ) -> R {
+        let mut shown = Value::Nil;
         match (target, op) {
             (Target::Pattern(Pattern::Name(n, _)), Some(op)) => {
                 let rhs = self.eval(value, f)?;
@@ -509,10 +531,16 @@ impl Interp {
                 let new = ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
                     op_diag(op, er, &l, &rhs, target_span(target), value.span, e.span)
                 })?;
+                if want {
+                    shown = new.clone();
+                }
                 self.assign_name(f, n, new);
             }
             (Target::Pattern(p), _) => {
                 let v = self.eval(value, f)?;
+                if want {
+                    shown = v.clone();
+                }
                 self.bind(p, v, f, true)?;
             }
             (
@@ -551,6 +579,9 @@ impl Interp {
                 let Some(slot) = self.var_slot(f, name) else {
                     return Err(self.unknown_name(name, *name_span, f).into());
                 };
+                if want {
+                    shown = new.clone();
+                }
                 if let Err((at, er)) = ops::assign_index(slot, &idxs, new) {
                     // Rebuild the container that rejected the index, for the message.
                     let mut base = slot.clone();
@@ -572,7 +603,7 @@ impl Interp {
                 }
             }
         }
-        Ok(Value::Nil)
+        Ok(shown)
     }
 
     // ---- calls ----

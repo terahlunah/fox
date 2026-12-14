@@ -250,8 +250,14 @@ pub const NOTES: &[Note] = &[
     n(
         S,
         "@",
-        "A statement starting with `@` prints the expression after it like `print(expr)`, so a line can be marked as output at its start.",
+        "A statement starting with `@` prints the expression after it like `print(expr)`, so a line can be marked as output at its start. It also takes an assignment and prints the value stored (`@ x += 1`).",
         "@ 1 + 1; 7  # 7",
+    ),
+    n(
+        S,
+        "@@",
+        "A statement starting with `@@` writes the expression after it to stderr like `dbg(expr)`, so a line can be marked as debug output at its start. Like `@`, it also takes an assignment.",
+        "@@ 1 + 1; 7  # 7",
     ),
     n(
         S,

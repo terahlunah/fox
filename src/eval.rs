@@ -294,6 +294,11 @@ impl Interp {
             ExprKind::For { pat, iter, body } => self.eval_for(pat, iter, body, f),
             ExprKind::Break => Err(Flow::Break),
             ExprKind::Continue => Err(Flow::Continue),
+            ExprKind::Print(x) => {
+                let v = self.eval(x, f)?;
+                self.print(&v);
+                Ok(Value::Nil)
+            }
             ExprKind::Assign { target, op, value } => self.eval_assign(e, target, *op, value, f),
         }
     }

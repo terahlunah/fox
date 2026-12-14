@@ -249,6 +249,12 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         S,
+        ">expr",
+        "A statement starting with `>` prints the expression after it like `print(expr)`, so a line can be marked as output at its start.",
+        "> 1 + 1; 7  # 7",
+    ),
+    n(
+        S,
         "$$",
         "The script's input as a single str; empty when no input file is given.",
         "$$  # \"\"",

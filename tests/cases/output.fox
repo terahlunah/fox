@@ -22,6 +22,14 @@ x.print
 # Statement values: blocks yield their last statement.
 y = if 5 > 1 { z = 10; z + 1 } else { 0 }
 y.print
+# `>` prints a statement's expression like print; it works in blocks and loops.
+> "gt"
+> [1, "a"].len
+for i in 1..3 {
+  > i * 2
+}
+f = {x: > x; x}
+f(7)
 #== output
 # plain
 # ["quoted", 1, 2.0, nil, true]
@@ -44,3 +52,8 @@ y.print
 # 2
 # [nil, nil]
 # 11
+# gt
+# 2
+# 2
+# 4
+# 7

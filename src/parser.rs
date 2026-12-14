@@ -284,6 +284,7 @@ impl Parser<'_> {
                 | ExprKind::Assign { .. }
                 | ExprKind::While { .. }
                 | ExprKind::For { .. }
+                | ExprKind::Print(_)
                 | ExprKind::Break
                 | ExprKind::Continue
         ) {
@@ -385,6 +386,18 @@ impl Parser<'_> {
                     },
                     span,
                 ))
+            }
+            Tok::Gt => {
+                self.next();
+                if matches!(
+                    self.peek(),
+                    Tok::Newline | Tok::Semi | Tok::Eof | Tok::RBrace
+                ) {
+                    return Err(self.expected("an expression after `>`"));
+                }
+                let x = self.expr()?;
+                let span = start.to(x.span);
+                Ok(mk(ExprKind::Print(Box::new(x)), span))
             }
             Tok::Break | Tok::Continue => {
                 let is_break = *self.peek() == Tok::Break;

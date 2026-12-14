@@ -12,6 +12,13 @@ g = "#.\n.#\n..".grid
 [g.len, g[[0, 0]], g[[1, 1]], g[[1, 2]], g.get([2, 0])].print
 g.keys.filter({[x, y]: g[[x, y]] == "#"}).print
 $$.lines.map(.words.len).print
+# `scan` matches the whole str against a pattern whose `_` holes capture integers as nums, else strs; nil if it does not match.
+"move 3 from 1 to 2".scan("move _ from _ to _").print
+"a -5 b 007 c 99999999999999999999 d 1.5 e x f".scan("a _ b _ c _ d _ e _ f").print
+# Holes are shortest-first with backtracking, a final hole takes the rest, and both ends are anchored.
+["a-b-c".scan("_-_"), "x=1;y=2".scan("x=_;y=_"), "ab".scan("_b"), "b".scan("_b"), "abc".scan("a_"), "xabc".scan("a_"), "ab".scan("ab"), "ab".scan("a"), "ü-é".scan("_-_")].print
+$$.lines.scan("_ _").print
+["add 1", "mul x"].map({l: l.scan("add _") ?? l.scan("mul _")}).print
 #== input
 # 10 20
 # -3 x7
@@ -31,3 +38,8 @@ $$.lines.map(.words.len).print
 # [6, "#", "#", ".", nil]
 # [[0, 0], [1, 1]]
 # [2, 2, 0, 1, 1, 0, 1]
+# [3, 1, 2]
+# [-5, 7, 99999999999999999999, "1.5", "x"]
+# [["a", "b-c"], [1, 2], ["a"], nil, ["bc"], nil, [], nil, ["ü", "é"]]
+# [[10, 20], [-3, "x7"], nil, nil, nil, nil, nil]
+# [[1], ["x"]]

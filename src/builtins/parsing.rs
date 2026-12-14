@@ -1,10 +1,11 @@
-//! `lines paras words chars nums split grid`
+//! `lines paras words chars nums split scan grid`
 
 use indexmap::IndexMap;
 use num_bigint::BigInt;
 
 use super::{Builtin, Ctx, str_arg};
 use crate::{
+    diag::Diag,
     eval::{Interp, R},
     value::{Dict, Value},
 };
@@ -69,6 +70,16 @@ pub const BUILTINS: &[Builtin] = &[
         doc: r#"Splits `s` at every occurrence of `sep`, or of any separator in a list of them (the longest wins where several match); empty pieces are kept, an empty separator is an error."#,
         example: r#""a,b,,c".split(",")  # ["a", "b", "", "c"]"#,
         f: split,
+    },
+    Builtin {
+        name: "scan",
+        params: "s, pattern",
+        arity: 2,
+        lift: true,
+        sig: r#"scan(s: str, pattern: str) → list | nil"#,
+        doc: r#"Matches all of `s` against `pattern`, where each `_` is a hole and the text between holes must match exactly. Returns the captures as a list, each a num if it is an integer literal (`-5`, `007`) and a str otherwise, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. Two adjacent holes are an error."#,
+        example: r#""move 3 from 1 to 2".scan("move _ from _ to _")  # [3, 1, 2]"#,
+        f: scan,
     },
     Builtin {
         name: "grid",
@@ -191,6 +202,60 @@ fn split(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     }
     parts.push(Value::str(&s[start..]));
     Ok(Value::list(parts))
+}
+
+/// Matches the whole of `s` against `pattern`; see the builtin's doc. The literals between holes
+/// are what `pattern.split("_")` yields, so n holes give n + 1 literals.
+fn scan(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let s = str_arg(c, &a, 0)?;
+    let lits: Vec<&str> = str_arg(c, &a, 1)?.split('_').collect();
+    if lits.iter().skip(1).rev().skip(1).any(|l| l.is_empty()) {
+        return Err(Diag::new("`scan` pattern has two adjacent holes", c.arg_span(1))
+            .primary_text("`__` cannot be split into two captures")
+            .hint("separate the holes with literal text, or capture them as one and split afterwards")
+            .into());
+    }
+    let Some(rest) = s.strip_prefix(lits[0]) else {
+        return Ok(Value::Nil);
+    };
+    let mut caps = Vec::new();
+    Ok(if scan_from(rest, &lits[1..], &mut caps) {
+        Value::list(caps.into_iter().map(capture).collect())
+    } else {
+        Value::Nil
+    })
+}
+
+/// Matches `lits` (hole, literal, hole, literal, ...) against `s`, pushing one capture per hole.
+/// A hole tries the shortest capture first and falls back to longer ones.
+fn scan_from<'a>(s: &'a str, lits: &[&str], caps: &mut Vec<&'a str>) -> bool {
+    let Some((lit, later)) = lits.split_first() else {
+        return s.is_empty();
+    };
+    // Capture ends: after one character, after two, ..., the whole of `s`.
+    let ends = s.char_indices().skip(1).map(|(i, _)| i).chain([s.len()]);
+    for end in ends.filter(|&e| e > 0) {
+        if let Some(rest) = s[end..].strip_prefix(lit) {
+            caps.push(&s[..end]);
+            if scan_from(rest, later, caps) {
+                return true;
+            }
+            caps.pop();
+        }
+    }
+    false
+}
+
+/// An integer literal as `num` reads it becomes a num, anything else stays a str.
+fn capture(text: &str) -> Value {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Value::str(text);
+    }
+    match text.parse::<i64>() {
+        Ok(n) => Value::Int(n),
+        Err(_) => Value::big(text.parse::<BigInt>().expect("digits")),
+    }
 }
 
 /// `[[x, y]: char]`, x the column and y the row.

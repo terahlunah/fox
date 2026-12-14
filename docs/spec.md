@@ -359,8 +359,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 ### Output and memo
 
-- `print(x: any) → nil`: Writes `x` to stdout, newline-terminated (strings raw, other values as literals). `x.print` ends a chain; a statement starting with `>` does the same.
-  Example: `"hi".print  # nil`
+- `print(x: any) → any`: Writes `x` to stdout, newline-terminated (strings raw, other values as literals). Returns `x`, so it can sit in the middle of a chain; `> x` prints the same way as a statement.
+  Example: `"hi".print.len  # 2`
 - `dbg(x: any) → any`: Writes `[line N] x` (as a literal) to stderr and returns `x`, so it can sit in the middle of a chain.
   Example: `[1, 2].dbg.len  # 2`
 - `memo(f: fn) → fn`: A function that caches results by its argument list. Recursion through the global name hits the cache.

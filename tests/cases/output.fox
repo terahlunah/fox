@@ -15,10 +15,11 @@ print(1..4)
 # Builtins and lambdas print as opaque values.
 sum.print
 {$}.print
-# print returns nil, so it can be mapped or captured.
+# print returns its argument, so it can be mapped, captured or sit mid-chain.
 x = print(5)
 x.print
 [1, 2].map(print).print
+"hi".print.len.print
 # Statement values: blocks yield their last statement.
 y = if 5 > 1 { z = 10; z + 1 } else { 0 }
 y.print
@@ -47,10 +48,12 @@ f(7)
 # <builtin sum>
 # <fn>
 # 5
-# nil
+# 5
 # 1
 # 2
-# [nil, nil]
+# [1, 2]
+# hi
+# 2
 # 11
 # gt
 # 2

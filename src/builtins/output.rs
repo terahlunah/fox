@@ -14,9 +14,9 @@ pub const BUILTINS: &[Builtin] = &[
         params: "x",
         arity: 1,
         lift: false,
-        sig: r#"print(x: any) → nil"#,
-        doc: r#"Writes `x` to stdout, newline-terminated (strings raw, other values as literals). `x.print` ends a chain; a statement starting with `>` does the same."#,
-        example: r#""hi".print  # nil"#,
+        sig: r#"print(x: any) → any"#,
+        doc: r#"Writes `x` to stdout, newline-terminated (strings raw, other values as literals). Returns `x`, so it can sit in the middle of a chain; `> x` prints the same way as a statement."#,
+        example: r#""hi".print.len  # 2"#,
         f: print,
     },
     Builtin {
@@ -43,7 +43,7 @@ pub const BUILTINS: &[Builtin] = &[
 
 fn print(it: &mut Interp, _: &Ctx, a: Vec<Value>) -> R {
     it.print(&a[0]);
-    Ok(Value::Nil)
+    Ok(a[0].clone())
 }
 
 /// Goes to stderr so it never mixes into the script's output; shows the value as a literal.

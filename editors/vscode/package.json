@@ -1,7 +1,7 @@
 {
   "name": "fox",
   "displayName": "Fox",
-  "description": "Syntax highlighting, completion, hover docs, signature help, diagnostics, run/watch/expect and debug-console runs for the Fox language",
+  "description": "Syntax highlighting, completion, hover docs, signature help, diagnostics, formatting, run/watch/expect and debug-console runs for the Fox language",
   "version": "0.0.1",
   "publisher": "local",
   "engines": {
@@ -17,6 +17,12 @@
     "onDebugDynamicConfigurations:fox"
   ],
   "contributes": {
+    "configurationDefaults": {
+      "[fox]": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "local.fox"
+      }
+    },
     "languages": [
       {
         "id": "fox",

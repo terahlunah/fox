@@ -504,7 +504,23 @@ function activate(context) {
     ','
   );
 
-  context.subscriptions.push(completion, hover, signature, ...startDiagnostics());
+  // `fox fmt -` is layout-only; on a syntax error it exits non-zero and no edit is made (the
+  // diagnostics already show the error).
+  const formatting = vscode.languages.registerDocumentFormattingEditProvider(selector, {
+    provideDocumentFormattingEdits(doc) {
+      const bin = foxBin();
+      return new Promise((resolve) => {
+        const child = cp.execFile(bin, ['fmt', '-'], { timeout: 10000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
+          if (err || stdout === doc.getText()) return resolve([]);
+          const all = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
+          resolve([vscode.TextEdit.replace(all, stdout)]);
+        });
+        child.stdin.on('error', () => {});
+        child.stdin.end(doc.getText());
+      });
+    },
+  });
+  context.subscriptions.push(completion, hover, signature, formatting, ...startDiagnostics());
   activateRunning(context);
 }
 

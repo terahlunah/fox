@@ -34,7 +34,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 3,
         lift: false,
         sig: r#"replace(x: str | list, a: any | x → bool | dict, b?: any) → str | list"#,
-        doc: r#"On a str, replaces every occurrence of `a` with `b` (both strs; an empty `a` is an error). On a list, replaces each element matching `a` with `b`; as in `filter`, a non-function `a` matches the elements equal to it. With a dict instead of `a` and `b`, all its substitutions happen at once: in a str in one left-to-right pass where the longest key wins and replaced text is not rescanned (keys are non-empty strs, values shown like `str`), in a list for each element that is a key. The dict's default is ignored. A `nil` `b` counts as omitted."#,
+        doc: r#"On a str, replaces every occurrence of `a` with `b` (both strs; an empty `a` is an error). On a list, replaces each element matching `a` with `b`; as in `filter`, a non-function `a` matches the elements equal to it. With a dict instead of `a` and `b`, all its substitutions happen at once: in a str in one left-to-right pass where the longest key wins and replaced text is not rescanned (keys are non-empty strs, values shown like `str`), in a list for each element that is a key. The dict's default is ignored."#,
         example: r#"[1, 0, 2].replace(0, 9)  # [1, 9, 2]"#,
         f: replace,
     },
@@ -124,10 +124,10 @@ fn replace(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             .hint("`x.replace(a, b)` replaces `a` with `b`; `x.replace([a: b, c: d])` does several substitutions at once")
             .into()
     };
-    let subs = match (&a[1], &a[2]) {
-        (Value::Dict(d), Value::Nil) => Some(d),
-        (_, Value::Nil) => return Err(by_dict()),
-        (Value::Dict(_), _) => return Err(by_dict()),
+    // The argument count, not nil, tells the dict form from `replace(a, nil)`.
+    let subs = match (&a[1], c.argc) {
+        (Value::Dict(d), 2) => Some(d),
+        (_, 2) | (Value::Dict(_), _) => return Err(by_dict()),
         _ => None,
     };
     match &a[0] {

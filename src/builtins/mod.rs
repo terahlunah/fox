@@ -29,7 +29,7 @@ pub type BuiltinFn = fn(&mut Interp, &Ctx, Vec<Value>) -> R;
 pub struct Builtin {
     pub name: &'static str,
     /// Parameter names for usage hints; the first one is the method receiver. Optional trailing
-    /// parameters end in `?` (`sort(xs, f?)`) and arrive as nil when omitted.
+    /// parameters end in `?` (`sort(xs, f?)`) and arrive as nil when omitted (`Ctx::argc` tells omitted from an explicit nil).
     pub params: &'static str,
     /// The most arguments it takes: the number of `params`.
     pub arity: usize,
@@ -56,6 +56,8 @@ pub struct Ctx<'a> {
     pub name: &'static str,
     pub site: Span,
     pub args: &'a [Expr],
+    /// Arguments actually passed, before missing optional ones are padded with nil.
+    pub argc: usize,
 }
 
 impl Ctx<'_> {

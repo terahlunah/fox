@@ -746,9 +746,10 @@ impl Interp {
                     return Err(builtins::arity_diag(b, args.len(), info).into());
                 }
                 // Builtins index their optional parameters unconditionally; a missing one is nil.
+                let argc = args.len();
                 let mut args = args;
                 args.resize(b.arity, Value::Nil);
-                self.call_builtin(b, args, info)
+                self.call_builtin(b, args, argc, info)
             }
             Func::User(c) => self.call_user(c, args, info),
             Func::Memo(m) => {
@@ -766,7 +767,7 @@ impl Interp {
     /// Runs a builtin whose arity is already checked. A lifted builtin applied to a list maps over
     /// it; every element keeps the original call site, so an error points at the call and its
     /// message shows the offending element.
-    fn call_builtin(&mut self, b: &Builtin, args: Vec<Value>, info: &CallInfo) -> R {
+    fn call_builtin(&mut self, b: &Builtin, args: Vec<Value>, argc: usize, info: &CallInfo) -> R {
         if b.lift
             && let Value::List(xs) = &args[0]
         {
@@ -776,7 +777,7 @@ impl Interp {
                 let mut a = Vec::with_capacity(args.len());
                 a.push(x.clone());
                 a.extend_from_slice(&args[1..]);
-                out.push(self.call_builtin(b, a, info)?);
+                out.push(self.call_builtin(b, a, argc, info)?);
             }
             return Ok(Value::list(out));
         }
@@ -784,6 +785,7 @@ impl Interp {
             name: b.name,
             site: info.site,
             args: info.args,
+            argc,
         };
         (b.f)(self, &ctx, args)
     }

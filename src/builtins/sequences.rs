@@ -34,6 +34,16 @@ pub const BUILTINS: &[Builtin] = &[
         f: filter,
     },
     Builtin {
+        name: "reject",
+        params: "xs, f",
+        arity: 2,
+        lift: false,
+        sig: r#"reject(xs: iter, f: any | x → bool) → list | str | set | dict"#,
+        doc: r#"The complement of `filter`: the elements for which `f(x)` is false. A non-function `f` removes the elements equal to it, e.g. the `nil`s of failed `scan`s."#,
+        example: r#"[1, nil, 2].reject(nil)  # [1, 2]"#,
+        f: reject,
+    },
+    Builtin {
         name: "reduce",
         params: "xs, f",
         arity: 2,
@@ -313,14 +323,23 @@ fn holds(it: &mut Interp, c: &Ctx, pred: &Value, x: &Value) -> Result<bool, Flow
     }
 }
 
-fn filter(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+/// `filter` keeps the elements whose verdict is `keep`; `reject` is the same with `keep` false.
+fn select(it: &mut Interp, c: &Ctx, a: &[Value], keep: bool) -> R {
     let mut out = Vec::new();
-    for x in finite_arg(c, &a, 0)? {
-        if holds(it, c, &a[1], &x)? {
+    for x in finite_arg(c, a, 0)? {
+        if holds(it, c, &a[1], &x)? == keep {
             out.push(x);
         }
     }
     Ok(rebuilt(&a[0], out))
+}
+
+fn filter(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    select(it, c, &a, true)
+}
+
+fn reject(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    select(it, c, &a, false)
 }
 
 fn flat(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {

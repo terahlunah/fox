@@ -71,7 +71,7 @@ One `num` type with three internal representations, converted automatically:
 
 `a..b` (end excluded), `a..=b` (end included), `a..` (unbounded), `..b` (from 0). A range with `b < a` is empty; use `.rev` to count down. A range stores no elements: `len`, `in`, indexing and `rev` are O(1). `(0..10).step(2)` is a range.
 
-Builtins taking a sequence accept any iterable: list, range, set, dict (`[key, value]` pairs), str (characters). A dict is a sequence of pairs everywhere: `for [k, v] in d`, `d.map({[k, v]: ...})`, `d.list`, `d.max` and so on. Builtins that keep or reorder elements (`filter`, `sort`, `rev`, `take`, `drop`, `uniq`) return the input's kind: a str gives a str (`"hello".filter(.!= "l") == "heo"`), a set a set, a dict a dict with its default (its predicate or key function gets the pair); a list gives a list, and a range a list unless stated otherwise (`rev`, `drop` and `step` keep a range). Transforming builtins (`map`, `enum`, `zip`, `windows`, …) return lists; `dict` turns a list of pairs back into a dict (`d.map(...).dict`). `k in d` still tests keys; `keys`, `vals`, `idx`, `get` and `d[k]` work on keys and values directly. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
+Builtins taking a sequence accept any iterable: list, range, set, dict (`[key, value]` pairs), str (characters). A dict is a sequence of pairs everywhere: `for [k, v] in d`, `d.map({[k, v]: ...})`, `d.list`, `d.max` and so on. Builtins that keep or reorder elements (`filter`, `reject`, `sort`, `rev`, `take`, `drop`, `uniq`) return the input's kind: a str gives a str (`"hello".filter(.!= "l") == "heo"`), a set a set, a dict a dict with its default (its predicate or key function gets the pair); a list gives a list, and a range a list unless stated otherwise (`rev`, `drop` and `step` keep a range). Transforming builtins (`map`, `enum`, `zip`, `windows`, …) return lists; `dict` turns a list of pairs back into a dict (`d.map(...).dict`). `k in d` still tests keys; `keys`, `vals`, `idx`, `get` and `d[k]` work on keys and values directly. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
 
 ## Operators
 
@@ -202,6 +202,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].map(.*2)  # [2, 4, 6]`
 - `filter(xs: iter, f: any | x → bool) → list | str | set | dict`: The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A non-function `f` keeps the elements equal to it. A predicate returning a function is an error.
   Example: `[1, 5, 2, 7].filter(.>2)  # [5, 7]`
+- `reject(xs: iter, f: any | x → bool) → list | str | set | dict`: The complement of `filter`: the elements for which `f(x)` is false. A non-function `f` removes the elements equal to it, e.g. the `nil`s of failed `scan`s.
+  Example: `[1, nil, 2].reject(nil)  # [1, 2]`
 - `reduce(xs: iter, f: (acc, x) → any) → any`: Folds with `f(acc, x)`, starting from the first element. An empty sequence is an error; use `fold`.
   Example: `[1, 2, 3].reduce(.+)  # 6`
 - `fold(xs: iter, init: any, f: (acc, x) → any) → any`: Folds with `f(acc, x)` from `init`; works on empty sequences.

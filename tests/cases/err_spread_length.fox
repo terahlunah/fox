@@ -1,0 +1,12 @@
+add = {a, b: a + b}
+[[1, 2, 3]].map(add).print
+#== error
+# error: `add` takes 2 arguments, got 1
+#  --> err_spread_length.fox:2:1
+#   |
+# 1 | add = {a, b: a + b}
+#   |       ------------- defined here
+# 2 | [[1, 2, 3]].map(add).print
+#   | ^^^^^^^^^^^^^^^^^^^^ called with 1
+#   = hint: parameters: (a, b)
+#   = hint: a single list is spread over the parameters only when its length fits; this one has 3 elements

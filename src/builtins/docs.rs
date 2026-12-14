@@ -201,8 +201,14 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         O,
+        "<< >>",
+        "`a << b`, `a >> b`: shift integers left or right by `b` bits, any size; `>>` rounds toward negative infinity. A negative `b` is an error. Binds looser than `+` and tighter than `&`.",
+        "1 << 70 >> 68  # 4",
+    ),
+    n(
+        O,
         "..",
-        "`a..b`: lazy range from `a` up to but excluding `b`; `a..` is unbounded. Empty if `b < a`; use `.rev` to count down.",
+        "`a..b`: lazy range from `a` up to but excluding `b`; `a..` is unbounded, and `..b` starts at 0. Empty if `b < a`; use `.rev` to count down. `xs[..k]` is the first `k` elements.",
         "(1..4).sum  # 6",
     ),
     n(
@@ -219,7 +225,7 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         O,
-        "+= -= *= /= |= &=",
+        "+= -= *= /= |= &= <<= >>=",
         "`x op= e` is `x = x op e`. `d[k] += 1` reads the default of a defaulted dict.",
         "d = [:0]; d[\"a\"] += 1; d[\"a\"]  # 1",
     ),
@@ -262,8 +268,8 @@ pub const NOTES: &[Note] = &[
     n(
         S,
         "{x: ...}",
-        "Lambda: `{x: x*2}`, `{a, b: a+b}`, `{[x, y]: x+y}` (parameters are patterns). Without a header and without `$` it takes no parameters (`{42}`). A lambda copies the local variables it uses when created.",
-        "f = {a, b: a + b}; f(1, 2)  # 3",
+        "Lambda: `{x: x*2}`, `{a, b: a+b}`, `{[x, y]: x+y}` (parameters are patterns). A trailing `name?` is optional and is nil when omitted (`{x, n?: x * (n ?? 2)}`). Without a header and without `$` it takes no parameters (`{42}`). A function of two or more parameters called with one list of that length spreads it: `[[1, 2]].map({a, b: a + b})`. A lambda copies the local variables it uses when created.",
+        "f = {x, n?: x * (n ?? 2)}; [f(5), f(5, 3)]  # [10, 15]",
     ),
     n(
         S,
@@ -427,6 +433,12 @@ mod tests {
             assert_eq!(params.len(), b.arity, "`{}`: params vs arity", b.name);
             let sig_params = check_sig(b.sig).unwrap_or_else(|e| panic!("`{}`: sig: {e}", b.name));
             assert_eq!(sig_params, params, "`{}`: sig params vs params", b.name);
+            let first_optional = params.iter().position(|p| p.ends_with('?'));
+            assert!(
+                first_optional.is_none_or(|i| params[i..].iter().all(|p| p.ends_with('?'))),
+                "`{}`: optional parameters must come last",
+                b.name
+            );
             assert!(
                 b.sig.starts_with(&format!("{}(", b.name)),
                 "`{}`: sig must start with the name",
@@ -449,18 +461,24 @@ mod tests {
         "num", "str", "bool", "nil", "list", "dict", "set", "range", "fn", "any", "iter",
     ];
 
-    /// Checks `name(p: type, ...) → type` against the vocabulary and returns the parameter names.
+    /// Checks `name(p: type, ...) → type` against the vocabulary and returns the parameter names
+    /// (an optional parameter keeps its `?`).
     /// Types: `T | T`, `name[T, ...]`, a pair `[T, T]`, or a function shape `x → T` /
     /// `(a, b) → T` whose parameter names are free-form (they only label the callback's
     /// arguments). Everything else in a type position must be a vocabulary word.
-    fn check_sig(sig: &str) -> Result<Vec<&str>, String> {
+    fn check_sig(sig: &str) -> Result<Vec<String>, String> {
         let mut p = SigParser { rest: sig };
         p.ident()?;
         p.eat("(")?;
         let mut names = Vec::new();
         if !p.peek(")") {
             loop {
-                names.push(p.ident()?);
+                let mut name = p.ident()?.to_string();
+                if p.rest.starts_with('?') {
+                    p.eat("?")?;
+                    name.push('?');
+                }
+                names.push(name);
                 p.eat(":")?;
                 p.ty()?;
                 if p.peek(")") {
@@ -576,6 +594,7 @@ mod tests {
         assert!(check_sig("f(x: num) → string").is_err());
         assert!(check_sig("f(x: num)").is_err());
         assert!(check_sig("f(x) → num").is_err());
+        assert_eq!(check_sig("f(x: num, g?: fn) → num").unwrap(), ["x", "g?"]);
     }
 
     struct Capture(Rc<RefCell<Vec<u8>>>);

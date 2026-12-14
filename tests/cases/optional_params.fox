@@ -1,0 +1,31 @@
+# A trailing `name?` is optional and is nil when omitted.
+scale = {x, n?: x * (n ?? 2)}
+[scale(5), scale(5, 3), 5.scale, 5.scale(10)].print
+{a, b?, c?: [a, b, c]}(1, 2).print
+# A single list spreads over two or more parameters; builtins are never spread targets.
+d = ["a": 1, "b": 0, "c": 2]
+d.filter({k, v: v > 0}).print
+d.filter({$2 > 0}).keys.print
+[[1, 2], [3, 4]].map(.+).print
+[1, 2, 3].zip([4, 5, 6]).map(.*).sum.print
+[[1, 2], [3, 4]].map({a, b?: [a, b]}).print
+[[1, 2, 3]].map({a, b?: [a, b]}).print
+# `num` and `str` take an optional base: lowercase output, any-case input, big integers.
+["ff".num(16), "FF".num(16), "-101".num(2), "z".num(36), ["1", "10"].num(2)].print
+[255.str(16), (-255).str(2), (2 ** 70).str(16), "7ffffffffffffffff".num(16)].print
+[str(5), str(5, nil), 255.str(16).num(16)].print
+# `sort` takes an optional key.
+["bb", "a", "ccc"].sort({$.len}).print
+#== output
+# [10, 15, 10, 50]
+# [1, 2, nil]
+# ["a": 1, "c": 2]
+# ["a", "c"]
+# [3, 7]
+# 32
+# [[[1, 2], nil], [[3, 4], nil]]
+# [[[1, 2, 3], nil]]
+# [255, 255, -5, 35, [1, 2]]
+# ["ff", "-11111111", "400000000000000000", 147573952589676412927]
+# ["5", "5", 255]
+# ["a", "bb", "ccc"]

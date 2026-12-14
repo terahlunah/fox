@@ -47,6 +47,8 @@ pub enum BinOp {
     BitOr,
     BitAnd,
     BitXor,
+    Shl,
+    Shr,
     Eq,
     Ne,
     Lt,
@@ -73,6 +75,8 @@ impl BinOp {
             BinOp::BitOr => "|",
             BinOp::BitAnd => "&",
             BinOp::BitXor => "^",
+            BinOp::Shl => "<<",
+            BinOp::Shr => ">>",
             BinOp::Eq => "==",
             BinOp::Ne => "!=",
             BinOp::Lt => "<",
@@ -136,6 +140,8 @@ pub enum Target {
 #[derive(Debug)]
 pub struct LambdaDef {
     pub params: Vec<Pattern>,
+    /// How many leading parameters are required; the rest (`name?`) default to nil.
+    pub required: usize,
     pub body: Block,
     /// Set when the lambda is directly assigned to a name; used in traces and hints.
     pub name: Option<Name>,

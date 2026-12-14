@@ -1,0 +1,9 @@
+(1 << 100000000).print
+#== error
+# error: the result of `<<` is too large
+#  --> err_shift_large.fox:1:4
+#   |
+# 1 | (1 << 100000000).print
+#   |  - ^^ --------- num 100000000
+#   |  |
+#   |  num 1

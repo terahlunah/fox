@@ -611,9 +611,12 @@ impl Interp {
         };
         match &**func {
             Func::Builtin(b) => {
-                if args.len() != b.arity {
+                if args.len() < b.required() || args.len() > b.arity {
                     return Err(builtins::arity_diag(b, args.len(), info).into());
                 }
+                // Builtins index their optional parameters unconditionally; a missing one is nil.
+                let mut args = args;
+                args.resize(b.arity, Value::Nil);
                 self.call_builtin(b, args, info)
             }
             Func::User(c) => self.call_user(c, args, info),
@@ -654,30 +657,26 @@ impl Interp {
         (b.f)(self, &ctx, args)
     }
 
-    fn call_user(&mut self, c: &Closure, args: Vec<Value>, info: &CallInfo) -> R {
+    fn call_user(&mut self, c: &Closure, mut args: Vec<Value>, info: &CallInfo) -> R {
         let def = &c.def;
         let name = def.name.as_deref().or(info.callee);
-        if args.len() != def.params.len() {
-            let n = def.params.len();
-            let who = name
-                .map(|n| format!("`{n}`"))
-                .unwrap_or_else(|| "this function".into());
-            let params: Vec<String> = def.params.iter().map(|p| p.to_string()).collect();
-            let mut d = Diag::new(
-                format!(
-                    "{who} takes {n} argument{}, got {}",
-                    if n == 1 { "" } else { "s" },
-                    args.len()
-                ),
-                info.site,
-            )
-            .primary_text(format!("called with {}", args.len()))
-            .hint(format!("parameters: ({})", params.join(", ")));
-            // A lambda written inside the call itself would only overlap the primary span.
-            if !(info.site.start <= def.span.start && def.span.end <= info.site.end) {
-                d = d.label(def.span, "defined here");
+        let (required, max) = (def.required, def.params.len());
+        if args.len() < required || args.len() > max {
+            // One list for several parameters: spread it, so pairs flow into `{k, v: ...}`.
+            let spread = match args.as_slice() {
+                [Value::List(l)] if required >= 2 && (required..=max).contains(&l.len()) => {
+                    Some(l.to_vec())
+                }
+                _ => None,
+            };
+            match spread {
+                Some(items) => args = items,
+                None => {
+                    return Err(self
+                        .user_arity_diag(def, name, args.as_slice(), info)
+                        .into());
+                }
             }
-            return Err(d.into());
         }
         if self.depth >= MAX_DEPTH {
             return Err(Diag::new(
@@ -704,9 +703,54 @@ impl Interp {
         })
     }
 
+    fn user_arity_diag(
+        &self,
+        def: &LambdaDef,
+        name: Option<&str>,
+        args: &[Value],
+        info: &CallInfo,
+    ) -> Diag {
+        let (required, max) = (def.required, def.params.len());
+        let who = name
+            .map(|n| format!("`{n}`"))
+            .unwrap_or_else(|| "this function".into());
+        let count = if required == max {
+            format!("{max} argument{}", if max == 1 { "" } else { "s" })
+        } else {
+            format!("{required} to {max} arguments")
+        };
+        let params: Vec<String> = def
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("{p}{}", if i >= required { "?" } else { "" }))
+            .collect();
+        let mut d = Diag::new(
+            format!("{who} takes {count}, got {}", args.len()),
+            info.site,
+        )
+        .primary_text(format!("called with {}", args.len()))
+        .hint(format!("parameters: ({})", params.join(", ")));
+        if let [Value::List(l)] = args
+            && required >= 2
+        {
+            d = d.hint(format!(
+                "a single list is spread over the parameters only when its length fits; this one has {} element{}",
+                l.len(),
+                if l.len() == 1 { "" } else { "s" }
+            ));
+        }
+        // A lambda written inside the call itself would only overlap the primary span.
+        if !(info.site.start <= def.span.start && def.span.end <= info.site.end) {
+            d = d.label(def.span, "defined here");
+        }
+        d
+    }
+
     fn run_body(&mut self, def: &LambdaDef, args: Vec<Value>, fr: &mut Frame) -> R {
-        for (p, v) in def.params.iter().zip(args) {
-            self.bind(p, v, fr, false)?;
+        let mut args = args.into_iter();
+        for p in &def.params {
+            self.bind(p, args.next().unwrap_or(Value::Nil), fr, false)?;
         }
         let mut last = Value::Nil;
         for s in &def.body.stmts {

@@ -23,7 +23,7 @@
 ["a", "bbbbbbb"].map(.len > 3*2).print
 # `$` inside a leading-dot lambda is the same parameter.
 [1, 2, 3].map(.*$).print
-[5, 3, 4].sortby(.%3).print
+[5, 3, 4].sort(.%3).print
 # An operator without a right operand is a two-argument function.
 [[1, 2, 3].reduce(.+), [2, 3, 4].reduce(.*), [10, 3, 2].reduce(.-)].print
 # A leading-dot lambda ends at the comma, so arguments after it are separate.

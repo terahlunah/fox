@@ -1,0 +1,8 @@
+2 ** 100.print
+#== error
+# error: this value is unused
+#  --> err_print_precedence.fox:1:1
+#   |
+# 1 | 2 ** 100.print
+#   | ^^^^^^^^^^^^^^
+#   = hint: `.print` applies only to `100`, as `.` binds tighter than operators: write `(2 ** 100).print`

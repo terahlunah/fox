@@ -14,14 +14,16 @@ use crate::{
 type PResult<T> = Result<T, Diag>;
 
 // Binding levels, higher binds tighter. Ternary is level 1, `not` 4 (operand: comparisons),
-// negation 13 (operand: `**`).
+// negation 14 (operand: `**`). Shifts sit between `..` and `+`, so `0..1 << 3` is `0..(1 << 3)`.
 const LVL_OR: u8 = 2;
 const LVL_AND: u8 = 3;
 const LVL_CMP: u8 = 5;
 const LVL_COALESCE: u8 = 6;
 const LVL_RANGE: u8 = 10;
-const LVL_ADD: u8 = 11;
-const LVL_POW: u8 = 14;
+const LVL_SHIFT: u8 = 11;
+const LVL_ADD: u8 = 12;
+const LVL_MUL: u8 = 13;
+const LVL_POW: u8 = 15;
 
 pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
     let mut p = Parser {
@@ -81,12 +83,14 @@ fn binop(t: &Tok) -> Option<(BinOp, u8, bool)> {
         Tok::Pipe => (BinOp::BitOr, 7, false),
         Tok::Caret => (BinOp::BitXor, 8, false),
         Tok::Amp => (BinOp::BitAnd, 9, false),
+        Tok::Shl => (BinOp::Shl, LVL_SHIFT, false),
+        Tok::Shr => (BinOp::Shr, LVL_SHIFT, false),
         Tok::Plus => (BinOp::Add, LVL_ADD, false),
         Tok::Minus => (BinOp::Sub, LVL_ADD, false),
-        Tok::Star => (BinOp::Mul, 12, false),
-        Tok::Slash => (BinOp::Div, 12, false),
-        Tok::SlashSlash => (BinOp::FDiv, 12, false),
-        Tok::Percent => (BinOp::Rem, 12, false),
+        Tok::Star => (BinOp::Mul, LVL_MUL, false),
+        Tok::Slash => (BinOp::Div, LVL_MUL, false),
+        Tok::SlashSlash => (BinOp::FDiv, LVL_MUL, false),
+        Tok::Percent => (BinOp::Rem, LVL_MUL, false),
         Tok::StarStar => (BinOp::Pow, LVL_POW, true),
         _ => return None,
     })
@@ -286,6 +290,25 @@ impl Parser<'_> {
             return Ok(());
         }
         let text = &self.src[e.span.start..e.span.end];
+        // `2 ** 100.print` prints only `100`: `.` binds tighter than any operator.
+        let mut last = e;
+        loop {
+            last = match &last.kind {
+                ExprKind::Binary { rhs, .. } => rhs,
+                ExprKind::Ternary(_, _, els) => els,
+                ExprKind::Range { end: Some(end), .. } => end,
+                _ => break,
+            };
+        }
+        let last_text = &self.src[last.span.start..last.span.end];
+        if !std::ptr::eq(last, e)
+            && let Some(recv) = last_text.strip_suffix(".print")
+            && let Some(whole) = text.strip_suffix(".print")
+        {
+            return Err(Diag::new("this value is unused", e.span).hint(format!(
+                "`.print` applies only to `{recv}`, as `.` binds tighter than operators: write `({whole}).print`"
+            )));
+        }
         let hint = if text.contains('\n') {
             "print it with `print(...)` or `....print`".to_string()
         } else {
@@ -391,6 +414,8 @@ impl Parser<'_> {
                     Tok::SlashEq => Some(BinOp::Div),
                     Tok::PipeEq => Some(BinOp::BitOr),
                     Tok::AmpEq => Some(BinOp::BitAnd),
+                    Tok::ShlEq => Some(BinOp::Shl),
+                    Tok::ShrEq => Some(BinOp::Shr),
                     _ => return Ok(e),
                 };
                 let op_span = self.next().span;
@@ -535,22 +560,51 @@ impl Parser<'_> {
     }
 
     /// Lambda header `p, p:` directly after `{`; rewinds and returns `None` if it is not one.
-    fn try_header(&mut self) -> Option<Vec<Pattern>> {
+    /// A name followed by `?` and then `,` or `:` is an optional parameter: that shape cannot be
+    /// an expression, so errors after it are real header errors. Returns the parameters and how
+    /// many of them are required.
+    fn try_header(&mut self) -> PResult<Option<(Vec<Pattern>, usize)>> {
         let save = (self.pos, self.errors.len());
         let mut ps = Vec::new();
+        let mut first_optional: Option<Span> = None;
+        let mut required = 0;
         while let Ok(p) = self.pattern() {
+            let optional = *self.peek() == Tok::Question
+                && matches!(
+                    self.toks.get(self.idx() + 1).map(|t| &t.kind),
+                    Some(Tok::Comma | Tok::Colon)
+                );
+            if optional {
+                let q = self.next().span;
+                if !matches!(p, Pattern::Name(..)) {
+                    return Err(
+                        Diag::new("only a plain name can be optional", p.span().to(q))
+                            .hint("write `name?`, and destructure it inside the body"),
+                    );
+                }
+                first_optional.get_or_insert(p.span());
+            } else if let Some(opt) = first_optional {
+                return Err(Diag::new(
+                    "a required parameter cannot follow an optional one",
+                    p.span(),
+                )
+                .label(opt, "optional parameter")
+                .hint("put the optional parameters (`name?`) last"));
+            } else {
+                required += 1;
+            }
             ps.push(p);
             if self.eat(&Tok::Comma) {
                 continue;
             }
             if self.eat(&Tok::Colon) {
-                return Some(ps);
+                return Ok(Some((ps, required)));
             }
             break;
         }
         self.pos = save.0;
         self.errors.truncate(save.1);
-        None
+        Ok(None)
     }
 
     // ---- expressions ----
@@ -594,7 +648,7 @@ impl Parser<'_> {
                 let inclusive = tok == Tok::DotDotEq;
                 let end = if inclusive || starts_expr(self.peek()) {
                     self.skip_newlines();
-                    Some(Box::new(self.bp(LVL_ADD)?))
+                    Some(Box::new(self.bp(LVL_SHIFT)?))
                 } else {
                     None
                 };
@@ -781,7 +835,12 @@ impl Parser<'_> {
             .hint("loops and `break`/`continue` can only appear as statements")),
             Tok::Else => Err(Diag::new("unexpected 'else'", sp)
                 .primary_text("no `if` to attach to")
-                .hint("`else` must follow the closing `}` of an `if` on the same line")),
+                .hint("`else` must follow the closing `}` of an `if`")),
+            // A range without a start counts from 0: `..5` is `0..5`, and `xs[..k]` slices from the start.
+            Tok::DotDot | Tok::DotDotEq => {
+                let zero = mk(ExprKind::Int(0), sp);
+                self.infix(zero, LVL_RANGE)
+            }
             _ => Err(self.expected("an expression")),
         }
     }
@@ -1003,12 +1062,14 @@ impl Parser<'_> {
     fn finish_lambda(
         &mut self,
         params: Vec<Pattern>,
+        required: usize,
         stmts: Vec<Expr>,
         span: Span,
         frame: LFrame,
     ) -> Expr {
         let def = LambdaDef {
             params,
+            required,
             body: Block { stmts, span },
             name: None,
             uses: frame.uses,
@@ -1028,7 +1089,24 @@ impl Parser<'_> {
         let saved_nl = std::mem::replace(&mut self.nl_depth, 0);
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         self.skip_newlines();
-        let header = self.try_header();
+        let header = match self.try_header() {
+            Ok(h) => h,
+            Err(e) => {
+                self.nl_depth = saved_nl;
+                self.loop_depth = saved_loop;
+                // Skip the rest of the lambda so its closing `}` is not reported again.
+                let mut depth = 1;
+                while depth > 0 && self.toks[self.pos].kind != Tok::Eof {
+                    match self.toks[self.pos].kind {
+                        Tok::LBrace => depth += 1,
+                        Tok::RBrace => depth -= 1,
+                        _ => {}
+                    }
+                    self.pos += 1;
+                }
+                return Err(e);
+            }
+        };
         self.frames.push(LFrame {
             explicit: header.is_some(),
             max_param: 0,
@@ -1040,11 +1118,15 @@ impl Parser<'_> {
         self.loop_depth = saved_loop;
         let close = self.expect_closer(Tok::RBrace, open, "{", "}", false)?;
         let span = open.to(close);
-        let params = match header {
-            Some(ps) => ps,
-            None => self.implicit_params(frame.max_param, span),
+        let (params, required) = match header {
+            Some(h) => h,
+            None => {
+                let ps = self.implicit_params(frame.max_param, span);
+                let n = ps.len();
+                (ps, n)
+            }
         };
-        Ok(self.finish_lambda(params, stmts, span, frame))
+        Ok(self.finish_lambda(params, required, stmts, span, frame))
     }
 
     /// `.ints.sum`, `.[1]`, `.*2`, `.len > 3`, `.+`: a lambda over `$` covering a postfix chain and at
@@ -1084,7 +1166,8 @@ impl Parser<'_> {
             );
         }
         let params = self.implicit_params(frame.max_param, dot_span);
-        Ok(self.finish_lambda(params, vec![body], span, frame))
+        let required = params.len();
+        Ok(self.finish_lambda(params, required, vec![body], span, frame))
     }
 
     fn dot_lambda_body(&mut self, dot_idx: usize, dot_span: Span) -> PResult<(Expr, Span)> {
@@ -1142,6 +1225,15 @@ impl Parser<'_> {
         let cond = self.expr()?;
         let then = self.block_after("if")?;
         let mut end = then.span;
+        // `else` may start the next line: `}` newline `else` is a common style, and a line
+        // starting with `else` has no other meaning.
+        let mut i = self.pos;
+        while self.toks[i].kind == Tok::Newline {
+            i += 1;
+        }
+        if self.toks[i].kind == Tok::Else {
+            self.pos = i;
+        }
         let els = if *self.peek() == Tok::Else {
             self.next();
             let e = if *self.peek() == Tok::If {

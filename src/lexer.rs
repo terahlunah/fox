@@ -63,6 +63,8 @@ pub enum Tok {
     SlashEq,
     PipeEq,
     AmpEq,
+    ShlEq,
+    ShrEq,
     Plus,
     Minus,
     Star,
@@ -73,6 +75,8 @@ pub enum Tok {
     Pipe,
     Amp,
     Caret,
+    Shl,
+    Shr,
     EqEq,
     NotEq,
     Lt,
@@ -131,6 +135,8 @@ impl Tok {
             Tok::SlashEq => sym("/="),
             Tok::PipeEq => sym("|="),
             Tok::AmpEq => sym("&="),
+            Tok::ShlEq => sym("<<="),
+            Tok::ShrEq => sym(">>="),
             Tok::Plus => sym("+"),
             Tok::Minus => sym("-"),
             Tok::Star => sym("*"),
@@ -141,6 +147,8 @@ impl Tok {
             Tok::Pipe => sym("|"),
             Tok::Amp => sym("&"),
             Tok::Caret => sym("^"),
+            Tok::Shl => sym("<<"),
+            Tok::Shr => sym(">>"),
             Tok::EqEq => sym("=="),
             Tok::NotEq => sym("!="),
             Tok::Lt => sym("<"),
@@ -408,14 +416,18 @@ impl Lexer<'_> {
                     }
                 }
                 '<' => {
-                    if self.eat('=') {
+                    if self.eat('<') {
+                        if self.eat('=') { Tok::ShlEq } else { Tok::Shl }
+                    } else if self.eat('=') {
                         Tok::Le
                     } else {
                         Tok::Lt
                     }
                 }
                 '>' => {
-                    if self.eat('=') {
+                    if self.eat('>') {
+                        if self.eat('=') { Tok::ShrEq } else { Tok::Shr }
+                    } else if self.eat('=') {
                         Tok::Ge
                     } else {
                         Tok::Gt
@@ -657,7 +669,7 @@ mod tests {
     #[test]
     fn operators_are_greedy() {
         assert_eq!(
-            kinds("** // ?? ..= != <= >= |= @["),
+            kinds("** // ?? ..= != <= >= |= << >> <<= >>= @["),
             [
                 Tok::StarStar,
                 Tok::SlashSlash,
@@ -667,6 +679,10 @@ mod tests {
                 Tok::Le,
                 Tok::Ge,
                 Tok::PipeEq,
+                Tok::Shl,
+                Tok::Shr,
+                Tok::ShlEq,
+                Tok::ShrEq,
                 Tok::AtBracket,
                 Tok::Eof
             ]

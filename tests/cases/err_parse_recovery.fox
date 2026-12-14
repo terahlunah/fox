@@ -55,7 +55,7 @@ fine.print
 #   |
 # 8 | else { 2 }
 #   | ^^^^ no `if` to attach to
-#   = hint: `else` must follow the closing `}` of an `if` on the same line
+#   = hint: `else` must follow the closing `}` of an `if`
 # error: `break` outside of a loop
 #  --> err_parse_recovery.fox:9:1
 #   |

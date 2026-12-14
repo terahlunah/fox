@@ -1,17 +1,15 @@
-//! `map filter reduce fold sum prod min max count any all find sort sortby rev take drop flat
+//! `map filter reduce fold sum prod min max count any all find sort rev rot take drop flat
 //! len enum zip step transpose windows chunks idx del ins`
 
 use std::{cmp::Ordering, rc::Rc};
 
-use indexmap::{IndexMap, IndexSet};
-
-use super::{Builtin, Ctx, finite_arg, func_arg, int_arg, iter_arg};
+use super::{Builtin, Ctx, finite_arg, func_arg, int_arg, iter_arg, rebuilt};
 use crate::{
     ast::BinOp,
     diag::Diag,
     eval::{Flow, Interp, R},
     ops,
-    value::{Dict, RangeVal, Value},
+    value::{RangeVal, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
@@ -30,8 +28,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"filter(xs: iter, f: x → bool) → list | dict"#,
-        doc: r#"The elements for which `f(x)` is true. A dict gives a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error."#,
+        sig: r#"filter(xs: iter, f: x → bool) → list | str | set | dict"#,
+        doc: r#"The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error."#,
         example: r#"[1, 5, 2, 7].filter(.>2)  # [5, 7]"#,
         f: filter,
     },
@@ -77,21 +75,21 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "min",
-        params: "xs",
-        arity: 1,
+        params: "xs, f?",
+        arity: 2,
         lift: false,
-        sig: r#"min(xs: iter) → any"#,
-        doc: r#"The smallest element (numbers, strings and lists of those compare); an empty sequence is an error."#,
-        example: r#"[3, 1, 2].min  # 1"#,
+        sig: r#"min(xs: iter, f?: x → any) → any"#,
+        doc: r#"The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error."#,
+        example: r#"["bb", "a", "ccc"].min(.len)  # "a""#,
         f: min,
     },
     Builtin {
         name: "max",
-        params: "xs",
-        arity: 1,
+        params: "xs, f?",
+        arity: 2,
         lift: false,
-        sig: r#"max(xs: iter) → any"#,
-        doc: r#"The largest element; an empty sequence is an error."#,
+        sig: r#"max(xs: iter, f?: x → any) → any"#,
+        doc: r#"The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error."#,
         example: r#"["b", "c", "a"].max  # "c""#,
         f: max,
     },
@@ -137,41 +135,41 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "sort",
-        params: "xs",
-        arity: 1,
-        lift: false,
-        sig: r#"sort(xs: iter) → list | dict | set"#,
-        doc: r#"Stable ascending sort. A dict gives a dict ordered by key (default kept), a set gives a set, anything else a list. Mixed types are an error."#,
-        example: r#"[3, 1, 2].sort  # [1, 2, 3]"#,
-        f: sort,
-    },
-    Builtin {
-        name: "sortby",
-        params: "xs, f",
+        params: "xs, f?",
         arity: 2,
         lift: false,
-        sig: r#"sortby(xs: iter, f: x → any) → list | dict | set"#,
-        doc: r#"Stable sort by the key `f(x)`; result kind as for `sort`. On a dict `f` gets the `[k, v]` pair."#,
-        example: r#"["bb", "a", "ccc"].sortby(.len)  # ["a", "bb", "ccc"]"#,
-        f: sortby,
+        sig: r#"sort(xs: iter, f?: x → any) → list | str | set | dict"#,
+        doc: r#"Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict ordered by key (default kept), anything else a list. Mixed types are an error."#,
+        example: r#"["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]"#,
+        f: sort,
     },
     Builtin {
         name: "rev",
         params: "xs",
         arity: 1,
         lift: false,
-        sig: r#"rev(xs: iter) → list | str | range | dict"#,
-        doc: r#"Reverses a sequence: a str gives a str, a range gives a range (counting down), a dict a dict, anything else a list."#,
+        sig: r#"rev(xs: iter) → list | str | set | range | dict"#,
+        doc: r#"Reverses a sequence: a str gives a str, a set a set, a range a range (counting down), a dict a dict, anything else a list."#,
         example: r#"[1, 2, 3].rev  # [3, 2, 1]"#,
         f: rev,
+    },
+    Builtin {
+        name: "rot",
+        params: "xs, k",
+        arity: 2,
+        lift: false,
+        sig: r#"rot(xs: list | str, k: num) → list | str"#,
+        doc: r#"Rotates left by `k`: the element at index `k` becomes the first. A negative `k` rotates right (`rot(-1)` moves the last element to the front); `k` wraps around the length. A str gives a str."#,
+        example: r#"[1, 2, 3, 4, 5].rot(2)  # [3, 4, 5, 1, 2]"#,
+        f: rot,
     },
     Builtin {
         name: "take",
         params: "xs, n",
         arity: 2,
         lift: false,
-        sig: r#"take(xs: iter, n: num) → list | str | dict"#,
-        doc: r#"The first `n` elements (a str gives a str, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error."#,
+        sig: r#"take(xs: iter, n: num) → list | str | set | dict"#,
+        doc: r#"The first `n` elements (a str gives a str, a set a set, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error."#,
         example: r#"(1..).take(3)  # [1, 2, 3]"#,
         f: take,
     },
@@ -180,8 +178,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, n",
         arity: 2,
         lift: false,
-        sig: r#"drop(xs: iter, n: num) → list | str | range | dict"#,
-        doc: r#"All but the first `n` elements (a str gives a str, a range stays a range, a dict a dict)."#,
+        sig: r#"drop(xs: iter, n: num) → list | str | set | range | dict"#,
+        doc: r#"All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict)."#,
         example: r#"[1, 2, 3, 4].drop(2)  # [3, 4]"#,
         f: drop,
     },
@@ -384,27 +382,42 @@ fn incomparable(c: &Ctx, x: &Value, y: &Value) -> Flow {
     .into()
 }
 
-fn extreme(c: &Ctx, a: &[Value], want: Ordering) -> R {
-    let mut best: Option<Value> = None;
+/// The element with the extreme key (the element itself without `f`); the first one on ties.
+fn extreme(it: &mut Interp, c: &Ctx, a: &[Value], want: Ordering) -> R {
+    let f = optional_fn(c, a, 1)?;
+    let mut best: Option<(Value, Value)> = None;
     for x in finite_arg(c, a, 0)? {
+        let key = match f {
+            Some(f) => it.call_cb(f, vec![x.clone()], c)?,
+            None => x.clone(),
+        };
         best = Some(match best {
-            None => x,
-            Some(b) => match x.compare(&b) {
-                Some(o) if o == want => x,
+            None => (key, x),
+            Some(b) => match key.compare(&b.0) {
+                Some(o) if o == want => (key, x),
                 Some(_) => b,
-                None => return Err(incomparable(c, &x, &b)),
+                None => return Err(incomparable(c, &key, &b.0)),
             },
         });
     }
-    best.ok_or_else(|| c.err("empty sequence has no element to pick"))
+    best.map(|(_, x)| x)
+        .ok_or_else(|| c.err("empty sequence has no element to pick"))
 }
 
-fn min(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    extreme(c, &a, Ordering::Less)
+/// A function argument that may be omitted (nil).
+fn optional_fn<'a>(c: &Ctx, a: &'a [Value], i: usize) -> Result<Option<&'a Value>, Flow> {
+    match &a[i] {
+        Value::Nil => Ok(None),
+        _ => func_arg(c, a, i).map(Some),
+    }
 }
 
-fn max(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    extreme(c, &a, Ordering::Greater)
+fn min(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    extreme(it, c, &a, Ordering::Less)
+}
+
+fn max(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    extreme(it, c, &a, Ordering::Greater)
 }
 
 fn count(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
@@ -476,63 +489,24 @@ fn merge_sort<T: Clone>(
     Ok(out)
 }
 
-/// Rebuilds the container kind of `src` from kept or reordered elements: a dict (elements are
-/// its `[k, v]` pairs, default kept) stays a dict, everything else is a list.
-fn rebuilt(src: &Value, items: Vec<Value>) -> Value {
-    match src {
-        Value::Dict(d) => {
-            let map: IndexMap<Value, Value> = items
-                .into_iter()
-                .filter_map(|p| match p {
-                    Value::List(kv) if kv.len() == 2 => Some((kv[0].clone(), kv[1].clone())),
-                    _ => None,
-                })
-                .collect();
-            Value::Dict(Rc::new(Dict {
-                map,
-                default: d.default.clone(),
-            }))
-        }
-        _ => Value::list(items),
-    }
-}
-
-/// Like `rebuilt`, and a set stays a set.
-fn sorted_as(src: &Value, items: Vec<Value>) -> Value {
-    match src {
-        Value::Set(_) => Value::Set(Rc::new(items.into_iter().collect::<IndexSet<_>>())),
-        _ => rebuilt(src, items),
-    }
-}
-
-/// `sort` orders a dict by key alone; the pairs would compare the same (keys are unique) but an
-/// error would name lists instead of the keys' types.
-fn sort(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let items: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+/// Without a key function a dict is ordered by key alone: the pairs would compare the same
+/// (keys are unique) but an error would name lists instead of the keys' types.
+fn sort(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = optional_fn(c, &a, 1)?;
     let is_dict = matches!(a[0], Value::Dict(_));
-    let sorted = merge_sort(items, &mut |x, y| {
-        let (x, y) = match (is_dict, x, y) {
-            (true, Value::List(p), Value::List(q)) => (&p[0], &q[0]),
-            _ => (x, y),
-        };
-        x.compare(y).ok_or_else(|| incomparable(c, x, y))
-    })?;
-    Ok(sorted_as(&a[0], sorted))
-}
-
-fn sortby(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let f = func_arg(c, &a, 1)?;
     let mut keyed = Vec::new();
     for x in finite_arg(c, &a, 0)? {
-        keyed.push((it.call_cb(f, vec![x.clone()], c)?, x));
+        let key = match (f, &x) {
+            (Some(f), _) => it.call_cb(f, vec![x.clone()], c)?,
+            (None, Value::List(p)) if is_dict => p[0].clone(),
+            (None, _) => x.clone(),
+        };
+        keyed.push((key, x));
     }
     let sorted = merge_sort(keyed, &mut |x, y| {
         x.0.compare(&y.0).ok_or_else(|| incomparable(c, &x.0, &y.0))
     })?;
-    Ok(sorted_as(
-        &a[0],
-        sorted.into_iter().map(|(_, x)| x).collect(),
-    ))
+    Ok(rebuilt(&a[0], sorted.into_iter().map(|(_, x)| x).collect()))
 }
 
 fn rev(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
@@ -550,6 +524,29 @@ fn rev(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     }
 }
 
+fn rot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let k = |len: usize| -> Result<usize, Flow> {
+        let k = int_arg(c, &a, 1)?;
+        // rem_euclid maps a negative k to the equivalent left rotation.
+        Ok(k.rem_euclid(len.max(1) as i64) as usize)
+    };
+    match &a[0] {
+        Value::Str(s) => {
+            let mut v: Vec<char> = s.chars().collect();
+            let n = k(v.len())?;
+            v.rotate_left(n);
+            Ok(Value::str(v.into_iter().collect::<String>()))
+        }
+        Value::List(l) => {
+            let mut v: Vec<Value> = l.iter().cloned().collect();
+            let n = k(v.len())?;
+            v.rotate_left(n);
+            Ok(Value::list(v))
+        }
+        v => Err(c.arg_err(0, "a list or str", v)),
+    }
+}
+
 fn count_arg(c: &Ctx, a: &[Value]) -> Result<usize, Flow> {
     let n = int_arg(c, a, 1)?;
     usize::try_from(n).map_err(|_| c.arg_err(1, "a non-negative count", &a[1]))
@@ -557,11 +554,7 @@ fn count_arg(c: &Ctx, a: &[Value]) -> Result<usize, Flow> {
 
 fn take(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let n = count_arg(c, &a)?;
-    let xs = iter_arg(c, &a, 0)?.take(n);
-    Ok(match &a[0] {
-        Value::Str(_) => Value::str(xs.map(|v| v.display()).collect::<String>()),
-        _ => rebuilt(&a[0], xs.collect()),
-    })
+    Ok(rebuilt(&a[0], iter_arg(c, &a, 0)?.take(n).collect()))
 }
 
 fn drop(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
@@ -575,7 +568,6 @@ fn drop(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
                 ..(**r).clone()
             })))
         }
-        Value::Str(s) => Ok(Value::str(s.chars().skip(n).collect::<String>())),
         _ => Ok(rebuilt(&a[0], finite_arg(c, &a, 0)?.skip(n).collect())),
     }
 }

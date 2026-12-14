@@ -21,15 +21,17 @@ use crate::{
     diag::{Diag, Span},
     eval::{CallInfo, Flow, Interp, R},
     ops::OpErr,
-    value::{ValIter, Value},
+    value::{Dict, ValIter, Value},
 };
 
 pub type BuiltinFn = fn(&mut Interp, &Ctx, Vec<Value>) -> R;
 
 pub struct Builtin {
     pub name: &'static str,
-    /// Parameter names for usage hints; the first one is the method receiver.
+    /// Parameter names for usage hints; the first one is the method receiver. Optional trailing
+    /// parameters end in `?` (`sort(xs, f?)`) and arrive as nil when omitted.
     pub params: &'static str,
+    /// The most arguments it takes: the number of `params`.
     pub arity: usize,
     /// When the first argument is a list, the call maps over it (recursively through nested
     /// lists) instead of running `f`. Handled once in `Interp::call`; `f` only sees scalars.
@@ -41,6 +43,12 @@ pub struct Builtin {
     /// One line of Fox ending in `# result`; the docs test evaluates it and compares.
     pub example: &'static str,
     pub f: BuiltinFn,
+}
+
+impl Builtin {
+    pub fn required(&self) -> usize {
+        self.arity - self.params.matches('?').count()
+    }
 }
 
 /// What a builtin knows about its call site, for error spans.
@@ -134,19 +142,47 @@ pub fn all() -> impl Iterator<Item = &'static Builtin> {
 }
 
 pub fn arity_diag(b: &Builtin, got: usize, info: &CallInfo) -> Diag {
-    let plural = if b.arity == 1 { "" } else { "s" };
+    let count = if b.required() == b.arity {
+        format!(
+            "{} argument{}",
+            b.arity,
+            if b.arity == 1 { "" } else { "s" }
+        )
+    } else {
+        format!("{} to {} arguments", b.required(), b.arity)
+    };
     let mut hint = format!("usage: `{}({})`", b.name, b.params);
     if let Some((recv, rest)) = b.params.split_once(", ") {
         hint.push_str(&format!(", or `{recv}.{}({rest})`", b.name));
     } else if b.arity == 1 {
         hint.push_str(&format!(", or `{}.{}`", b.params, b.name));
     }
-    Diag::new(
-        format!("`{}` takes {} argument{plural}, got {got}", b.name, b.arity),
-        info.site,
-    )
-    .primary_text(format!("called with {got}"))
-    .hint(hint)
+    Diag::new(format!("`{}` takes {count}, got {got}", b.name), info.site)
+        .primary_text(format!("called with {got}"))
+        .hint(hint)
+}
+
+/// Rebuilds the container kind of `src` from kept or reordered elements: a dict (elements are
+/// its `[k, v]` pairs, default kept), a set or a str stays what it is; everything else is a list.
+pub fn rebuilt(src: &Value, items: Vec<Value>) -> Value {
+    match src {
+        Value::Dict(d) => {
+            let map = items
+                .into_iter()
+                .filter_map(|p| match p {
+                    Value::List(kv) if kv.len() == 2 => Some((kv[0].clone(), kv[1].clone())),
+                    _ => None,
+                })
+                .collect();
+            Value::Dict(Rc::new(Dict {
+                map,
+                default: d.default.clone(),
+            }))
+        }
+        Value::Set(_) => Value::Set(Rc::new(items.into_iter().collect())),
+        Value::Str(_) => Value::str(items.iter().map(|v| v.display()).collect::<String>()),
+        _ => Value::list(items),
+    }
 }
 
 // ---- argument helpers ----

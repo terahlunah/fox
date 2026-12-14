@@ -1,0 +1,17 @@
+f = {a?, b: a}
+g = {[a, b]?: a}
+#== error
+# error: a required parameter cannot follow an optional one
+#  --> err_optional_params.fox:1:10
+#   |
+# 1 | f = {a?, b: a}
+#   |      -   ^
+#   |      |
+#   |      optional parameter
+#   = hint: put the optional parameters (`name?`) last
+# error: only a plain name can be optional
+#  --> err_optional_params.fox:2:6
+#   |
+# 2 | g = {[a, b]?: a}
+#   |      ^^^^^^^
+#   = hint: write `name?`, and destructure it inside the body

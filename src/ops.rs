@@ -22,7 +22,8 @@ pub enum OpErr {
     Other(String, Option<String>),
 }
 
-/// Bit-size cap on `**` results (4 MiB): a typo like `2 ** 10 ** 10` must fail, not exhaust memory.
+/// Bit-size cap on `**` and `<<` results (4 MiB): a typo like `2 ** 10 ** 10` must fail, not
+/// exhaust memory.
 const MAX_POW_BITS: u64 = 1 << 25;
 
 fn types(op: BinOp, a: &Value, b: &Value) -> OpErr {
@@ -73,7 +74,9 @@ pub fn binary(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
         | BinOp::Div
         | BinOp::FDiv
         | BinOp::Rem
-        | BinOp::Pow => arith(op, a, b),
+        | BinOp::Pow
+        | BinOp::Shl
+        | BinOp::Shr => arith(op, a, b),
         BinOp::BitOr | BinOp::BitAnd | BinOp::BitXor => bitwise(op, a, b),
         BinOp::Eq => Ok(Value::Bool(a == b)),
         BinOp::Ne => Ok(Value::Bool(a != b)),
@@ -186,6 +189,16 @@ fn int_arith(op: BinOp, x: i64, y: i64) -> Result<Value, OpErr> {
             })
         }
         BinOp::Pow => u32::try_from(y).ok().and_then(|e| x.checked_pow(e)),
+        BinOp::Shl | BinOp::Shr if y < 0 => return Err(negative_shift()),
+        // Arithmetic shift: a distance past the width leaves only the sign.
+        BinOp::Shr => Some(x >> y.min(63)),
+        // Shifting back recovers `x` only when no bit fell off the top.
+        BinOp::Shl if x == 0 => Some(0),
+        BinOp::Shl => u32::try_from(y)
+            .ok()
+            .filter(|&y| y < 64)
+            .map(|y| x.wrapping_shl(y))
+            .filter(|r| r >> y == x),
         _ => unreachable!(),
     };
     match r {
@@ -213,8 +226,32 @@ fn big_arith(op: BinOp, x: &BigInt, y: &BigInt) -> Result<Value, OpErr> {
             );
         }
         BinOp::Pow => return big_pow(x, y),
+        BinOp::Shl | BinOp::Shr if y.sign() == Sign::Minus => return Err(negative_shift()),
+        BinOp::Shl if x.is_zero() => BigInt::ZERO,
+        BinOp::Shl => {
+            let bits = y.to_u64().and_then(|n| n.checked_add(x.bits()));
+            match (y.to_usize(), bits) {
+                (Some(n), Some(bits)) if bits <= MAX_POW_BITS => x << n,
+                _ => {
+                    return Err(OpErr::Other("the result of `<<` is too large".into(), None));
+                }
+            }
+        }
+        // A distance beyond usize shifts out every bit; `>>` rounds toward negative infinity.
+        BinOp::Shr => match y.to_usize() {
+            Some(n) => x >> n,
+            None if x.sign() == Sign::Minus => BigInt::from(-1),
+            None => BigInt::ZERO,
+        },
         _ => unreachable!(),
     }))
+}
+
+fn negative_shift() -> OpErr {
+    OpErr::Other(
+        "negative shift amount".into(),
+        Some("shift distances must be 0 or more; use the opposite shift instead".into()),
+    )
 }
 
 fn big_pow(base: &BigInt, exp: &BigInt) -> Result<Value, OpErr> {
@@ -246,6 +283,12 @@ fn big_pow(base: &BigInt, exp: &BigInt) -> Result<Value, OpErr> {
 }
 
 fn float_arith(op: BinOp, x: f64, y: f64) -> Result<Value, OpErr> {
+    if matches!(op, BinOp::Shl | BinOp::Shr) {
+        return Err(OpErr::Other(
+            format!("`{}` needs integers", op.symbol()),
+            Some("`floor` or `round` a float first".into()),
+        ));
+    }
     if y == 0.0 && matches!(op, BinOp::Div | BinOp::FDiv | BinOp::Rem) {
         return Err(OpErr::Other("division by zero".into(), None));
     }

@@ -1,0 +1,7 @@
+"12".num(2).print
+#== error
+# error: `num` expects a str of base-2 digits, found str
+#  --> err_num_base_digits.fox:1:1
+#   |
+# 1 | "12".num(2).print
+#   | ^^^^ str "12"

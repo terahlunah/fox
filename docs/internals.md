@@ -50,6 +50,7 @@ and stores the result; the borrow is dropped around the call because the body re
 ## Builtins (`builtins/`)
 
 Each builtin is a `Builtin { name, params, arity, lift, sig, doc, example, f }` value (`sig`, `doc` and `example` are editor/spec documentation; `builtins/docs.rs` generates the JSON and the spec section from them, and a test runs every example), so `f(x)` and `x.f` are the same call.
+Optional trailing parameters are marked `?` in `params` (`Builtin::required` counts the rest); `Interp::call` checks the argument count against that range and pads the missing ones with nil. User lambdas record `LambdaDef::required` the same way, and `call_user` spreads a lone list argument over the parameters (only where the call would otherwise be an arity error).
 `lift` is handled once in `Interp::call_builtin`: a list first argument maps the builtin over its elements (recursively), so builtin functions only see scalars there.
 `Ctx` gives them the call site and argument expressions for error spans; callbacks into Fox
 functions go through `Interp::call_cb`. Errors from calls carry a trace (`Diag::trace`), pushed

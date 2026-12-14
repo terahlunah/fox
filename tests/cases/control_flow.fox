@@ -38,6 +38,17 @@ y |= [2]
 z = @[1, 2, 3]
 z &= @[2, 3, 4]
 [x, y, z].print
+# `else` may start the line after the closing brace.
+x = 5
+if x > 9 {
+  "big".print
+}
+else if x > 3 {
+  "mid".print
+}
+else {
+  "small".print
+}
 #== output
 # [[0, 0], [2, 0], [2, 1], [3, 0], [3, 1], [3, 3]]
 # 6
@@ -45,3 +56,4 @@ z &= @[2, 3, 4]
 # [nil, 1]
 # [3, 1, "h", "i", "x1", "y2", 1, 3]
 # [4, [1, 2], @[2, 3]]
+# mid

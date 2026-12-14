@@ -61,7 +61,7 @@ function maskLine(line) {
 const maskText = (text) => text.split('\n').map(maskLine).join('\n');
 
 // Longest alternatives first so `..=` is not read as `..` and `==` not as `=`.
-const TOKEN_RE = /\$\$|\$\d+|\$|@\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|==|!=|<=|>=|[-+*\/|&]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
+const TOKEN_RE = /\$\$|\$\d+|\$|@\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|==|!=|<<=|>>=|<<|>>|<=|>=|[-+*\/|&]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
 
 /** The token covering `col` (0-based) in `line`: `{text, start, end, kind}` or null. */
 function tokenAt(line, col) {
@@ -102,14 +102,14 @@ function scanIdentifiers(text) {
     .forEach((line, ln) => {
       const add = (names, kind) => names.forEach((name) => found.push({ name, line: ln, kind }));
       let m;
-      const assign = /(?:^|;)\s*([A-Za-z_]\w*)\s*(?:\*\*|\/\/|[-+*\/%|&^])?=(?!=)/g;
+      const assign = /(?:^|;)\s*([A-Za-z_]\w*)\s*(?:\*\*|\/\/|<<|>>|[-+*\/%|&^])?=(?!=)/g;
       while ((m = assign.exec(line)) !== null) add([m[1]], 'assign');
       const destructure = /(?:^|;)\s*\[([^\]=]*)\]\s*=(?!=)/g;
       while ((m = destructure.exec(line)) !== null) add(identsIn(m[1]), 'assign');
       const loop = /\bfor\s+(.+?)\s+in\b/g;
       while ((m = loop.exec(line)) !== null) add(identsIn(m[1]), 'assign');
       // Only a header-looking prefix counts, so `{ c ? a : b` in a block is not a parameter list.
-      const header = /\{\s*([\w\s,\[\]]*?)\s*:/g;
+      const header = /\{\s*([\w\s,\[\]?]*?)\s*:/g;
       while ((m = header.exec(line)) !== null) add(identsIn(m[1]), 'param');
     });
   return found;

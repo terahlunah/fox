@@ -1,0 +1,7 @@
+"12".num(40).print
+#== error
+# error: `num` expects a base from 2 to 36, found num
+#  --> err_num_base.fox:1:10
+#   |
+# 1 | "12".num(40).print
+#   |          ^^ num 40

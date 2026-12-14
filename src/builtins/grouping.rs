@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use indexmap::{IndexMap, IndexSet};
 
-use super::{Builtin, Ctx, finite_arg, func_arg};
+use super::{Builtin, Ctx, finite_arg, func_arg, rebuilt};
 use crate::{
     eval::{Interp, R},
     value::{Dict, Value},
@@ -36,8 +36,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs",
         arity: 1,
         lift: false,
-        sig: r#"uniq(xs: iter) → list"#,
-        doc: r#"The elements without duplicates, first occurrences in order."#,
+        sig: r#"uniq(xs: iter) → list | str | set | dict"#,
+        doc: r#"The elements without duplicates, first occurrences in order. A str gives a str; a set and a dict have none to remove."#,
         example: r#"[1, 2, 1, 3].uniq  # [1, 2, 3]"#,
         f: uniq,
     },
@@ -77,5 +77,5 @@ fn freq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 fn uniq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let seen: IndexSet<Value> = finite_arg(c, &a, 0)?.collect();
-    Ok(Value::list(seen.into_iter().collect()))
+    Ok(rebuilt(&a[0], seen.into_iter().collect()))
 }

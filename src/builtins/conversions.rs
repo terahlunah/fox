@@ -5,31 +5,31 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use num_bigint::BigInt;
 
-use super::{Builtin, Ctx, finite_arg, parsing::scan_ints};
+use super::{Builtin, Ctx, finite_arg, int_arg, parsing::scan_ints};
 use crate::{
     diag::Diag,
-    eval::{Interp, R},
+    eval::{Flow, Interp, R},
     value::{Dict, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "str",
-        params: "x",
-        arity: 1,
+        params: "x, base?",
+        arity: 2,
         lift: false,
-        sig: r#"str(x: any) → str"#,
-        doc: r#"Converts to a str as `print` shows it (strings raw, other values as literals)."#,
+        sig: r#"str(x: any, base?: num) → str"#,
+        doc: r#"Converts to a str as `print` shows it (strings raw, other values as literals). With `base` (2 to 36), `x` must be an integer and is written in that base with lowercase digits and a `-` for negatives."#,
         example: r#"[1, "a"].str  # "[1, \"a\"]""#,
         f: to_str,
     },
     Builtin {
         name: "num",
-        params: "x",
-        arity: 1,
+        params: "x, base?",
+        arity: 2,
         lift: true,
-        sig: r#"num(x: str | num) → num"#,
-        doc: r#"Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text."#,
+        sig: r#"num(x: str | num, base?: num) → num"#,
+        doc: r#"Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. With `base` (2 to 36), `x` must be a str of digits in that base (any case, optional leading `-`), parsed as an integer of any size."#,
         example: r#""42".num  # 42"#,
         f: to_num,
     },
@@ -75,7 +75,24 @@ pub const BUILTINS: &[Builtin] = &[
     },
 ];
 
-fn to_str(_: &mut Interp, _: &Ctx, a: Vec<Value>) -> R {
+/// The `base` argument, `None` when omitted.
+fn base_arg(c: &Ctx, a: &[Value]) -> Result<Option<u32>, Flow> {
+    if matches!(a[1], Value::Nil) {
+        return Ok(None);
+    }
+    match int_arg(c, a, 1)? {
+        n @ 2..=36 => Ok(Some(n as u32)),
+        _ => Err(c.arg_err(1, "a base from 2 to 36", &a[1])),
+    }
+}
+
+fn to_str(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    if let Some(base) = base_arg(c, &a)? {
+        return match a[0].to_bigint() {
+            Some(n) => Ok(Value::str(n.to_str_radix(base))),
+            None => Err(c.arg_err(0, "an integer when a base is given", &a[0])),
+        };
+    }
     Ok(match &a[0] {
         Value::Str(_) => a[0].clone(),
         v => Value::str(v.display()),
@@ -97,7 +114,30 @@ fn parse_num(s: &str) -> Option<Value> {
     })
 }
 
+/// An integer written in `base`: digits of any case, an optional leading `-`, no other characters.
+fn parse_radix(s: &str, base: u32) -> Option<Value> {
+    let s = s.trim();
+    let digits = s.strip_prefix('-').unwrap_or(s);
+    if digits.is_empty() || !digits.chars().all(|ch| ch.is_digit(base)) {
+        return None;
+    }
+    match i64::from_str_radix(s, base) {
+        Ok(n) => Some(Value::Int(n)),
+        Err(_) => {
+            let n = BigInt::parse_bytes(digits.as_bytes(), base)?;
+            Some(Value::big(if s.starts_with('-') { -n } else { n }))
+        }
+    }
+}
+
 fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    if let Some(base) = base_arg(c, &a)? {
+        let Value::Str(s) = &a[0] else {
+            return Err(c.arg_err(0, "a str when a base is given", &a[0]));
+        };
+        return parse_radix(s, base)
+            .ok_or_else(|| c.arg_err(0, &format!("a str of base-{base} digits"), &a[0]));
+    }
     match &a[0] {
         Value::Int(_) | Value::Big(_) | Value::Float(_) => Ok(a[0].clone()),
         Value::Str(s) => parse_num(s).ok_or_else(|| {

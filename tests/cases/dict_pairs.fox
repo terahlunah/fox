@@ -9,7 +9,7 @@ d.enum.print
 d.zip(1..).print
 d.fold(0, {acc, [_, v]: acc + v}).print
 d.reduce({a, b: a | b}).print
-d.sortby({[_, v]: v}).print
+d.sort({[_, v]: v}).print
 # `in`, indexing, keys, vals and idx stay key- and value-based.
 ["a" in d, ["a", 1] in d, d["c"], d.idx(2), d.keys, d.vals].print
 # Builtins that keep or reorder elements give a dict back, and keep its default.
@@ -21,7 +21,7 @@ d.drop(1).print
 w = [:0]
 w["y"] = 5
 w["x"] = 7
-w.sortby({[_, v]: -v}).print
+w.sort({[_, v]: -v}).print
 w.filter({[k, _]: k == "y"})["zz"].print
 w.rev["zz"].print
 w.take(1)["zz"].print

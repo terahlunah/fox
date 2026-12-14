@@ -1,7 +1,8 @@
-//! `ortho ring`
+//! `ortho ring plot`
 
-use super::{Builtin, Ctx};
+use super::{Builtin, Ctx, finite_arg};
 use crate::{
+    diag::Diag,
     eval::{Flow, Interp, R},
     value::Value,
 };
@@ -27,7 +28,20 @@ pub const BUILTINS: &[Builtin] = &[
         example: r#"[0, 0].ring.len  # 8"#,
         f: ring,
     },
+    Builtin {
+        name: "plot",
+        params: "points, full?, empty?",
+        arity: 3,
+        lift: false,
+        sig: r#"plot(points: list[[num, num]] | set[[num, num]] | dict[[num, num], any], full?: str, empty?: str) → str"#,
+        doc: r##"Draws the bounding box of the points, one line per row, joined by `\n` (no trailing newline); same coordinates as `grid` (x the column, y the row, down). A list or set of integer `[x, y]` points draws `full` (default `"#"`) at each and `empty` (default `"."`) elsewhere. A dict `[x, y]: v` draws its values instead (strs raw, others as literals) and ignores `full`, so `$$.grid.plot` gives a rectangular input back. No points give `""`."##,
+        example: r##"[[0, 0], [2, 1]].plot  # "#..\n..#""##,
+        f: plot,
+    },
 ];
+
+/// Most cells a plot may cover, so two far-apart points fail instead of exhausting memory.
+const MAX_PLOT_CELLS: i128 = 1 << 25;
 
 /// 2D neighbors clockwise from up, in screen coordinates (`y` grows downward).
 const ORTHO_2D: [[i64; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -109,4 +123,74 @@ fn ring(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         d
     });
     shifted(c, &p, offsets)
+}
+
+fn plot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let text = |i: usize, default: &str| match &a[i] {
+        Value::Nil => Ok(default.to_string()),
+        Value::Str(s) => Ok(s.to_string()),
+        v => Err(c.arg_err(i, "a str", v)),
+    };
+    let (full, empty) = (text(1, "#")?, text(2, ".")?);
+    let dict = match &a[0] {
+        Value::Dict(d) => Some(d.clone()),
+        _ => None,
+    };
+    let mut cells: Vec<([i64; 2], Option<Value>)> = Vec::new();
+    for (i, x) in finite_arg(c, &a, 0)?.enumerate() {
+        // A dict yields `[k, v]` pairs; its point is the key.
+        let (p, v) = match (&dict, &x) {
+            (Some(_), Value::List(kv)) => (&kv[0], Some(kv[1].clone())),
+            _ => (&x, None),
+        };
+        match p {
+            Value::List(xy) if xy.len() == 2 => {
+                if let (Value::Int(px), Value::Int(py)) = (&xy[0], &xy[1]) {
+                    cells.push(([*px, *py], v));
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        return Err(Diag::new(
+            format!(
+                "`plot` expects `[x, y]` integer points, found {}",
+                p.type_name()
+            ),
+            c.arg_span(0),
+        )
+        .primary_text(format!("element {i} is {}", p.describe()))
+        .hint("a list or set of points, or a dict keyed by points like `grid`'s")
+        .into());
+    }
+    let Some(first) = cells.first() else {
+        return Ok(Value::str(""));
+    };
+    let (mut lo, mut hi) = (first.0, first.0);
+    for (p, _) in &cells {
+        for k in 0..2 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let (w, h) = (
+        hi[0] as i128 - lo[0] as i128 + 1,
+        hi[1] as i128 - lo[1] as i128 + 1,
+    );
+    if w * h > MAX_PLOT_CELLS {
+        return Err(c.err(format!("the points span {w} x {h} cells, too many to draw")));
+    }
+    let mut drawn: Vec<Option<String>> = vec![None; (w * h) as usize];
+    for (p, v) in cells {
+        let at = (p[1] - lo[1]) as usize * w as usize + (p[0] - lo[0]) as usize;
+        drawn[at] = Some(v.map_or_else(|| full.clone(), |v| v.display()));
+    }
+    let mut out = String::new();
+    for (i, cell) in drawn.iter().enumerate() {
+        if i > 0 && i % w as usize == 0 {
+            out.push('\n');
+        }
+        out.push_str(cell.as_deref().unwrap_or(&empty));
+    }
+    Ok(Value::str(out))
 }

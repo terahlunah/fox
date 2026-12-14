@@ -1,0 +1,10 @@
+(1 << -1).print
+#== error
+# error: negative shift amount
+#  --> err_shift_negative.fox:1:4
+#   |
+# 1 | (1 << -1).print
+#   |  - ^^ -- num -1
+#   |  |
+#   |  num 1
+#   = hint: shift distances must be 0 or more; use the opposite shift instead

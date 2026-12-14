@@ -37,7 +37,7 @@ s.take(3).sum.print
 | list | `[1, 2]` `[]` | Also a point / vector (see Operators). |
 | dict | `["a": 1]` `[:]` `[:0]` | Keys are expressions (`[k: v]` uses the variable `k`). `[:v]` is an empty dict whose missing keys read as `v`. |
 | set | `@[1, 2]` `@[]` | |
-| range | `a..b` `a..=b` `a..` | Lazy; see Ranges. |
+| range | `a..b` `a..=b` `a..` `..b` | Lazy; see Ranges. |
 | fn | `{x: x*2}` | See Functions. Builtins are fn values too. |
 
 All values have **value semantics**: assigning or passing a value copies it (cheaply, copy on first write). Mutating one variable never affects another. Equality (`==`) is structural, and any value can be a dict key or set element.
@@ -61,9 +61,9 @@ One `num` type with three internal representations, converted automatically:
 
 ### Ranges
 
-`a..b` (end excluded), `a..=b` (end included), `a..` (unbounded). A range with `b < a` is empty; use `.rev` to count down. A range stores no elements: `len`, `in`, indexing and `rev` are O(1). `(0..10).step(2)` is a range.
+`a..b` (end excluded), `a..=b` (end included), `a..` (unbounded), `..b` (from 0). A range with `b < a` is empty; use `.rev` to count down. A range stores no elements: `len`, `in`, indexing and `rev` are O(1). `(0..10).step(2)` is a range.
 
-Builtins taking a sequence accept any iterable: list, range, set, dict (`[key, value]` pairs), str (characters). A dict is a sequence of pairs everywhere: `for [k, v] in d`, `d.map({[k, v]: ...})`, `d.list`, `d.max` and so on. Builtins that keep or reorder elements (`filter`, `sort`, `sortby`, `rev`, `take`, `drop`) return a dict, with its default, when given one; its predicate or key function gets the pair. Transforming builtins (`map`, `enum`, `zip`, `windows`, …) return lists; `dict` turns a list of pairs back into a dict (`d.map(...).dict`). `k in d` still tests keys; `keys`, `vals`, `idx`, `get` and `d[k]` work on keys and values directly. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
+Builtins taking a sequence accept any iterable: list, range, set, dict (`[key, value]` pairs), str (characters). A dict is a sequence of pairs everywhere: `for [k, v] in d`, `d.map({[k, v]: ...})`, `d.list`, `d.max` and so on. Builtins that keep or reorder elements (`filter`, `sort`, `rev`, `take`, `drop`, `uniq`) return the input's kind: a str gives a str (`"hello".filter(.!= "l") == "heo"`), a set a set, a dict a dict with its default (its predicate or key function gets the pair); a list gives a list, and a range a list unless stated otherwise (`rev`, `drop` and `step` keep a range). Transforming builtins (`map`, `enum`, `zip`, `windows`, …) return lists; `dict` turns a list of pairs back into a dict (`d.map(...).dict`). `k in d` still tests keys; `keys`, `vals`, `idx`, `get` and `d[k]` work on keys and values directly. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
 
 ## Operators
 
@@ -81,6 +81,7 @@ From lowest to highest precedence:
 | `^` | left |
 | `&` | left |
 | `..` `..=` | non-associative |
+| `<< >>` | left |
 | `+ -` | left |
 | `* / // %` | left |
 | `-` (negation) | prefix |
@@ -90,6 +91,8 @@ From lowest to highest precedence:
 `and`, `or`, `??` and `?:` short-circuit. `and`/`or` return the deciding operand (`x or 0`).
 
 `a ?? b` is `a` unless `a` is `nil`, then `b`.
+
+`a << b` and `a >> b` shift integers (any size) left or right by `b` bits; `>>` rounds toward negative infinity, a negative `b` is an error, and a `<<` result too large to hold in memory is an error (the same limit as `**`). Like other arithmetic they are element-wise on lists. They bind tighter than `..`, so `0..1 << 3` is `0..8`; the placement relative to `+` and `&` follows Python. *Why: bit tricks (masks, `1 << n`) without parentheses around `+`.*
 
 **Arithmetic on lists** is element-wise; a number operand is broadcast: `[1,2] + [0,1] == [1,3]`, `[1,2] * 3 == [3,6]`. Lists of different lengths are an error.
 
@@ -109,14 +112,14 @@ From lowest to highest precedence:
 ### Indexing
 
 - `xs[i]` on a list or string; a negative `i` counts from the end (`xs[-1]` is the last element). Out of bounds is an error.
-- `xs[a..b]` slices: a range as index returns a sub-list or substring. Negative bounds count from the end; `xs[-3..]` is the last three.
+- `xs[a..b]` slices: a range as index returns a sub-list or substring. Negative bounds count from the end; `xs[-3..]` is the last three. A range may omit its start, which is then 0: `..n` is `0..n`, and `xs[..k]` is the first `k` elements.
 - `d[k]` on a dict: the value, the dict's default if `k` is missing, or an error if it has none. `d.get(k)` returns `nil` instead.
 
 ## Statements
 
 - **Expression**: a value is computed and discarded; nothing prints implicitly (see `print`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, loop, `break` or `continue` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
-- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &=`. `d[k] += 1` reads the default of a defaulted dict.
-- **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`.
+- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict.
+- **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`. `else` may start the line after the closing `}`.
 - **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields `[k, v]` pairs (`for [k, v] in d`).
 - **`break`**, **`continue`**.
 
@@ -141,6 +144,8 @@ Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length
 
 - A lambda's header is `pattern, ..., pattern:` directly after `{`. The body is a sequence of statements; its value is the last one's.
 - A leading-dot lambda covers a postfix chain (possibly empty: `.[1]`, `.f(x)`) and at most one binary operator with its right operand, parsed at that operator's precedence. It cannot be the left operand of another operator: `.>1 and .<3` and `.*2+1` are errors; write `{$>1 and $<3}`. *Why: a short form that stops after one operation is unambiguous at a glance.*
+- **Optional parameters**: a trailing parameter marked `name?` may be omitted and is then `nil`: `{x, n?: x * (n ?? 2)}`. Optional parameters come after the required ones (a parse error otherwise), and only plain names can be optional, not patterns. Too few required or too many arguments is an arity error ("takes 1 to 2 arguments"). Builtins mark theirs the same way in their signature (`sort(xs, f?)`).
+- **Spread**: a function with two or more required parameters (including `$1..$n` and `.+`-style lambdas) that is called with a single list argument whose length fits its parameters gets the elements as arguments: `d.filter({k, v: v > 0})`, `[[1, 2], [3, 4]].map(.+) == [3, 7]`, `a.zip(b).map(.*).sum`. It applies only where the call would otherwise be an arity error, so ordinary calls are unchanged; a list of another length keeps the arity error, with a hint naming the length. Builtins are never spread targets. *Why: pairs from dicts, `zip`, `enum` and `cross` flow into named parameters without `{[a, b]: ...}`.*
 - **Call**: `f(a, b)`. **Method call**: `a.f(b)` is `f(a, b)`; `a.f` is `f(a)`. `a.{...}` applies an inline lambda. Calling with the wrong number of arguments is an error.
 - **Named functions** are assignments: `sq = {$*$}`.
 - **Capture**: a lambda copies the local variables it uses when it is created. Top-level names are looked up when it is called, so recursion and mutual recursion work and functions may use globals defined later. A function cannot modify its caller's variables; it returns new values.
@@ -184,7 +189,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 - `map(xs: iter, f: x → any) → list`: A list of `f(x)` for each element. Needs a finite sequence.
   Example: `[1, 2, 3].map(.*2)  # [2, 4, 6]`
-- `filter(xs: iter, f: x → bool) → list | dict`: The elements for which `f(x)` is true. A dict gives a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error.
+- `filter(xs: iter, f: x → bool) → list | str | set | dict`: The elements for which `f(x)` is true. A str gives a str, a set a set, a dict a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error.
   Example: `[1, 5, 2, 7].filter(.>2)  # [5, 7]`
 - `reduce(xs: iter, f: (acc, x) → any) → any`: Folds with `f(acc, x)`, starting from the first element. An empty sequence is an error; use `fold`.
   Example: `[1, 2, 3].reduce(.+)  # 6`
@@ -194,9 +199,9 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].sum  # 6`
 - `prod(xs: iter[num]) → num`: Multiplies the elements with `*`; an empty sequence gives 1.
   Example: `(1..=5).prod  # 120`
-- `min(xs: iter) → any`: The smallest element (numbers, strings and lists of those compare); an empty sequence is an error.
-  Example: `[3, 1, 2].min  # 1`
-- `max(xs: iter) → any`: The largest element; an empty sequence is an error.
+- `min(xs: iter, f?: x → any) → any`: The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error.
+  Example: `["bb", "a", "ccc"].min(.len)  # "a"`
+- `max(xs: iter, f?: x → any) → any`: The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error.
   Example: `["b", "c", "a"].max  # "c"`
 - `count(xs: iter, f: x → bool) → num`: How many elements satisfy `f`.
   Example: `[1, 5, 2, 7].count(.>2)  # 2`
@@ -206,15 +211,15 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[2, 4].all({$%2 == 0})  # true`
 - `find(xs: iter, f: x → bool) → any`: The first element satisfying `f`, or `nil`. Stops early, so it works on unbounded ranges.
   Example: `(1..).find({$*$ > 50})  # 8`
-- `sort(xs: iter) → list | dict | set`: Stable ascending sort. A dict gives a dict ordered by key (default kept), a set gives a set, anything else a list. Mixed types are an error.
-  Example: `[3, 1, 2].sort  # [1, 2, 3]`
-- `sortby(xs: iter, f: x → any) → list | dict | set`: Stable sort by the key `f(x)`; result kind as for `sort`. On a dict `f` gets the `[k, v]` pair.
-  Example: `["bb", "a", "ccc"].sortby(.len)  # ["a", "bb", "ccc"]`
-- `rev(xs: iter) → list | str | range | dict`: Reverses a sequence: a str gives a str, a range gives a range (counting down), a dict a dict, anything else a list.
+- `sort(xs: iter, f?: x → any) → list | str | set | dict`: Stable ascending sort, by the key `f(x)` when given (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict ordered by key (default kept), anything else a list. Mixed types are an error.
+  Example: `["bb", "a", "ccc"].sort(.len)  # ["a", "bb", "ccc"]`
+- `rev(xs: iter) → list | str | set | range | dict`: Reverses a sequence: a str gives a str, a set a set, a range a range (counting down), a dict a dict, anything else a list.
   Example: `[1, 2, 3].rev  # [3, 2, 1]`
-- `take(xs: iter, n: num) → list | str | dict`: The first `n` elements (a str gives a str, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error.
+- `rot(xs: list | str, k: num) → list | str`: Rotates left by `k`: the element at index `k` becomes the first. A negative `k` rotates right (`rot(-1)` moves the last element to the front); `k` wraps around the length. A str gives a str.
+  Example: `[1, 2, 3, 4, 5].rot(2)  # [3, 4, 5, 1, 2]`
+- `take(xs: iter, n: num) → list | str | set | dict`: The first `n` elements (a str gives a str, a set a set, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error.
   Example: `(1..).take(3)  # [1, 2, 3]`
-- `drop(xs: iter, n: num) → list | str | range | dict`: All but the first `n` elements (a str gives a str, a range stays a range, a dict a dict).
+- `drop(xs: iter, n: num) → list | str | set | range | dict`: All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict).
   Example: `[1, 2, 3, 4].drop(2)  # [3, 4]`
 - `flat(xs: iter) → list`: Splices the list elements one level deep; every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced.
   Example: `[[1, 2], 3, [], [4]].flat  # [1, 2, 3, 4]`
@@ -250,9 +255,9 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 ### Conversions
 
-- `str(x: any) → str`: Converts to a str as `print` shows it (strings raw, other values as literals).
+- `str(x: any, base?: num) → str`: Converts to a str as `print` shows it (strings raw, other values as literals). With `base` (2 to 36), `x` must be an integer and is written in that base with lowercase digits and a `-` for negatives.
   Example: `[1, "a"].str  # "[1, \"a\"]"`
-- `num(x: str | num) → num`: Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. Maps over lists.
+- `num(x: str | num, base?: num) → num`: Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. With `base` (2 to 36), `x` must be a str of digits in that base (any case, optional leading `-`), parsed as an integer of any size. Maps over lists.
   Example: `"42".num  # 42`
 - `float(x: str | num) → num`: Converts to a float (parsing a str); a value beyond the float range is an error.
   Example: `"3".float  # 3.0`
@@ -290,7 +295,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3, 4].group({$%2})  # [1: [1, 3], 0: [2, 4]]`
 - `freq(xs: iter) → dict[any, num]`: A dict from each element to how often it occurs, in first-seen order.
   Example: `"abca".freq  # ["a": 2, "b": 1, "c": 1]`
-- `uniq(xs: iter) → list`: The elements without duplicates, first occurrences in order.
+- `uniq(xs: iter) → list | str | set | dict`: The elements without duplicates, first occurrences in order. A str gives a str; a set and a dict have none to remove.
   Example: `[1, 2, 1, 3].uniq  # [1, 2, 3]`
 
 ### Math
@@ -329,6 +334,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[0, 0].ortho  # [[0, -1], [1, 0], [0, 1], [-1, 0]]`
 - `ring(p: list[num]) → list[list[num]]`: All 3^N-1 neighbors of an N-dimensional integer point. In 2D the order is clockwise from up (up, up-right, right, ...). Other dimensions list the offsets in lexicographic order (`-1 < 0 < 1`).
   Example: `[0, 0].ring.len  # 8`
+- `plot(points: list[[num, num]] | set[[num, num]] | dict[[num, num], any], full?: str, empty?: str) → str`: Draws the bounding box of the points, one line per row, joined by `\n` (no trailing newline); same coordinates as `grid` (x the column, y the row, down). A list or set of integer `[x, y]` points draws `full` (default `"#"`) at each and `empty` (default `"."`) elsewhere. A dict `[x, y]: v` draws its values instead (strs raw, others as literals) and ignores `full`, so `$$.grid.plot` gives a rectangular input back. No points give `""`.
+  Example: `[[0, 0], [2, 1]].plot  # "#..\n..#"`
 
 ### Graphs
 

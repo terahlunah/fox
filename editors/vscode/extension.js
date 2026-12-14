@@ -404,6 +404,9 @@ function loadDocs() {
 
 // ---- VS Code glue ----
 
+/** The configured fox binary, resolved on PATH; shared by diagnostics, formatting and running. */
+const foxBin = () => resolveCommand(vscode.workspace.getConfiguration('fox').get('path') || 'fox');
+
 function activate(context) {
   const docs = loadDocs();
   const selector = { language: 'fox' };
@@ -527,8 +530,6 @@ function activate(context) {
 // ---- run, watch, input selection and debugging ----
 
 function activateRunning(context) {
-  const cfg = () => vscode.workspace.getConfiguration('fox');
-  const foxBin = () => resolveCommand(cfg().get('path') || 'fox');
   const inputKey = (script) => 'fox.input:' + script;
   const state = context.workspaceState;
 
@@ -811,7 +812,7 @@ function startDiagnostics() {
     runs.set(key, seq);
     const file = tmpFile(doc);
     fs.writeFileSync(file, doc.getText());
-    const bin = resolveCommand(vscode.workspace.getConfiguration('fox').get('path') || 'fox');
+    const bin = foxBin();
     cp.execFile(bin, ['check', file], { timeout: 10000 }, (err, stdout, stderr) => {
       if (runs.get(key) !== seq) return;
       if (err && (err.code === 'ENOENT' || err.code === 'EACCES')) {

@@ -234,6 +234,10 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].chunks(2)  # [[1, 2], [3]]`
 - `idx(xs: list | str | dict, x: any) → num | nil`: The first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`.
   Example: `"hello".idx("ll")  # 2`
+- `del(c: list | dict | set, k: any) → list | dict | set`: Removes by address, the thing you would index with, and returns the result. A list: the element at index `k` (negative counts from the end; out of range is an error). A dict: the key `k`, keeping the default. A set: the element `k`. A missing dict key or set element leaves it unchanged.
+  Example: `[10, 20, 30].del(1)  # [10, 30]`
+- `ins(xs: list, i: num, v: any) → list`: Inserts `v` so that it ends up at index `i`; `i` may equal the length (append). A negative `i` counts from the end as in indexing, so `-1` inserts before the last element. Outside `-len..=len` is an error.
+  Example: `[10, 30].ins(1, 20)  # [10, 20, 30]`
 
 ### Dicts
 

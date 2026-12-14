@@ -1,5 +1,5 @@
 //! `map filter reduce fold sum prod min max count any all find sort sortby rev take drop flat
-//! len enum zip step transpose windows chunks idx`
+//! len enum zip step transpose windows chunks idx del ins`
 
 use std::{cmp::Ordering, rc::Rc};
 
@@ -274,6 +274,26 @@ pub const BUILTINS: &[Builtin] = &[
         doc: r#"The first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`."#,
         example: r#""hello".idx("ll")  # 2"#,
         f: idx,
+    },
+    Builtin {
+        name: "del",
+        params: "c, k",
+        arity: 2,
+        lift: false,
+        sig: r#"del(c: list | dict | set, k: any) → list | dict | set"#,
+        doc: r#"Removes by address, the thing you would index with, and returns the result. A list: the element at index `k` (negative counts from the end; out of range is an error). A dict: the key `k`, keeping the default. A set: the element `k`. A missing dict key or set element leaves it unchanged."#,
+        example: r#"[10, 20, 30].del(1)  # [10, 30]"#,
+        f: del,
+    },
+    Builtin {
+        name: "ins",
+        params: "xs, i, v",
+        arity: 3,
+        lift: false,
+        sig: r#"ins(xs: list, i: num, v: any) → list"#,
+        doc: r#"Inserts `v` so that it ends up at index `i`; `i` may equal the length (append). A negative `i` counts from the end as in indexing, so `-1` inserts before the last element. Outside `-len..=len` is an error."#,
+        example: r#"[10, 30].ins(1, 20)  # [10, 20, 30]"#,
+        f: ins,
     },
 ];
 
@@ -705,4 +725,71 @@ fn idx(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         _ => finite_arg(c, &a, 0)?.position(|v| v == *x),
     };
     Ok(found.map_or(Value::Nil, |i| Value::Int(i as i64)))
+}
+
+/// The out-of-range error shared by `del` and `ins`, worded like the indexing error.
+fn index_err(c: &Ctx, n: i64, len: usize, hint: &str) -> Flow {
+    Diag::new(
+        format!("index {n} out of bounds for list of length {len}"),
+        c.arg_span(1),
+    )
+    .primary_text(format!("index {n}"))
+    .hint(hint)
+    .into()
+}
+
+/// Copy-on-write: mutates in place when the list is not shared.
+fn del(_: &mut Interp, c: &Ctx, mut a: Vec<Value>) -> R {
+    let k = a.pop().expect("arity 2");
+    match a.pop().expect("arity 2") {
+        Value::List(mut l) => {
+            let Value::Int(i) = k else {
+                return Err(c.arg_err(1, "an integer index", &k));
+            };
+            let at = ops::resolve_index(i, l.len()).ok_or_else(|| {
+                index_err(
+                    c,
+                    i,
+                    l.len(),
+                    "negative indices count from the end: `-1` is the last element",
+                )
+            })?;
+            Rc::make_mut(&mut l).remove(at);
+            Ok(Value::List(l))
+        }
+        Value::Dict(mut d) => {
+            if d.map.contains_key(&k) {
+                Rc::make_mut(&mut d).map.shift_remove(&k);
+            }
+            Ok(Value::Dict(d))
+        }
+        Value::Set(mut s) => {
+            if s.contains(&k) {
+                Rc::make_mut(&mut s).shift_remove(&k);
+            }
+            Ok(Value::Set(s))
+        }
+        v => Err(c.arg_err(0, "a list, dict or set", &v)),
+    }
+}
+
+fn ins(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let i = int_arg(c, &a, 1)?;
+    let Value::List(l) = &a[0] else {
+        return Err(c.arg_err(0, "a list", &a[0]));
+    };
+    let len = l.len();
+    // Same shift as indexing, but `len` is a valid position (append).
+    let at = if i < 0 { i + len as i64 } else { i };
+    if at < 0 || at > len as i64 {
+        return Err(index_err(
+            c,
+            i,
+            len,
+            "valid positions run from `-len` to `len`; `len` appends",
+        ));
+    }
+    let mut out = (**l).clone();
+    out.insert(at as usize, a[2].clone());
+    Ok(Value::list(out))
 }

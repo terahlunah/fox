@@ -1,0 +1,8 @@
+[1, 2].ins(3, 0).print
+#== error
+# error: index 3 out of bounds for list of length 2
+#  --> err_ins_bounds.fox:1:12
+#   |
+# 1 | [1, 2].ins(3, 0).print
+#   |            ^ index 3
+#   = hint: valid positions run from `-len` to `len`; `len` appends

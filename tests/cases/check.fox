@@ -8,6 +8,11 @@ f = {n: n * 2}
 ? 3 not in [1, 2, 3]
 ? nil
 ? [1, 2].len > 3 and true
+? 1 == 2
+? [1, 2].any(.>3)
+? 12 == f(3) + 1
+? f(3) == f(4)
+? f(1) not in [2, 3]
 g = {n:
   ? n < 0
   n
@@ -19,48 +24,37 @@ g(4)
 # before
 # after
 #== error
-# error: check failed: f(3) == 7
-#  --> check.fox:3:3
-#   |
-# 3 | ? f(3) == 7
-#   |   ----    - 7
-#   |   |
-#   |   6
-# error: check failed: "abc".scan("_b_") == ["a", "d"]
-#  --> check.fox:6:3
-#   |
-# 6 | ? "abc".scan("_b_") == ["a", "d"]
-#   |   -----------------    ---------- ["a", "d"]
-#   |   |
-#   |   ["a", "c"]
-# error: check failed: (1..200).list == []
-#  --> check.fox:7:3
-#   |
-# 7 | ? (1..200).list == []
-#   |   -------------    -- []
-#   |   |
-#   |   [1, 2, 3, 4, 5, 6, 7, 8, 9, …] (list of 199)
-# error: check failed: 3 not in [1, 2, 3]
-#  --> check.fox:8:3
-#   |
-# 8 | ? 3 not in [1, 2, 3]
-#   |   -        --------- [1, 2, 3]
-#   |   |
-#   |   3
-# error: check failed: nil
-#  --> check.fox:9:3
-#   |
-# 9 | ? nil
-#   |   ^^^ nil
-# error: check failed: [1, 2].len > 3 and true
-#   --> check.fox:10:3
-#    |
-# 10 | ? [1, 2].len > 3 and true
-#    |   ^^^^^^^^^^^^^^^^^^^^^^^ false
-# error: check failed: n < 0
-#   --> check.fox:12:5
-#    |
-# 12 |   ? n < 0
-#    |     -   - 0
-#    |     |
-#    |     4
+# ✗ check  check.fox:3:3
+#   ? f(3) == 7
+#     f(3) = 6
+# ✗ check  check.fox:6:3
+#   ? "abc".scan("_b_") == ["a", "d"]
+#     "abc".scan("_b_") = ["a", "c"]
+# ✗ check  check.fox:7:3
+#   ? (1..200).list == []
+#     (1..200).list = [1, 2, 3, 4, 5, 6, 7, 8, 9, …] (list of 199)
+# ✗ check  check.fox:8:3
+#   ? 3 not in [1, 2, 3]
+# ✗ check  check.fox:9:3
+#   ? nil
+# ✗ check  check.fox:10:3
+#   ? [1, 2].len > 3 and true
+#     [1, 2].len > 3 and true = false
+# ✗ check  check.fox:11:3
+#   ? 1 == 2
+# ✗ check  check.fox:12:3
+#   ? [1, 2].any(.>3)
+#     [1, 2].any(.>3) = false
+# ✗ check  check.fox:13:3
+#   ? 12 == f(3) + 1
+#     f(3) + 1 = 7
+# ✗ check  check.fox:14:3
+#   ? f(3) == f(4)
+#     f(3) = 6
+#     f(4) = 8
+# ✗ check  check.fox:15:3
+#   ? f(1) not in [2, 3]
+#     f(1) = 2
+# ✗ check  check.fox:17:5
+#   ? n < 0
+#     n = 4

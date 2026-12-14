@@ -158,6 +158,25 @@
             "column": 3
           }
         ]
+      },
+      {
+        "name": "fox-check",
+        "owner": "fox-check",
+        "source": "fox",
+        "severity": "warning",
+        "fileLocation": "absolute",
+        "pattern": [
+          {
+            "regexp": "^\u2717 check  (.*):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          },
+          {
+            "regexp": "^  (\\? .*)$",
+            "message": 1
+          }
+        ]
       }
     ],
     "debuggers": [

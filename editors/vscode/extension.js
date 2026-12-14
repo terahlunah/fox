@@ -599,7 +599,7 @@ function activateRunning(context) {
     const exec = new vscode.ShellExecution(quoted(foxBin()), foxArgs(target.script, target.input).map(quoted), {
       cwd: path.dirname(target.script),
     });
-    const task = new vscode.Task({ type: 'fox' }, vscode.TaskScope.Global, 'Fox', 'fox', exec, '$fox');
+    const task = new vscode.Task({ type: 'fox' }, vscode.TaskScope.Global, 'Fox', 'fox', exec, ['$fox', '$fox-check']);
     task.presentationOptions = {
       reveal: vscode.TaskRevealKind.Always,
       panel: vscode.TaskPanelKind.Shared,
@@ -685,7 +685,7 @@ function activateRunning(context) {
     if (running) running.terminate();
     const args = ['expect', target.script, target.input, target.expected];
     const exec = new vscode.ShellExecution(quoted(foxBin()), args.map(quoted), { cwd: path.dirname(target.script) });
-    const task = new vscode.Task({ type: 'fox' }, vscode.TaskScope.Global, 'Fox', 'fox', exec, '$fox');
+    const task = new vscode.Task({ type: 'fox' }, vscode.TaskScope.Global, 'Fox', 'fox', exec, ['$fox', '$fox-check']);
     task.presentationOptions = {
       reveal: vscode.TaskRevealKind.Always,
       panel: vscode.TaskPanelKind.Shared,

@@ -56,4 +56,4 @@ Optional trailing parameters are marked `?` in `params` (`Builtin::required` cou
 functions go through `Interp::call_cb`. Errors from calls carry a trace (`Diag::trace`), pushed
 as the error unwinds through `call_user` and collapsed when rendered. `CallInfo::via` names the calling builtin: traces say `called by fold`, and a parameter pattern or arity mismatch on the callback gets a hint with the shape parsed from that builtin's `sig`.
 `print` goes through `Interp::print`, which owns the stdout writer;
-A failed `?` check renders its diagnostic at once (`Interp::set_report` gives it the script path and color) and bumps `Interp::checks`; `main.rs` turns that into exit code 1 and the footer count. `dbg` writes straight to stderr and finds its line number from the script text (`Interp::set_source`).
+A failed `?` check prints its report at once (`diag::render_check`, not a `Diag`) (`Interp::set_report` gives it the script path and color) and bumps `Interp::checks`; `main.rs` turns that into exit code 1 and the footer count. `dbg` writes straight to stderr and finds its line number from the script text (`Interp::set_source`).

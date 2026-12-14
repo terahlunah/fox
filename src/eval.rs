@@ -11,7 +11,7 @@ use indexmap::IndexSet;
 use crate::{
     ast::*,
     builtins::{self, Builtin, Ctx},
-    diag::{Diag, Span, TraceFrame, closest},
+    diag::{self, Diag, Span, TraceFrame, closest},
     ops::{self, IndexErr, OpErr},
     value::{Closure, Dict, Func, RangeVal, Value},
 };
@@ -537,7 +537,7 @@ impl Interp {
     }
 
     /// Evaluates `x`. A comparison is evaluated here rather than through `eval` so each operand
-    /// is computed once and can label the failure with its value.
+    /// is computed once and the failure can show its value.
     fn run_check(&mut self, x: &Expr, f: &mut Frame) -> R<()> {
         let mut operands = None;
         let v = match &x.kind {
@@ -568,17 +568,24 @@ impl Interp {
             return Ok(());
         }
         self.checks.failed += 1;
-        let text = self.src[x.span.start..x.span.end].replace('\n', " ");
-        let msg = format!("check failed: {text}");
-        let diag = match operands {
-            // No primary mark: it would cover the operand marks. The location is the first label's.
-            Some(((ls, l), (rs, r))) => Diag::unmarked(msg)
-                .label(ls, l.preview())
-                .label(rs, r.preview()),
-            None => Diag::new(msg, x.span).primary_text(v.preview()),
+        let source = |sp: Span| self.src[sp.start..sp.end].replace('\n', " ");
+        let text = source(x.span);
+        let shown = match operands {
+            Some(((ls, l), (rs, r))) => {
+                [(source(ls), l.preview()), (source(rs), r.preview())].to_vec()
+            }
+            None => vec![(text.clone(), v.preview())],
         };
+        // A literal's value is its source: repeating it adds nothing.
+        let rows: Vec<_> = shown.into_iter().filter(|(s, v)| s != v).collect();
         let (file, color) = &self.report;
-        let rendered = diag.render(file, &self.src, *color);
+        let rendered = diag::render_check(
+            file,
+            diag::line_col(&self.src, x.span.start),
+            &text,
+            &rows,
+            *color,
+        );
         // Keep stdout and stderr in order on a terminal.
         self.flush();
         eprint!("{rendered}");

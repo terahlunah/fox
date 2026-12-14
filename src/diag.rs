@@ -61,16 +61,6 @@ impl Diag {
         }
     }
 
-    /// No labels yet: for a diagnostic made only of secondary labels, located at the first.
-    pub fn unmarked(msg: impl Into<String>) -> Self {
-        Diag {
-            msg: msg.into(),
-            labels: Vec::new(),
-            hints: Vec::new(),
-            trace: Vec::new(),
-        }
-    }
-
     /// Secondary labeled span.
     pub fn label(mut self, span: Span, text: impl Into<String>) -> Self {
         self.labels.push(Label {
@@ -98,7 +88,6 @@ impl Diag {
         self.labels
             .iter()
             .find(|l| l.primary)
-            .or(self.labels.first())
             .map(|l| l.span)
             .unwrap_or_default()
     }
@@ -288,6 +277,38 @@ impl Diag {
 /// Color is used on a terminal unless `NO_COLOR` is set; the one rule for every stream.
 pub fn use_color(is_terminal: bool) -> bool {
     is_terminal && std::env::var_os("NO_COLOR").is_none()
+}
+
+/// SGR for check reports and the failed-check count: distinct from the red of errors.
+pub const CHECK_COLOR: &str = "35";
+
+/// A failed `?` check: header with location, the statement, then `source = value` rows with the
+/// `=` aligned. Not a `Diag`: it is no error and has no frame.
+pub fn render_check(
+    file: &str,
+    (line, col): (usize, usize),
+    text: &str,
+    rows: &[(String, String)],
+    color: bool,
+) -> String {
+    let paint = |code: &str, s: &str| {
+        if color {
+            format!("\x1b[{code}m{s}\x1b[0m")
+        } else {
+            s.to_string()
+        }
+    };
+    let mut out = format!(
+        "{}  {}\n  ? {text}\n",
+        paint("1;35", "\u{2717} check"),
+        paint(CHECK_COLOR, &format!("{file}:{line}:{col}"))
+    );
+    let width = rows.iter().map(|r| r.0.chars().count()).max().unwrap_or(0);
+    for (src, value) in rows {
+        let pad = " ".repeat(width - src.chars().count());
+        out += &format!("    {}{pad} = {}\n", paint("2", src), paint("1", value));
+    }
+    out
 }
 
 /// Merges consecutive frames of the same function; the innermost call site is kept.

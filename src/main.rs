@@ -200,14 +200,20 @@ fn parse_expect_args(args: &[String]) -> Result<(bool, [&str; 3]), String> {
     }
 }
 
-/// ` · N checks` (dim) or ` · F/N checks failed` for a status line; empty when none ran. A
-/// failure needs no color of its own: it always sits on a red status line.
+/// ` · N checks` (dim) or ` · F/N checks failed` (magenta, like the failure reports) for a status
+/// line; empty when none ran. The status line is red whenever a check failed, so the color is
+/// restored to red after the count.
 fn checks_note(c: Checks, color: bool) -> String {
     if c.run == 0 {
         return String::new();
     }
     if c.failed > 0 {
-        return format!(" · {}/{} checks failed", c.failed, c.run);
+        let note = format!(" · {}/{} checks failed", c.failed, c.run);
+        return if color {
+            format!("\x1b[{}m{note}\x1b[31m", diag::CHECK_COLOR)
+        } else {
+            note
+        };
     }
     let s = if c.run == 1 { "" } else { "s" };
     let note = format!(" · {} check{s}", c.run);

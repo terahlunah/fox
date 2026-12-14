@@ -43,9 +43,15 @@ Creating a lambda copies the values of its `uses` that are currently frame local
 `Closure::captured`; a call starts its frame with those. Names that are globals or builtins are
 not captured.
 
+`Func` is `User` (closure), `Builtin`, or `Memo`: the wrapped function plus a `RefCell` cache keyed by
+the argument list, living in the shared `Rc<Func>`. `Interp::call` checks the cache, calls through,
+and stores the result; the borrow is dropped around the call because the body re-enters the cache.
+
 ## Builtins (`builtins/`)
 
 Each builtin is a `Builtin { name, params, arity, f }` value, so `f(x)` and `x.f` are the same call.
 `Ctx` gives them the call site and argument expressions for error spans; callbacks into Fox
 functions go through `Interp::call_cb`. Errors from calls carry a trace (`Diag::trace`), pushed
 as the error unwinds through `call_user` and collapsed when rendered.
+`print` goes through `Interp::print`, which owns the stdout writer;
+`dbg` writes straight to stderr and finds its line number from the script text (`Interp::set_source`).

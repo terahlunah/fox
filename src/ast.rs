@@ -205,20 +205,6 @@ pub enum ExprKind {
     },
 }
 
-impl Expr {
-    /// Statements whose value is never printed at top level.
-    pub fn is_silent_statement(&self) -> bool {
-        matches!(
-            self.kind,
-            ExprKind::Assign { .. }
-                | ExprKind::While { .. }
-                | ExprKind::For { .. }
-                | ExprKind::Break
-                | ExprKind::Continue
-        )
-    }
-}
-
 #[derive(Debug)]
 pub struct Program {
     pub stmts: Vec<Expr>,

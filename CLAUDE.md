@@ -25,7 +25,7 @@ Minimalist, code-golf-friendly interpreted language for Advent of Code, written 
 ## Testing
 
 - Unit tests: inline `#[cfg(test)]`, for lexer/parser/builtin internals.
-- Feature tests: golden files in `tests/cases/*.fox`. Input and expected output (or error) live in comment blocks in the file. One runner (`tests/cases.rs`) runs and compares. `just bless` regenerates expectations; review via git diff.
+- Feature tests: golden files in `tests/cases/*.fox`. Input and expected output (or error, or `dbg` stderr) live in comment blocks in the file. One runner (`tests/cases.rs`) runs and compares. `just bless` regenerates expectations; review via git diff.
 
 ## Workflow
 

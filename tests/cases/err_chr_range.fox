@@ -1,0 +1,7 @@
+chr(-1).print
+#== error
+# error: `chr` expects a valid Unicode code point, found num
+#  --> err_chr_range.fox:1:5
+#   |
+# 1 | chr(-1).print
+#   |     ^^ num -1

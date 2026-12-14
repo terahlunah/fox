@@ -11,7 +11,7 @@ f = $ + 1
 h = 1 +* 2
 g = [1, 2].map(
 fine = 10
-fine
+fine.print
 #== error
 # error: expected ')' to close '(' at 2:5, found newline
 #  --> err_parse_recovery.fox:2:11

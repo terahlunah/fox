@@ -1,8 +1,9 @@
 //! Golden tests: every `tests/cases/*.fox` is run through the `fox` binary and compared with the
 //! `#== output` / `#== error` block at the end of the file. `FOX_BLESS=1` rewrites that block.
+//! A successful run's stderr (`dbg`) is compared with an optional `#== stderr` block.
 //!
-//! File layout: the script, then optional blocks introduced by `#== input`, `#== output` and
-//! `#== error`. Block lines are prefixed `# ` (or `#` when empty).
+//! File layout: the script, then optional blocks introduced by `#== input`, `#== output`,
+//! `#== stderr` and `#== error`. Block lines are prefixed `# ` (or `#` when empty).
 
 use std::{
     fs,
@@ -16,6 +17,7 @@ struct Case {
     script: String,
     input: Option<String>,
     output: Option<String>,
+    stderr: Option<String>,
     error: Option<String>,
 }
 
@@ -28,6 +30,7 @@ fn parse_case(text: &str) -> Case {
             match name.as_str() {
                 "input" => case.input = Some(body),
                 "output" => case.output = Some(body),
+                "stderr" => case.stderr = Some(body),
                 "error" => case.error = Some(body),
                 other => panic!("unknown block `#== {other}`"),
             }
@@ -71,6 +74,7 @@ fn render(case: &Case) -> String {
     for (name, body) in [
         ("input", &case.input),
         ("output", &case.output),
+        ("stderr", &case.stderr),
         ("error", &case.error),
     ] {
         if let Some(b) = body {
@@ -158,6 +162,7 @@ fn golden_cases() {
             let failed = got.code != 0;
             case.output = (!failed || !got.stdout.is_empty()).then(|| got.stdout.clone());
             case.error = failed.then(|| got.stderr.clone());
+            case.stderr = (!failed && !got.stderr.is_empty()).then(|| got.stderr.clone());
             let new = render(&case);
             if new != text {
                 fs::write(&path, new).unwrap();
@@ -187,6 +192,15 @@ fn golden_cases() {
                 diff(out, &got.stdout)
             ));
         }
+        if case.error.is_none() && got.code == 0 {
+            let want = case.stderr.as_deref().unwrap_or_default();
+            if want != got.stderr {
+                problems.push_str(&format!(
+                    "  stderr differs (- expected, + actual):\n{}",
+                    diff(want, &got.stderr)
+                ));
+            }
+        }
         if let Some(err) = &case.error
             && *err != got.stderr
         {
@@ -206,7 +220,7 @@ fn golden_cases() {
 fn input_from_file() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     fs::write(dir.join("in.txt"), "a\nb\n").unwrap();
-    fs::write(dir.join("s.fox"), "$$.lines.len").unwrap();
+    fs::write(dir.join("s.fox"), "$$.lines.len.print").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_fox"))
         .args(["s.fox", "in.txt"])
         .current_dir(&dir)

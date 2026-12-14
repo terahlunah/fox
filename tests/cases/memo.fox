@@ -1,0 +1,29 @@
+# A memoized function called through its global name caches its recursion.
+fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)})
+fib(90).print
+[fib(0), fib(1), fib(10)].print
+# Deep memoized recursion works.
+sumto = memo({n: n == 0 ? 0 : n + sumto(n-1)})
+sumto(20000).print
+# The argument list is the key: structural, so lists and numeric kinds match.
+slow = memo({xs: xs.sum})
+[slow([1, 2]), slow([1, 2]), slow([1.0, 2])].print
+# Multiple arguments.
+paths = memo({r, c: r == 0 or c == 0 ? 1 : paths(r-1, c) + paths(r, c-1)})
+paths(16, 16).print
+# A copy of a memoized function shares its cache; memo works on builtins and lambdas alike.
+g = fib
+g(80).print
+[memo(sum)([1, 2, 3]), [1, 2, 3].map(memo({$ * 2}))].print
+# Results are cached even when they are nil or false.
+nothing = memo({x: nil})
+[nothing(1), nothing(1)].print
+#== output
+# 2880067194370816120
+# [0, 1, 55]
+# 200010000
+# [3, 3, 3]
+# 601080390
+# 23416728348467685
+# [6, [2, 4, 6]]
+# [nil, nil]

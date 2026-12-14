@@ -1,0 +1,29 @@
+# abs and sign keep the number kind; sign is always an integer.
+[abs(-3), abs(3), abs(-2.5), abs(0)].print
+[sign(-9), sign(0), sign(7), sign(-0.5), sign(0.0), sign(2.5)].print
+# gcd and lcm: non-negative, order and sign do not matter; zero is neutral for gcd.
+[gcd(12, 18), gcd(18, 12), gcd(-12, 18), gcd(7, 13), gcd(0, 5), gcd(5, 0), gcd(0, 0)].print
+[lcm(4, 6), lcm(-4, 6), lcm(7, 13), lcm(0, 5), lcm(5, 0), lcm(3, 3)].print
+[9223372036854775807.gcd(3), gcd(-9223372036854775807, 3)].print
+# reduce(gcd) and reduce(lcm) fold a whole list.
+[12, 18, 24].reduce(gcd).print
+(1..=10).reduce(lcm).print
+# sqrt always returns a float.
+[sqrt(16), sqrt(2), sqrt(0), sqrt(2.25), 16.sqrt].print
+# floor, ceil, round return integers; integers pass through unchanged.
+[floor(2.7), floor(-2.5), floor(3), ceil(2.1), ceil(-2.5), ceil(3), ceil(2.0)].print
+# round: halves go away from zero.
+[round(2.4), round(2.5), round(-2.5), round(-2.4), round(0.5), round(-0.5), round(7)].print
+[floor(2.7) + 1, round(7 // 2)].print
+#== output
+# [3, 3, 2.5, 0]
+# [-1, 0, 1, -1, 0, 1]
+# [6, 6, 6, 1, 5, 5, 0]
+# [12, 12, 91, 0, 0, 3]
+# [1, 1]
+# 6
+# 2520
+# [4.0, 1.4142135623730951, 0.0, 1.5, 4.0]
+# [2, -3, 3, 3, -2, 3, 2]
+# [2, 3, -3, -2, 1, -1, 7]
+# [3, 4]

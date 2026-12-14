@@ -1,0 +1,9 @@
+f = memo({n: n.lines})
+f(3).print
+#== error
+# error: `lines` expects a str, found num
+#  --> err_memo_inner_error.fox:1:14
+#   |
+# 1 | f = memo({n: n.lines})
+#   |              ^ num 3
+#   = in f, called at 2:1

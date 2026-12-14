@@ -1,8 +1,8 @@
-[1, 2, 3].map(.*2, 5)
+[1, 2, 3].map(.*2, 5).print
 #== error
 # error: `map` takes 2 arguments, got 3
 #  --> err_arg_count_builtin.fox:1:1
 #   |
-# 1 | [1, 2, 3].map(.*2, 5)
+# 1 | [1, 2, 3].map(.*2, 5).print
 #   | ^^^^^^^^^^^^^^^^^^^^^ called with 3
 #   = hint: usage: `map(xs, f)`, or `xs.map(f)`

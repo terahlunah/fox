@@ -1,35 +1,62 @@
 # Transforming builtins accept any iterable and return lists.
-(1..=5).map(.*2)
-"abc".map({c: c | c})
-@[3, 1, 2].filter(.>1)
-["x": 1, "y": 2].map({k: k | "!"})
+(1..=5).map(.*2).print
+"abc".map({c: c | c}).print
+@[3, 1, 2].filter(.>1).print
+["x": 1, "y": 2].map({k: k | "!"}).print
 # Aggregates.
-[[1, 2, 3].sum, [1, 2, 3, 4].prod, [].sum, [].prod, [1.5, 2].sum]
-[[3, 1, 2].min, [3, 1, 2].max, ["b", "a"].min, [[1, 2], [1, 3]].max]
-[[1, 2, 3].reduce({a, b: a * 10 + b}), [1, 2, 3].fold("", {acc, x: acc | str(x)}), [].fold(7, .+)]
-[[1, 2, 3, 4].count(.>2), [1, 2].any(.>1), [1, 2].all(.>1), [].all(.>1), [].any(.>1)]
-[[5, 6, 7].find(.>5), [5, 6, 7].find(.>9)]
+[[1, 2, 3].sum, [1, 2, 3, 4].prod, [].sum, [].prod, [1.5, 2].sum].print
+[[3, 1, 2].min, [3, 1, 2].max, ["b", "a"].min, [[1, 2], [1, 3]].max].print
+[[1, 2, 3].reduce({a, b: a * 10 + b}), [1, 2, 3].fold("", {acc, x: acc | str(x)}), [].fold(7, .+)].print
+[[1, 2, 3, 4].count(.>2), [1, 2].any(.>1), [1, 2].all(.>1), [].all(.>1), [].any(.>1)].print
+[[5, 6, 7].find(.>5), [5, 6, 7].find(.>9)].print
 # Sorting: lists give lists, dicts stay dicts ordered by key, sets stay sets.
-[3, 1, 2].sort
-["b": 1, "a": 2].sort
-@[3, 1, 2].sort
-[[2, 1], [1, 5], [1, 2]].sort
-["bb", "a", "ccc"].sortby(.len)
-["b": 1, "a": 2, "c": 0].sortby({k: k == "a" ? 0 : 1})
-[1, 2, 3].sortby({-$})
+[3, 1, 2].sort.print
+["b": 1, "a": 2].sort.print
+@[3, 1, 2].sort.print
+[[2, 1], [1, 5], [1, 2]].sort.print
+["bb", "a", "ccc"].sortby(.len).print
+["b": 1, "a": 2, "c": 0].sortby({k: k == "a" ? 0 : 1}).print
+[1, 2, 3].sortby({-$}).print
 # Sorting is stable.
-[[1, "a"], [0, "b"], [1, "c"], [0, "d"]].sortby(.[0])
+[[1, "a"], [0, "b"], [1, "c"], [0, "d"]].sortby(.[0]).print
 # Slicing and reordering.
-[[1, 2, 3].rev, "abc".rev, [1, 2, 3, 4].take(2), "hello".take(2), [1, 2, 3, 4].drop(3), "hello".drop(3)]
-[[1, 2].take(5), [1, 2].drop(5), [1, 2].take(0)]
-[1, 2, 3].enum
-["a", "b"].enum.map({[i, c]: "{i}{c}"})
-[[1, 2, 3].zip("ab"), [1, 2, 3, 4, 5].step(2), "abcdef".chars.step(3)]
-[[1, 2, 3].len, "héllo".len, ["a": 1].len, @[1, 2].len, (3..8).len, [].len]
+[[1, 2, 3].rev, "abc".rev, [1, 2, 3, 4].take(2), "hello".take(2), [1, 2, 3, 4].drop(3), "hello".drop(3)].print
+[[1, 2].take(5), [1, 2].drop(5), [1, 2].take(0)].print
+[1, 2, 3].enum.print
+["a", "b"].enum.map({[i, c]: "{i}{c}"}).print
+[[1, 2, 3].zip("ab"), [1, 2, 3, 4, 5].step(2), "abcdef".chars.step(3)].print
+[[1, 2, 3].len, "héllo".len, ["a": 1].len, @[1, 2].len, (3..8).len, [].len].print
 # Calling forms are interchangeable.
-[len([1, 2]), [1, 2].len, sum([1, 2]), [1, 2].sum]
+[len([1, 2]), [1, 2].len, sum([1, 2]), [1, 2].sum].print
 f = sum
-[f([4, 5]), [[1], [2, 3]].map(len)]
+[f([4, 5]), [[1], [2, 3]].map(len)].print
+# transpose: rows become columns; strings stay strings.
+[[1, 2, 3], [4, 5, 6]].transpose.print
+["abc", "def"].transpose.print
+[[1, 2]].transpose.print
+[[1], [2], [3]].transpose.print
+[].transpose.print
+[[], []].transpose.print
+["ab", "cd", "ef"].transpose.transpose.print
+# windows: sliding, one element at a time; a window larger than the input gives none.
+[1, 2, 3, 4].windows(2).print
+[1, 2, 3].windows(3).print
+[1, 2].windows(3).print
+"abcd".windows(3).print
+(1..=4).windows(2).map(.sum).print
+[1, 2, 3].windows(1).print
+# chunks: consecutive pieces, the last one may be shorter.
+[1, 2, 3, 4, 5].chunks(2).print
+"abcdefg".chunks(3).print
+[1, 2].chunks(5).print
+[].chunks(2).print
+(1..=6).chunks(3).print
+# idx: first match or nil. Lists: element; str: substring (by character); dict: key of a value.
+[[10, 20, 30, 20].idx(20), [10, 20].idx(99), [1, 2].idx(2.0), [[1], [2]].idx([2]), [].idx(1)].print
+["hello".idx("l"), "hello".idx("lo"), "hello".idx("z"), "héllo".idx("l"), "abc".idx("")].print
+["a": 1, "b": 2, "c": 2].idx(2).print
+["a": 1].idx(5).print
+(5..9).idx(7).print
 #== output
 # [2, 4, 6, 8, 10]
 # ["aa", "bb", "cc"]
@@ -56,3 +83,26 @@ f = sum
 # [3, 5, 1, 2, 5, 0]
 # [2, 2, 3, 3]
 # [9, [1, 2]]
+# [[1, 4], [2, 5], [3, 6]]
+# ["ad", "be", "cf"]
+# [[1], [2]]
+# [[1, 2, 3]]
+# []
+# []
+# ["ab", "cd", "ef"]
+# [[1, 2], [2, 3], [3, 4]]
+# [[1, 2, 3]]
+# []
+# ["abc", "bcd"]
+# [3, 5, 7]
+# [[1], [2], [3]]
+# [[1, 2], [3, 4], [5]]
+# ["abc", "def", "g"]
+# [[1, 2]]
+# []
+# [[1, 2, 3], [4, 5, 6]]
+# [1, nil, 1, 1, nil]
+# [2, 3, nil, 2, 0]
+# b
+# nil
+# 2

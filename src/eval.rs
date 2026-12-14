@@ -81,6 +81,7 @@ pub struct Interp {
     builtins: HashMap<&'static str, Value>,
     input: Value,
     out: Box<dyn Write>,
+    src: String,
     depth: usize,
 }
 
@@ -94,23 +95,17 @@ impl Interp {
             builtins,
             input: Value::str(input),
             out,
+            src: String::new(),
             depth: 0,
         }
     }
 
-    /// Runs the script; top-level expression statements print their value.
+    /// Runs the script; output happens only through `print`.
     pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
         let mut f = Frame::main();
         for s in &prog.stmts {
             match self.eval(s, &mut f) {
-                Ok(v) => {
-                    if !s.is_silent_statement() && !matches!(s.kind, ExprKind::If { .. }) {
-                        let mut line = String::new();
-                        v.write_display(&mut line);
-                        line.push('\n');
-                        let _ = self.out.write_all(line.as_bytes());
-                    }
-                }
+                Ok(_) => {}
                 Err(Flow::Err(d)) => return Err(d),
                 Err(_) => unreachable!("break/continue outside a loop is rejected by the parser"),
             }
@@ -120,6 +115,29 @@ impl Interp {
 
     pub fn flush(&mut self) {
         let _ = self.out.flush();
+    }
+
+    /// The script text, for `dbg` line numbers.
+    pub fn set_source(&mut self, src: &str) {
+        self.src = src.to_string();
+    }
+
+    /// Writes a value as a line to stdout; `print` goes through here so output stays ordered.
+    pub fn print(&mut self, v: &Value) {
+        let mut line = String::new();
+        v.write_display(&mut line);
+        line.push('\n');
+        let _ = self.out.write_all(line.as_bytes());
+    }
+
+    /// 1-based line of a byte offset in the script.
+    pub fn line_of(&self, off: usize) -> usize {
+        let off = off.min(self.src.len());
+        self.src.as_bytes()[..off]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count()
+            + 1
     }
 
     // ---- names ----
@@ -599,6 +617,15 @@ impl Interp {
                 (b.f)(self, &ctx, args)
             }
             Func::User(c) => self.call_user(c, args, info),
+            Func::Memo(m) => {
+                if let Some(v) = m.cache.borrow().get(&args) {
+                    return Ok(v.clone());
+                }
+                // The borrow is released before the call: the body re-enters this cache.
+                let v = self.call(&m.f, args.clone(), info)?;
+                m.cache.borrow_mut().insert(args, v.clone());
+                Ok(v)
+            }
         }
     }
 

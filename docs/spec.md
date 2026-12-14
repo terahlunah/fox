@@ -1,11 +1,11 @@
 # Fox language reference
 
-Fox is a small, dynamically typed, interpreted language for solving Advent of Code puzzles concisely. A script reads one input string and prints results.
+Fox is a small, dynamically typed, interpreted language for solving Advent of Code puzzles concisely. A script reads one input string and prints results with `print`.
 
 ```
 s = $$.paras.map(.ints.sum).sort.rev
-s[0]
-s.take(3).sum
+s[0].print
+s.take(3).sum.print
 ```
 
 ## Running
@@ -108,7 +108,7 @@ From lowest to highest precedence:
 
 ## Statements
 
-- **Expression**: a top-level expression statement prints its value; `if`, loops and assignments never print. Strings print raw; other values print as literals (`[1, 2]`, `["a": 1]`).
+- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, loop, `break` or `continue` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
 - **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &=`. `d[k] += 1` reads the default of a defaulted dict.
 - **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`.
 - **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields keys; `d.items` yields `[k, v]` pairs.
@@ -141,7 +141,7 @@ Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length
 
 ```
 fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)})
-fib(90)
+fib(90).print
 ```
 
 ## Builtins
@@ -149,14 +149,17 @@ fib(90)
 Grouped by area; `x.f(a)` form shown.
 
 - **Parsing**: `s.lines` `s.paras` (blank-line separated blocks) `s.words` (whitespace separated) `s.chars` `s.ints` (all signed integers in `s`) `s.split(sep)` `s.grid` (dict `[[x, y]: char]`)
-- **Sequences**: `map(f)` `filter(f)` `reduce(f)` `fold(init, f)` `sum` `prod` `min` `max` `count(f)` `any(f)` `all(f)` `find(f)` `sort` `sortby(f)` (on a dict: by key, returning a dict; on a set: a set; otherwise a list) `rev` `take(n)` `drop(n)` `zip(ys)` `transpose` `windows(n)` `chunks(n)` `enum` (`[i, x]` pairs) `len` `idx(x)` (index of `x` in a list or str, key of value `x` in a dict, or `nil`)
-- **Grouping**: `group(f)` (dict of lists) `freq` (dict of counts) `uniq` `keys` `vals` `items` `get(k)` `set` (to set) `list` (to list)
-- **Strings**: `trim` `replace(a, b)` `join(sep)` `starts(s)` `ends(s)` `upper` `lower` `ord` `chr` `str` `num`
-- **Math**: `abs` `sign` `gcd` `lcm` `float` `sqrt` `floor` `ceil` `round`
-- **Combinatorics**: `perms` `combs(k)` `cross(ys)` (Cartesian product; `zip` pairs by position)
-- **Grids**: `ortho` (the 2N orthogonal neighbors of an N-dimensional point) `ring` (all 3^N−1 neighbors); in 2D, clockwise from up (`[0, -1]`)
-- **Output**: `print(x)` (writes `x` to stdout like a top-level statement, returns nil) `dbg(x)` (writes `[line N] x` to stderr, returns `x`)
-- **Higher-order**: `memo(f)` `bfs(start, next)` `dijkstra(start, next)` (both return a dict of distances from `start`; `next` returns neighbors, `[node, cost]` pairs for `dijkstra`)
+- **Sequences**: `map(f)` `filter(f)` `reduce(f)` `fold(init, f)` `sum` `prod` `min` `max` `count(f)` `any(f)` `all(f)` `find(f)` `sort` `sortby(f)` (on a dict: by key, returning a dict; on a set: a set; otherwise a list) `rev` `take(n)` `drop(n)` `zip(ys)` `enum` (`[i, x]` pairs) `len`
+  - `transpose`: rows become columns. A list of lists gives a list of lists, a list of strings gives a list of strings. Rows of different lengths, or a mix of lists and strings, are an error.
+  - `windows(n)`: every run of `n` consecutive elements, sliding by one (`[1,2,3].windows(2) == [[1,2],[2,3]]`); empty if `n` exceeds the length. `chunks(n)`: consecutive pieces of `n`; the last may be shorter. Both give lists of lists, and lists of strings for a str. `n` must be at least 1.
+  - `idx(x)`: the first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`.
+- **Grouping**: `group(f)` (dict `f(x)` to the list of elements with that key) `freq` (dict element to count) `uniq` (list without duplicates, first occurrences in order) `keys` `vals` `items` `get(k)` `set` (to set) `list` (to list). Dict results are in first-seen order and, like all sequence builtins, these accept any iterable.
+- **Strings**: `trim` `replace(a, b)` `join(sep)` `starts(prefix)` `ends(suffix)` `upper` `lower` `str` `num`; `ord` (one-character string to its code point) and `chr` (code point to a one-character string).
+- **Math**: `abs` `sign` (`-1`, `0` or `1`, an integer) `gcd(a, b)` `lcm(a, b)` (integers, never negative; `reduce(gcd)` folds a list) `float` `sqrt` (always a float; negative is an error) `floor` `ceil` `round` (return integers, which pass through unchanged; `round` takes halves away from zero). Integer overflow is an error.
+- **Combinatorics**: `perms` (all orderings as lists, in positional lexicographic order, so repeated values repeat; at most 11 elements) `combs(k)` (all `k`-element subsets in input order) `cross(ys)` (Cartesian product as pairs, first sequence varying slowest: `[1,2].cross([3,4]) == [[1,3],[1,4],[2,3],[2,4]]`; `zip` pairs by position)
+- **Grids**: `ortho(p)` (the 2N orthogonal neighbors of an N-dimensional integer point) `ring(p)` (all 3^N-1 neighbors). In 2D the order is clockwise from up (`[0, -1]`, y grows downward): `ortho` is up, right, down, left; `ring` is up, up-right, right, down-right, down, down-left, left, up-left. Other dimensions: `ortho` goes per axis, `-1` then `+1`; `ring` lists the offsets in lexicographic order (`-1 < 0 < 1`, first coordinate slowest).
+- **Output**: `print(x)` writes `x` to stdout (strings raw, other values as literals such as `[1, 2]` or `["a": 1]`, newline-terminated) and returns `nil`; `x.print` ends a chain. All script output goes through it. `dbg(x)` writes `[line N] x` to stderr, with `x` as a literal (strings quoted), and returns `x`; `N` is the line of the call.
+- **Higher-order**: `memo(f)` (a function that caches results by its argument list; recursion through the global name hits the cache, and copies of the value share it) `bfs(start, next)` `dijkstra(start, next)` (both return a dict of distances from `start`; `next` returns neighbors, `[node, cost]` pairs for `dijkstra`)
 
 ## Errors
 

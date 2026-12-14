@@ -1,0 +1,7 @@
+ortho("ab").print
+#== error
+# error: `ortho` expects a list of integers, found str
+#  --> err_ortho_arg.fox:1:7
+#   |
+# 1 | ortho("ab").print
+#   |       ^^^^ str "ab"

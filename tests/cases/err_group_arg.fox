@@ -1,0 +1,7 @@
+[1, 2].group(3).print
+#== error
+# error: `group` expects a function, found num
+#  --> err_group_arg.fox:1:14
+#   |
+# 1 | [1, 2].group(3).print
+#   |              ^ num 3

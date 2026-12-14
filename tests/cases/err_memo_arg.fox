@@ -1,0 +1,7 @@
+memo(5).print
+#== error
+# error: `memo` expects a function, found num
+#  --> err_memo_arg.fox:1:6
+#   |
+# 1 | memo(5).print
+#   |      ^ num 5

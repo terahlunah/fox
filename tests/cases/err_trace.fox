@@ -1,6 +1,6 @@
 fib = {n: n < 2 ? n / 0 : fib(n - 1) + fib(n - 2)}
 run = {fib(10)}
-run()
+run().print
 #== error
 # error: division by zero
 #  --> err_trace.fox:1:21

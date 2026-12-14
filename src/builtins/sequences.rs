@@ -1,5 +1,5 @@
 //! `map filter reduce fold sum prod min max count any all find sort sortby rev take drop len
-//! enum zip step`
+//! enum zip step transpose windows chunks idx`
 
 use std::{cmp::Ordering, rc::Rc};
 
@@ -140,6 +140,30 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, n",
         arity: 2,
         f: step,
+    },
+    Builtin {
+        name: "transpose",
+        params: "xs",
+        arity: 1,
+        f: transpose,
+    },
+    Builtin {
+        name: "windows",
+        params: "xs, n",
+        arity: 2,
+        f: windows,
+    },
+    Builtin {
+        name: "chunks",
+        params: "xs, n",
+        arity: 2,
+        f: chunks,
+    },
+    Builtin {
+        name: "idx",
+        params: "xs, x",
+        arity: 2,
+        f: idx,
     },
 ];
 
@@ -448,4 +472,101 @@ fn step(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             finite_arg(c, &a, 0)?.step_by(n as usize).collect(),
         )),
     }
+}
+
+/// Rows must be all lists or all strings; the result has the same row kind.
+fn transpose(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let bad = || c.arg_err(0, "a list of lists or a list of strings", &a[0]);
+    let rows: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    let strs = matches!(rows.first(), Some(Value::Str(_)));
+    let mut cols: Vec<Vec<Value>> = Vec::new();
+    let mut width = None;
+    for (i, row) in rows.iter().enumerate() {
+        let cells: Vec<Value> = match (row, strs) {
+            (Value::Str(_), true) | (Value::List(_), false) => row.iter().unwrap().collect(),
+            _ => return Err(bad()),
+        };
+        match width {
+            None => {
+                width = Some(cells.len());
+                cols = vec![Vec::with_capacity(rows.len()); cells.len()];
+            }
+            Some(w) if w != cells.len() => {
+                return Err(Diag::new(
+                    format!("`transpose` needs rows of equal length, but row {i} has {} and row 0 has {w}", cells.len()),
+                    c.arg_span(0),
+                )
+                .primary_text(a[0].describe())
+                .hint("pad the short rows first, or use `zip` to stop at the shortest")
+                .into());
+            }
+            Some(_) => {}
+        }
+        for (col, cell) in cols.iter_mut().zip(cells) {
+            col.push(cell);
+        }
+    }
+    Ok(Value::list(
+        cols.into_iter()
+            .map(|col| {
+                if strs {
+                    Value::str(col.iter().map(|v| v.display()).collect::<String>())
+                } else {
+                    Value::list(col)
+                }
+            })
+            .collect(),
+    ))
+}
+
+fn size_arg(c: &Ctx, a: &[Value]) -> Result<usize, Flow> {
+    let n = int_arg(c, a, 1)?;
+    usize::try_from(n)
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| c.arg_err(1, "a positive size", &a[1]))
+}
+
+/// Pieces of a sequence: strings give strings, everything else lists.
+fn piece(src: &Value, items: &[Value]) -> Value {
+    match src {
+        Value::Str(_) => Value::str(items.iter().map(|v| v.display()).collect::<String>()),
+        _ => Value::list(items.to_vec()),
+    }
+}
+
+fn windows(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = size_arg(c, &a)?;
+    let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    Ok(Value::list(
+        xs.windows(n).map(|w| piece(&a[0], w)).collect(),
+    ))
+}
+
+fn chunks(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = size_arg(c, &a)?;
+    let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    Ok(Value::list(xs.chunks(n).map(|w| piece(&a[0], w)).collect()))
+}
+
+/// The first match: element index in a list (or other sequence), character index of a substring
+/// in a str, key whose value is `x` in a dict.
+fn idx(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let x = &a[1];
+    let found = match &a[0] {
+        Value::Dict(d) => {
+            return Ok(d
+                .map
+                .iter()
+                .find(|(_, v)| *v == x)
+                .map(|(k, _)| k.clone())
+                .unwrap_or(Value::Nil));
+        }
+        Value::Str(s) => match x {
+            Value::Str(sub) => s.find(&**sub).map(|byte| s[..byte].chars().count()),
+            _ => return Err(c.arg_err(1, "a str to look for in a str", x)),
+        },
+        _ => finite_arg(c, &a, 0)?.position(|v| v == *x),
+    };
+    Ok(found.map_or(Value::Nil, |i| Value::Int(i as i64)))
 }

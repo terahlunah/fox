@@ -1,0 +1,7 @@
+"ab".ord.print
+#== error
+# error: `ord` expects a single-character str, found str
+#  --> err_ord_multi.fox:1:1
+#   |
+# 1 | "ab".ord.print
+#   | ^^^^ str "ab"

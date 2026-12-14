@@ -1,0 +1,8 @@
+[[1, 2, 3], [4, 5]].transpose.print
+#== error
+# error: `transpose` needs rows of equal length, but row 1 has 2 and row 0 has 3
+#  --> err_transpose_ragged.fox:1:1
+#   |
+# 1 | [[1, 2, 3], [4, 5]].transpose.print
+#   | ^^^^^^^^^^^^^^^^^^^ list [[…], […]]
+#   = hint: pad the short rows first, or use `zip` to stop at the shortest

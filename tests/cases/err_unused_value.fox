@@ -1,0 +1,17 @@
+s = [3, 1, 2]
+s[0]
+s.sort.print
+s + [1]
+#== error
+# error: this value is unused
+#  --> err_unused_value.fox:2:1
+#   |
+# 2 | s[0]
+#   | ^^^^
+#   = hint: print it with `print(s[0])` or `s[0].print`
+# error: this value is unused
+#  --> err_unused_value.fox:4:1
+#   |
+# 4 | s + [1]
+#   | ^^^^^^^
+#   = hint: print it with `print(s + [1])` or `(s + [1]).print`

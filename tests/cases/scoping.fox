@@ -2,21 +2,21 @@
 # to the block and disappears with it.
 total = 0
 for i in 1..4 { total += i }
-total
+total.print
 n = 0
 if true { n = 5 }
-n
+n.print
 while n < 8 {
   fresh = n * 2
   n += 1
 }
-n
+n.print
 # The loop pattern is local to the loop and shadows an outer name without touching it.
 r = 100
 for r in 0..3 { r }
-r
+r.print
 for [a, b] in [[1, 2], [3, 4]] { total += a * b }
-total
+total.print
 # Blocks are scopes of their own: a name created in one block does not leak to its sibling.
 if true { tmp = 1 }
 if true { tmp = 2; tmp }
@@ -24,33 +24,33 @@ if true { tmp = 2; tmp }
 # mutual recursion work, and reassignment is seen.
 is_even = {n: n == 0 ? true : is_odd(n - 1)}
 is_odd = {n: n == 0 ? false : is_even(n - 1)}
-[is_even(10), is_odd(7)]
+[is_even(10), is_odd(7)].print
 use_later = {late * 2}
 late = 21
-use_later()
+use_later().print
 late = 50
-use_later()
+use_later().print
 # Locals of a creating function are captured when the lambda is created.
 make_adder = {k: {x: x + k}}
 add3 = make_adder(3)
 add10 = make_adder(10)
-[add3(1), add10(1)]
+[add3(1), add10(1)].print
 make_counter = {start: c = start; step = {c}; c = c + 100; step}
-make_counter(1)()
+make_counter(1)().print
 # A function cannot modify global or caller variables: assignment creates a local.
 counter = 0
 bump_counter = {counter += 1; counter}
-[bump_counter(), bump_counter(), counter]
+[bump_counter(), bump_counter(), counter].print
 shadow = {late: late + 1}
-[shadow(1), late]
+[shadow(1), late].print
 # Index assignment on a global inside a function works on a local copy.
 shared = [1, 2]
 poke = {shared[0] = 9; shared}
-[poke(), shared]
+[poke(), shared].print
 # A name assigned in a loop body at top level is a block-local; a lambda made there captures it.
 fs = []
 for i in 0..3 { fs |= [{i * 10}] }
-fs.map({f: f()})
+fs.map({f: f()}).print
 #== output
 # 6
 # 5

@@ -2,60 +2,60 @@
 d = ["b": 1, "a": 2]
 d["c"] = 3
 d["b"] = 10
-d
-d.keys
-d.vals
-d.items
+d.print
+d.keys.print
+d.vals.print
+d.items.print
 # Keys compare structurally: 1 and 1.0 are the same key, lists can be keys.
 n = [1: "int"]
 n[1.0] = "float"
-n
-[n[1], n[1.0], 1 in n, 2 in n]
+n.print
+[n[1], n[1.0], 1 in n, 2 in n].print
 p = [[0, 1]: "a"]
-p[[0, 1]]
+p[[0, 1]].print
 p[[0, 2]] = "b"
-p.len
+p.len.print
 # Equality ignores order, for dicts and sets alike.
-[["a": 1, "b": 2] == ["b": 2, "a": 1], @[1, 2] == @[2, 1], @[1, 2] == @[1.0, 2], [1, 2] == [2, 1]]
+[["a": 1, "b": 2] == ["b": 2, "a": 1], @[1, 2] == @[2, 1], @[1, 2] == @[1.0, 2], [1, 2] == [2, 1]].print
 # A default dict reads missing keys as the default, and `+=` starts from it.
 counts = [:0]
 for w in ["a", "b", "a"] { counts[w] += 1 }
-counts
-counts["zzz"]
-counts.len
+counts.print
+counts["zzz"].print
+counts.len.print
 groups = [:[]]
 groups["x"] |= [1]
 groups["x"] |= [2]
 groups["y"] |= [3]
-groups
+groups.print
 # `get` never uses the default, and returns nil for missing keys.
-[counts.get("a"), counts.get("zzz"), ["a": 1].get("a"), [1, 2].get(5), [1, 2].get(-1)]
+[counts.get("a"), counts.get("zzz"), ["a": 1].get("a"), [1, 2].get(5), [1, 2].get(-1)].print
 nested = [:[:0]]
 nested["a"]["x"] += 1
 nested["a"]["y"] += 5
-nested
+nested.print
 # Sets: insertion ordered, deduplicated, with union, intersection, symmetric difference.
 s = @[3, 1, 3, 2]
-s
-[s | @[9], s & @[1, 2, 7], s ^ @[1, 8], s - @[1]]
-[1 in s, 5 in s, 5 not in s]
-set([1, 1, 2])
-list(@[2, 1])
+s.print
+[s | @[9], s & @[1, 2, 7], s ^ @[1, 8], s - @[1]].print
+[1 in s, 5 in s, 5 not in s].print
+set([1, 1, 2]).print
+list(@[2, 1]).print
 # Dict operators: merge (right wins), intersection by key keeps left values.
-[["a": 1, "b": 2] | ["b": 3, "c": 4], ["a": 1, "b": 2] & ["b": 3]]
+[["a": 1, "b": 2] | ["b": 3, "c": 4], ["a": 1, "b": 2] & ["b": 3]].print
 # Indexing and slicing, with negative positions.
 xs = [10, 20, 30, 40, 50]
-[xs[0], xs[-1], xs[-5]]
-[xs[1..3], xs[1..=3], xs[-2..], xs[1..-1], xs[3..1], xs[2..99]]
-"hello"[1..-1]
-"hello"[-3..]
-"hello"[0]
-(10..20)[3]
+[xs[0], xs[-1], xs[-5]].print
+[xs[1..3], xs[1..=3], xs[-2..], xs[1..-1], xs[3..1], xs[2..99]].print
+"hello"[1..-1].print
+"hello"[-3..].print
+"hello"[0].print
+(10..20)[3].print
 # Grids as dicts keyed by point.
 g = "ab\ncd".grid
-g
-g[[1, 0]]
-g.get([5, 5])
+g.print
+g[[1, 0]].print
+g.get([5, 5]).print
 #== output
 # ["b": 10, "a": 2, "c": 3]
 # ["b", "a", "c"]

@@ -1,8 +1,8 @@
 stacks = [1, 2]
 line = "ab"
-"output before the error is kept"
+"output before the error is kept".print
 x = stacks + line
-"never printed"
+"never printed".print
 #== output
 # output before the error is kept
 #== error

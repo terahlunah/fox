@@ -71,6 +71,7 @@ fn run(script: &str, input_path: Option<&str>) -> ExitCode {
     };
     let out = std::io::BufWriter::new(std::io::stdout());
     let mut interp = eval::Interp::new(input, Box::new(out));
+    interp.set_source(&src);
     let result = interp.run(&prog);
     interp.flush();
     match result {

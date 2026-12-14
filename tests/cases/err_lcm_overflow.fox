@@ -1,0 +1,7 @@
+lcm(4611686018427387904, 3).print
+#== error
+# error: `lcm`: integer overflow
+#  --> err_lcm_overflow.fox:1:1
+#   |
+# 1 | lcm(4611686018427387904, 3).print
+#   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^

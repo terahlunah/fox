@@ -1,0 +1,7 @@
+sqrt(-4).print
+#== error
+# error: `sqrt` expects a non-negative number, found num
+#  --> err_sqrt_neg.fox:1:6
+#   |
+# 1 | sqrt(-4).print
+#   |      ^^ num -4

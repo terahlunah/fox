@@ -1,8 +1,13 @@
 //! Builtin functions, one module per group. Every builtin is a plain function value, so
 //! `f(x, ...)` and `x.f(...)` are the same call.
 
+mod combinatorics;
 mod conversions;
 mod dicts;
+mod grids;
+mod grouping;
+mod math;
+mod output;
 mod parsing;
 mod sequences;
 mod strings;
@@ -101,6 +106,11 @@ pub fn all() -> impl Iterator<Item = &'static Builtin> {
         .chain(dicts::BUILTINS)
         .chain(conversions::BUILTINS)
         .chain(strings::BUILTINS)
+        .chain(grouping::BUILTINS)
+        .chain(math::BUILTINS)
+        .chain(combinatorics::BUILTINS)
+        .chain(grids::BUILTINS)
+        .chain(output::BUILTINS)
 }
 
 pub fn arity_diag(b: &Builtin, got: usize, info: &CallInfo) -> Diag {

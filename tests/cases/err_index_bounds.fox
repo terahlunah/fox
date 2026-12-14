@@ -1,10 +1,10 @@
 xs = [1, 2, 3]
-xs[3]
+xs[3].print
 #== error
 # error: index 3 out of bounds for list of length 3
 #  --> err_index_bounds.fox:2:4
 #   |
-# 2 | xs[3]
+# 2 | xs[3].print
 #   | -- ^ index 3
 #   | |
 #   | list of 3

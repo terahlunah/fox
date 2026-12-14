@@ -1,0 +1,7 @@
+(1..=12).perms.print
+#== error
+# error: `perms`: 12 elements give too many permutations (the limit is 11 elements)
+#  --> err_perms_big.fox:1:1
+#   |
+# 1 | (1..=12).perms.print
+#   | ^^^^^^^^^^^^^^

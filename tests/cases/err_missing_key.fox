@@ -1,10 +1,10 @@
 ages = ["ann": 31, "bob": 27]
-ages["cat"]
+ages["cat"].print
 #== error
 # error: key "cat" not found in dict
 #  --> err_missing_key.fox:2:6
 #   |
-# 2 | ages["cat"]
+# 2 | ages["cat"].print
 #   | ---- ^^^^^ missing key
 #   | |
 #   | dict ["ann": 31, "bob": 27]

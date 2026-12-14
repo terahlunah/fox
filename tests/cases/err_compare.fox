@@ -1,8 +1,8 @@
-[3, "a", 1].sort
+[3, "a", 1].sort.print
 #== error
 # error: `sort` cannot compare num and str
 #  --> err_compare.fox:1:1
 #   |
-# 1 | [3, "a", 1].sort
+# 1 | [3, "a", 1].sort.print
 #   | ^^^^^^^^^^^^^^^^
 #   = hint: numbers, strings, bools and lists of those can be ordered; other types cannot

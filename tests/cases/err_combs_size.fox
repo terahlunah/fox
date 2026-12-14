@@ -1,0 +1,7 @@
+[1, 2, 3].combs(-1).print
+#== error
+# error: `combs` expects a non-negative size, found num
+#  --> err_combs_size.fox:1:17
+#   |
+# 1 | [1, 2, 3].combs(-1).print
+#   |                 ^^ num -1

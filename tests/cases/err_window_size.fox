@@ -1,0 +1,7 @@
+[1, 2, 3].windows(0).print
+#== error
+# error: `windows` expects a positive size, found num
+#  --> err_window_size.fox:1:19
+#   |
+# 1 | [1, 2, 3].windows(0).print
+#   |                   ^ num 0

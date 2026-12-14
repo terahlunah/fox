@@ -1,0 +1,7 @@
+["ab", [1, 2]].transpose.print
+#== error
+# error: `transpose` expects a list of lists or a list of strings, found list
+#  --> err_transpose_mixed.fox:1:1
+#   |
+# 1 | ["ab", [1, 2]].transpose.print
+#   | ^^^^^^^^^^^^^^ list ["ab", […]]

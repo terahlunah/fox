@@ -247,6 +247,9 @@ impl Parser<'_> {
             let (nframes, nloops) = (self.frames.len(), self.loop_depth);
             let r = self.statement().and_then(|e| {
                 self.end_of_statement()?;
+                if top {
+                    self.check_used(&e)?;
+                }
                 Ok(e)
             });
             match r {
@@ -264,6 +267,38 @@ impl Parser<'_> {
             }
         }
         out
+    }
+
+    /// A top-level expression whose value is dropped must be able to have an effect, which only
+    /// calls (they may print) and statements can. Catches the habit of relying on auto-printing.
+    fn check_used(&self, e: &Expr) -> PResult<()> {
+        if matches!(
+            e.kind,
+            ExprKind::Call { .. }
+                | ExprKind::If { .. }
+                | ExprKind::Assign { .. }
+                | ExprKind::While { .. }
+                | ExprKind::For { .. }
+                | ExprKind::Break
+                | ExprKind::Continue
+        ) {
+            return Ok(());
+        }
+        let text = &self.src[e.span.start..e.span.end];
+        let hint = if text.contains('\n') {
+            "print it with `print(...)` or `....print`".to_string()
+        } else {
+            // Operators bind looser than `.`, so only they need parentheses for the method form.
+            let recv = match e.kind {
+                ExprKind::Binary { .. }
+                | ExprKind::Unary(..)
+                | ExprKind::Ternary(..)
+                | ExprKind::Range { .. } => format!("({text})"),
+                _ => text.to_string(),
+            };
+            format!("print it with `print({text})` or `{recv}.print`")
+        };
+        Err(Diag::new("this value is unused", e.span).hint(hint))
     }
 
     fn end_of_statement(&mut self) -> PResult<()> {

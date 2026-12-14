@@ -1,0 +1,7 @@
+"abc".idx(1).print
+#== error
+# error: `idx` expects a str to look for in a str, found num
+#  --> err_idx_arg.fox:1:11
+#   |
+# 1 | "abc".idx(1).print
+#   |           ^ num 1

@@ -2,7 +2,9 @@
 //! value semantics with copy on first write while shared.
 
 use std::{
+    cell::RefCell,
     cmp::Ordering,
+    collections::HashMap,
     fmt::Write as _,
     hash::{Hash, Hasher},
     rc::Rc,
@@ -39,6 +41,14 @@ pub struct Dict {
 pub enum Func {
     User(Closure),
     Builtin(&'static Builtin),
+    /// `memo(f)`: results cached by argument list. The cache lives in the shared `Rc<Func>`, so
+    /// every copy of the function value (including a global it is called through) uses it.
+    Memo(Memo),
+}
+
+pub struct Memo {
+    pub f: Value,
+    pub cache: RefCell<HashMap<Vec<Value>, Value>>,
 }
 
 pub struct Closure {
@@ -280,6 +290,7 @@ impl Value {
                 Func::Builtin(b) => {
                     let _ = write!(out, "<builtin {}>", b.name);
                 }
+                Func::Memo(_) => out.push_str("<memo>"),
                 Func::User(c) => match &c.def.name {
                     Some(n) => {
                         let _ = write!(out, "<func {n}>");

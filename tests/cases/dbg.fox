@@ -1,0 +1,25 @@
+# dbg writes `[line N] <literal>` to stderr and returns its argument, so it can sit in a chain.
+dbg("text").print
+y = [3, 1, 2].sort.dbg.rev
+y.print
+print(dbg(1 + 1) * 10)
+for i in 0..2 {
+  dbg(["i": i])
+}
+f = {n: dbg(n) + 1}
+f(7).print
+"done {dbg(nil)}".print
+#== output
+# text
+# [3, 2, 1]
+# 20
+# 8
+# done nil
+#== stderr
+# [line 2] "text"
+# [line 3] [1, 2, 3]
+# [line 5] 2
+# [line 7] ["i": 0]
+# [line 7] ["i": 1]
+# [line 9] 7
+# [line 11] nil

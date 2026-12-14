@@ -1,0 +1,32 @@
+# 2D neighbors run clockwise from up (y grows downward).
+ortho([0, 0]).print
+ring([0, 0]).print
+ortho([5, 7]).print
+ring([5, 7]).print
+[ortho([3, 3]).len, ring([3, 3]).len].print
+# Neighbors of a point on the grid edge are not clipped; filter them yourself.
+ortho([0, 0]).filter({[x, y]: x >= 0 and y >= 0}).print
+# Other dimensions: ortho goes per axis, -1 then +1.
+ortho([4]).print
+ortho([0, 0, 0]).print
+# ring in other dimensions: offsets in lexicographic order, first coordinate slowest.
+ring([4]).print
+ring([1, 1, 1]).take(4).print
+[ring([0, 0, 0]).len, ring([0, 0, 0, 0]).len, ortho([0, 0, 0, 0]).len].print
+ring([0, 0, 0]).all({p: p != [0, 0, 0]}).print
+# The result is a plain list of lists: usable with `in` and set operations.
+[[1, 0] in ortho([0, 0]), [1, 1] in ortho([0, 0]), [1, 1] in ring([0, 0])].print
+#== output
+# [[0, -1], [1, 0], [0, 1], [-1, 0]]
+# [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]
+# [[5, 6], [6, 7], [5, 8], [4, 7]]
+# [[5, 6], [6, 6], [6, 7], [6, 8], [5, 8], [4, 8], [4, 7], [4, 6]]
+# [4, 8]
+# [[1, 0], [0, 1]]
+# [[3], [5]]
+# [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]]
+# [[3], [5]]
+# [[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 1, 0]]
+# [26, 80, 8]
+# true
+# [true, false, true]

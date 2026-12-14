@@ -5,8 +5,8 @@ A script reads one input string (bound to `$$`) and prints results; there is no 
 
 ```
 s = $$.paras.map(.ints.sum).sort.rev
-s[0]
-s.take(3).sum
+s[0].print
+s.take(3).sum.print
 ```
 
 The language reference is [`docs/spec.md`](docs/spec.md); the interpreter's structure is described in
@@ -33,13 +33,14 @@ expected result.
 
 ```
 x = 6 * 7
-x
+x.print
 #== output
 # 42
 ```
 
 Blocks are `#== input` (optional, fed on stdin via `-`; without it `$$` is empty), and `#== output` and/or `#== error` (the exact
-stderr text; the process must exit with code 1). Lines in a block start with `# ` (or `#` when
+stderr text; the process must exit with code 1). A run that succeeds but writes to stderr (`dbg`) records it in `#== stderr`; any other
+stderr output on success fails the case. Lines in a block start with `# ` (or `#` when
 empty). `just bless` (`FOX_BLESS=1 cargo test --test cases`) rewrites the output/error blocks
 after a deliberate change; review the result with `git diff`.
 

@@ -1,0 +1,37 @@
+# A lifted builtin given a list maps over it, recursively; other arguments pass through.
+$$.nums.print
+$$.lines.nums.print
+$$.paras.lines.print
+$$.paras.lines.nums.print
+"1\n 2 \n-3.5".lines.num.print
+["1", ["2", "3"]].num.print
+([1, 5] - [4, 1]).abs.sum.print
+"abc".chars.ord.print
+[97, 98].chr.print
+[" a ", "b "].trim.print
+["ab", "cd"].starts("a").print
+["a,b", "c"].split(",").print
+["aXb", ["cX"]].replace("X", "-").print
+[[], [[]]].upper.print
+[].abs.print
+#== input
+# 12 -5
+#
+# 3 4
+# x7
+#== output
+# [12, -5, 3, 4, 7]
+# [[12, -5], [], [3, 4], [7]]
+# [["12 -5"], ["3 4", "x7"]]
+# [[[12, -5]], [[3, 4], [7]]]
+# [1, 2, -3.5]
+# [1, [2, 3]]
+# 7
+# [97, 98, 99]
+# ["a", "b"]
+# ["a", "b"]
+# [true, false]
+# [["a", "b"], ["c"]]
+# ["a-b", ["c-"]]
+# [[], [[]]]
+# []

@@ -4,7 +4,7 @@ A small, dynamically typed, interpreted language for solving Advent of Code puzz
 A script reads one input string (bound to `$$`) and prints results; there is no other I/O.
 
 ```
-s = $$.paras.map(.ints.sum).sort.rev
+s = $$.paras.map(.nums.sum).sort.rev
 s[0].print
 s.take(3).sum.print
 ```

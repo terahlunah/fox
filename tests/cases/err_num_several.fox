@@ -1,0 +1,8 @@
+"1 2".num.print
+#== error
+# error: `num` expects a string holding exactly one number, found str
+#  --> err_num_several.fox:1:1
+#   |
+# 1 | "1 2".num.print
+#   | ^^^^^ str "1 2"
+#   = hint: the str holds several numbers: use `nums`

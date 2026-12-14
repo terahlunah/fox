@@ -1,12 +1,12 @@
 # The input is bound to `$$`.
 $$.lines.len.print
-$$.lines.map(.ints).print
-$$.paras.map(.lines.map(.ints.sum).sum).print
+$$.lines.map(.nums).print
+$$.paras.map(.lines.map(.nums.sum).sum).print
 $$.words.len.print
-# `ints` finds signed integers; a minus right after a letter or digit is not a sign.
-"x=-5, y=3 z=-12 a-3 4-7 p -9".ints.print
-"no numbers".ints.print
-"1.5".ints.print
+# `nums` finds signed integers; a minus right after a letter or digit is not a sign.
+"x=-5, y=3 z=-12 a-3 4-7 p -9".nums.print
+"no numbers".nums.print
+"1.5".nums.print
 # `grid` is a dict from [x, y] (column, row) to the character.
 g = "#.\n.#\n..".grid
 [g.len, g[[0, 0]], g[[1, 1]], g[[1, 2]], g.get([2, 0])].print

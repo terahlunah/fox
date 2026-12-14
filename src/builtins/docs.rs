@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use super::all;
+use super::{Builtin, all};
 
 /// Hover text for keywords, operators and sigils (the tokens that are not builtin names).
 pub struct Note {
@@ -131,9 +131,18 @@ pub const NOTES: &[Note] = &[
     },
     Note {
         token: ".",
-        doc: "Member call: `a.f(b)` is `f(a, b)` and `a.f` is `f(a)`. A leading dot starts a lambda: `.ints.sum` is `{$.ints.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`.",
+        doc: "Member call: `a.f(b)` is `f(a, b)` and `a.f` is `f(a)`. A leading dot starts a lambda: `.nums.sum` is `{$.nums.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`.",
     },
 ];
+
+/// The registry doc plus the lifting note, so every consumer renders it the same way.
+fn full_doc(b: &Builtin) -> String {
+    if b.lift {
+        format!("{} Maps over lists.", b.doc)
+    } else {
+        b.doc.to_string()
+    }
+}
 
 /// Only quotes, backslashes and control characters need escaping; other text is kept as UTF-8.
 fn json_str(s: &str) -> String {
@@ -162,7 +171,7 @@ pub fn json() -> String {
                 "    {{\"name\": {}, \"sig\": {}, \"doc\": {}, \"example\": {}}}",
                 json_str(b.name),
                 json_str(b.sig),
-                json_str(b.doc),
+                json_str(&full_doc(b)),
                 json_str(b.example)
             )
         })
@@ -198,7 +207,7 @@ fn markdown() -> String {
     for (area, builtins) in super::AREAS {
         let _ = write!(out, "\n### {area}\n\n");
         for b in *builtins {
-            let _ = writeln!(out, "- `{}`: {}", b.sig, b.doc);
+            let _ = writeln!(out, "- `{}`: {}", b.sig, full_doc(b));
             let _ = writeln!(out, "  Example: `{}`", b.example);
         }
     }
@@ -242,10 +251,16 @@ mod tests {
         for b in all() {
             let params: Vec<&str> = b.params.split(", ").collect();
             assert_eq!(params.len(), b.arity, "`{}`: params vs arity", b.name);
-            let head = format!("{}({}) → ", b.name, b.params);
+            let sig_params = check_sig(b.sig).unwrap_or_else(|e| panic!("`{}`: sig: {e}", b.name));
+            assert_eq!(sig_params, params, "`{}`: sig params vs params", b.name);
             assert!(
-                b.sig.starts_with(&head),
-                "`{}`: sig must start with `{head}`",
+                b.sig.starts_with(&format!("{}(", b.name)),
+                "`{}`: sig must start with the name",
+                b.name
+            );
+            assert!(
+                !b.lift || b.arity > 0,
+                "`{}`: lift needs a parameter",
                 b.name
             );
             assert!(
@@ -254,6 +269,139 @@ mod tests {
                 b.name
             );
         }
+    }
+
+    const TYPES: &[&str] = &[
+        "num", "str", "bool", "nil", "list", "dict", "set", "range", "fn", "any", "iter",
+    ];
+
+    /// Checks `name(p: type, ...) → type` against the vocabulary and returns the parameter names.
+    /// Types: `T | T`, `name[T, ...]`, a pair `[T, T]`, or a function shape `x → T` /
+    /// `(a, b) → T` whose parameter names are free-form (they only label the callback's
+    /// arguments). Everything else in a type position must be a vocabulary word.
+    fn check_sig(sig: &str) -> Result<Vec<&str>, String> {
+        let mut p = SigParser { rest: sig };
+        p.ident()?;
+        p.eat("(")?;
+        let mut names = Vec::new();
+        if !p.peek(")") {
+            loop {
+                names.push(p.ident()?);
+                p.eat(":")?;
+                p.ty()?;
+                if p.peek(")") {
+                    break;
+                }
+                p.eat(",")?;
+            }
+        }
+        p.eat(")")?;
+        p.eat("→")?;
+        p.ty()?;
+        match p.rest.trim() {
+            "" => Ok(names),
+            r => Err(format!("trailing `{r}`")),
+        }
+    }
+
+    struct SigParser<'a> {
+        rest: &'a str,
+    }
+
+    impl<'a> SigParser<'a> {
+        fn peek(&mut self, tok: &str) -> bool {
+            self.rest = self.rest.trim_start();
+            self.rest.starts_with(tok)
+        }
+
+        fn eat(&mut self, tok: &str) -> Result<(), String> {
+            if self.peek(tok) {
+                self.rest = &self.rest[tok.len()..];
+                Ok(())
+            } else {
+                Err(format!("expected `{tok}` at `{}`", self.rest))
+            }
+        }
+
+        fn ident(&mut self) -> Result<&'a str, String> {
+            self.rest = self.rest.trim_start();
+            let end = self
+                .rest
+                .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .unwrap_or(self.rest.len());
+            if end == 0 {
+                return Err(format!("expected a name at `{}`", self.rest));
+            }
+            let (id, rest) = self.rest.split_at(end);
+            self.rest = rest;
+            Ok(id)
+        }
+
+        fn ty(&mut self) -> Result<(), String> {
+            // A function shape starts with `(names) →` or `name →`.
+            if self.peek("(") {
+                self.eat("(")?;
+                while !self.peek(")") {
+                    self.ident()?;
+                    if !self.peek(")") {
+                        self.eat(",")?;
+                    }
+                }
+                self.eat(")")?;
+                self.eat("→")?;
+                return self.ty();
+            }
+            let save = self.rest;
+            if !self.peek("[") && self.ident().is_ok() && self.peek("→") {
+                self.eat("→")?;
+                return self.ty();
+            }
+            self.rest = save;
+            loop {
+                self.atom()?;
+                if !self.peek("|") {
+                    return Ok(());
+                }
+                self.eat("|")?;
+            }
+        }
+
+        fn atom(&mut self) -> Result<(), String> {
+            if self.peek("[") {
+                self.eat("[")?;
+                self.args()?;
+                return self.eat("]");
+            }
+            let id = self.ident()?;
+            if !TYPES.contains(&id) {
+                return Err(format!("`{id}` is not in the type vocabulary"));
+            }
+            if self.peek("[") {
+                self.eat("[")?;
+                self.args()?;
+                self.eat("]")?;
+            }
+            Ok(())
+        }
+
+        fn args(&mut self) -> Result<(), String> {
+            loop {
+                self.ty()?;
+                if !self.peek(",") {
+                    return Ok(());
+                }
+                self.eat(",")?;
+            }
+        }
+    }
+
+    #[test]
+    fn sig_checker_accepts_and_rejects() {
+        assert!(check_sig("f(x: iter[[any, num]], g: (a, b) → bool | nil) → list[str]").is_ok());
+        assert!(check_sig("f(x: lst) → num").is_err());
+        assert!(check_sig("f(x: num) → string").is_err());
+        assert!(check_sig("f(x: num)").is_err());
+        assert!(check_sig("f(x) → num").is_err());
     }
 
     struct Capture(Rc<RefCell<Vec<u8>>>);

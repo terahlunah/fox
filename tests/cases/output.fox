@@ -37,7 +37,7 @@ y.print
 # tab	and "quotes" and {braces}
 # ["tab\tand \"quotes\" and \{braces}"]
 # <builtin sum>
-# <func>
+# <fn>
 # 5
 # nil
 # 1

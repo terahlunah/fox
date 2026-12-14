@@ -10,7 +10,7 @@ use indexmap::IndexSet;
 
 use crate::{
     ast::*,
-    builtins::{self, Ctx},
+    builtins::{self, Builtin, Ctx},
     diag::{Diag, Span, TraceFrame, closest},
     ops::{self, IndexErr, OpErr},
     value::{Closure, Dict, Func, RangeVal, Value},
@@ -614,12 +614,7 @@ impl Interp {
                 if args.len() != b.arity {
                     return Err(builtins::arity_diag(b, args.len(), info).into());
                 }
-                let ctx = Ctx {
-                    name: b.name,
-                    site: info.site,
-                    args: info.args,
-                };
-                (b.f)(self, &ctx, args)
+                self.call_builtin(b, args, info)
             }
             Func::User(c) => self.call_user(c, args, info),
             Func::Memo(m) => {
@@ -632,6 +627,31 @@ impl Interp {
                 Ok(v)
             }
         }
+    }
+
+    /// Runs a builtin whose arity is already checked. A lifted builtin applied to a list maps over
+    /// it; every element keeps the original call site, so an error points at the call and its
+    /// message shows the offending element.
+    fn call_builtin(&mut self, b: &Builtin, args: Vec<Value>, info: &CallInfo) -> R {
+        if b.lift
+            && let Value::List(xs) = &args[0]
+        {
+            let xs = xs.clone();
+            let mut out = Vec::with_capacity(xs.len());
+            for x in xs.iter() {
+                let mut a = Vec::with_capacity(args.len());
+                a.push(x.clone());
+                a.extend_from_slice(&args[1..]);
+                out.push(self.call_builtin(b, a, info)?);
+            }
+            return Ok(Value::list(out));
+        }
+        let ctx = Ctx {
+            name: b.name,
+            site: info.site,
+            args: info.args,
+        };
+        (b.f)(self, &ctx, args)
     }
 
     fn call_user(&mut self, c: &Closure, args: Vec<Value>, info: &CallInfo) -> R {

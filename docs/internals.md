@@ -49,7 +49,8 @@ and stores the result; the borrow is dropped around the call because the body re
 
 ## Builtins (`builtins/`)
 
-Each builtin is a `Builtin { name, params, arity, sig, doc, example, f }` value (the last three are editor/spec documentation; `builtins/docs.rs` generates the JSON and the spec section from them, and a test runs every example), so `f(x)` and `x.f` are the same call.
+Each builtin is a `Builtin { name, params, arity, lift, sig, doc, example, f }` value (`sig`, `doc` and `example` are editor/spec documentation; `builtins/docs.rs` generates the JSON and the spec section from them, and a test runs every example), so `f(x)` and `x.f` are the same call.
+`lift` is handled once in `Interp::call_builtin`: a list first argument maps the builtin over its elements (recursively), so builtin functions only see scalars there.
 `Ctx` gives them the call site and argument expressions for error spans; callbacks into Fox
 functions go through `Interp::call_cb`. Errors from calls carry a trace (`Diag::trace`), pushed
 as the error unwinds through `call_user` and collapsed when rendered.

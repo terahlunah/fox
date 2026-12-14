@@ -219,7 +219,7 @@ impl Value {
             Value::Dict(_) => "dict",
             Value::Set(_) => "set",
             Value::Range(_) => "range",
-            Value::Func(_) => "func",
+            Value::Func(_) => "fn",
         }
     }
 
@@ -328,9 +328,9 @@ impl Value {
                 Func::Memo(_) => out.push_str("<memo>"),
                 Func::User(c) => match &c.def.name {
                     Some(n) => {
-                        let _ = write!(out, "<func {n}>");
+                        let _ = write!(out, "<fn {n}>");
                     }
-                    None => out.push_str("<func>"),
+                    None => out.push_str("<fn>"),
                 },
             },
         }

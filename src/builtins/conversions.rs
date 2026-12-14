@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use num_bigint::BigInt;
 
-use super::{Builtin, Ctx, finite_arg};
+use super::{Builtin, Ctx, finite_arg, parsing::scan_ints};
 use crate::{
     eval::{Interp, R},
     value::Value,
@@ -15,7 +15,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "str",
         params: "x",
         arity: 1,
-        sig: r#"str(x) → str"#,
+        lift: false,
+        sig: r#"str(x: any) → str"#,
         doc: r#"Converts to a str as `print` shows it (strings raw, other values as literals)."#,
         example: r#"[1, "a"].str  # "[1, \"a\"]""#,
         f: to_str,
@@ -24,8 +25,9 @@ pub const BUILTINS: &[Builtin] = &[
         name: "num",
         params: "x",
         arity: 1,
-        sig: r#"num(x) → num"#,
-        doc: r#"Parses a str as an integer or float (surrounding whitespace allowed); a num passes through. Anything else is an error."#,
+        lift: true,
+        sig: r#"num(x: str | num) → num"#,
+        doc: r#"Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text."#,
         example: r#""42".num  # 42"#,
         f: to_num,
     },
@@ -33,7 +35,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "float",
         params: "x",
         arity: 1,
-        sig: r#"float(x) → num"#,
+        lift: false,
+        sig: r#"float(x: str | num) → num"#,
         doc: r#"Converts to a float (parsing a str); a value beyond the float range is an error."#,
         example: r#""3".float  # 3.0"#,
         f: to_float,
@@ -42,7 +45,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "list",
         params: "xs",
         arity: 1,
-        sig: r#"list(xs) → list"#,
+        lift: false,
+        sig: r#"list(xs: iter) → list"#,
         doc: r#"Collects any finite iterable into a list (a dict gives its keys, a range its numbers)."#,
         example: r#"(1..4).list  # [1, 2, 3]"#,
         f: to_list,
@@ -51,7 +55,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "set",
         params: "xs",
         arity: 1,
-        sig: r#"set(xs) → set"#,
+        lift: false,
+        sig: r#"set(xs: iter) → set"#,
         doc: r#"Collects any finite iterable into a set."#,
         example: r#"[1, 2, 1].set  # @[1, 2]"#,
         f: to_set,
@@ -83,9 +88,15 @@ fn parse_num(s: &str) -> Option<Value> {
 fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     match &a[0] {
         Value::Int(_) | Value::Big(_) | Value::Float(_) => Ok(a[0].clone()),
-        Value::Str(s) => {
-            parse_num(s).ok_or_else(|| c.arg_err(0, "a string holding a number", &a[0]))
-        }
+        Value::Str(s) => parse_num(s).ok_or_else(|| {
+            let d = c.arg_diag(0, "a string holding exactly one number", &a[0]);
+            match scan_ints(s).len() {
+                0 => d,
+                1 => d.hint("the str has other text around its number: `nums` extracts it"),
+                _ => d.hint("the str holds several numbers: use `nums`"),
+            }
+            .into()
+        }),
         v => Err(c.arg_err(0, "a num or a str", v)),
     }
 }

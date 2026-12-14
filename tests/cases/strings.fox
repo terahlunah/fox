@@ -10,6 +10,8 @@ s = "héllo, wörld"
 [s[1], s[-1], s[1..4], s.len, s.chars.len].print
 # Text builtins.
 ["  pad  ".trim, "a,b,,c".split(","), "a--b--c".split("--"), "x".split(",")].print
+# Several separators: any of them splits, the longest wins where they overlap, empty pieces stay.
+["1-3 a: abc".split(["-", " ", ": "]), "a--b".split(["-", "--"]), ",a,".split([",", ";"]), "é-è".split(["-"])].print
 ["a-b-c".replace("-", "+"), "aaa".replace("aa", "b"), [1, "x", [2]].join(", ")].print
 "a b  c".words.print
 "abc".chars.print
@@ -37,6 +39,7 @@ s = "héllo, wörld"
 # ["abab", "ab", true, false, true]
 # ["é", "d", "éll", 12, 12]
 # ["pad", ["a", "b", "", "c"], ["a", "b", "c"], ["x"]]
+# [["1", "3", "a", "abc"], ["a", "b"], ["", "a", ""], ["é", "è"]]
 # ["a+b+c", "ba", "1, x, [2]"]
 # ["a", "b", "c"]
 # ["a", "b", "c"]

@@ -17,7 +17,7 @@
 [0, 5].map({if $ > 3 { "hi" } else { "lo" }}).print
 # Leading-dot lambdas cover a postfix chain and at most one operation; its right operand is
 # parsed at the operator's precedence.
-"1 2\n3 4".lines.map(.ints.sum).print
+"1 2\n3 4".lines.map(.nums.sum).print
 [[1, 2], [3, 4]].map(.[1]).print
 [1, 2, 3].map(.*2).print
 ["a", "bbbbbbb"].map(.len > 3*2).print

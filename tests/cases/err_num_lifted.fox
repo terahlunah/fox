@@ -1,0 +1,8 @@
+x = ["1", ["2", "x"]].num
+x.print
+#== error
+# error: `num` expects a string holding exactly one number, found str
+#  --> err_num_lifted.fox:1:5
+#   |
+# 1 | x = ["1", ["2", "x"]].num
+#   |     ^^^^^^^^^^^^^^^^^ str "x"

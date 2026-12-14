@@ -145,15 +145,24 @@ function findCall(text, offset) {
   return null;
 }
 
-/** Parameter label ranges `[start, end]` inside a builtin's `sig` (`name(a, b) → ret`). */
+/**
+ * Parameter label ranges `[start, end]` inside a builtin's `sig` (`name(a: t, f: (x, y) → t) → ret`).
+ * Commas inside brackets or a function type's parentheses do not separate parameters.
+ */
 function paramRanges(sig) {
   const open = sig.indexOf('(');
-  const close = sig.indexOf(')');
   const ranges = [];
-  let pos = open + 1;
-  for (const p of sig.slice(open + 1, close).split(', ')) {
-    if (p) ranges.push([pos, pos + p.length]);
-    pos += p.length + 2;
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open + 1; i < sig.length; i++) {
+    const ch = sig[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if ((ch === ')' || ch === ']') && depth > 0) depth--;
+    else if (ch === ')' || (ch === ',' && depth === 0)) {
+      if (i > start) ranges.push([start, i]);
+      if (ch === ')') break;
+      start = i + 2;
+    }
   }
   return ranges;
 }

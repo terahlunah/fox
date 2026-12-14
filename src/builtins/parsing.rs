@@ -1,4 +1,4 @@
-//! `lines paras words chars ints split grid`
+//! `lines paras words chars nums split grid`
 
 use indexmap::IndexMap;
 use num_bigint::BigInt;
@@ -14,7 +14,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "lines",
         params: "s",
         arity: 1,
-        sig: r#"lines(s) → list"#,
+        lift: true,
+        sig: r#"lines(s: str) → list[str]"#,
         doc: r#"Splits `s` into lines; a trailing newline adds no empty line."#,
         example: r#""a\nb\n".lines  # ["a", "b"]"#,
         f: lines,
@@ -23,7 +24,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "paras",
         params: "s",
         arity: 1,
-        sig: r#"paras(s) → list"#,
+        lift: true,
+        sig: r#"paras(s: str) → list[str]"#,
         doc: r#"Splits `s` into blank-line separated blocks; inner line breaks are kept."#,
         example: r#""a\nb\n\nc".paras  # ["a\nb", "c"]"#,
         f: paras,
@@ -32,7 +34,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "words",
         params: "s",
         arity: 1,
-        sig: r#"words(s) → list"#,
+        lift: true,
+        sig: r#"words(s: str) → list[str]"#,
         doc: r#"Splits `s` on runs of whitespace."#,
         example: r#""a  b\tc".words  # ["a", "b", "c"]"#,
         f: words,
@@ -41,26 +44,29 @@ pub const BUILTINS: &[Builtin] = &[
         name: "chars",
         params: "s",
         arity: 1,
-        sig: r#"chars(s) → list"#,
+        lift: true,
+        sig: r#"chars(s: str) → list[str]"#,
         doc: r#"The characters of `s`, each a one-character str."#,
         example: r#""abc".chars  # ["a", "b", "c"]"#,
         f: chars,
     },
     Builtin {
-        name: "ints",
+        name: "nums",
         params: "s",
         arity: 1,
-        sig: r#"ints(s) → list"#,
+        lift: true,
+        sig: r#"nums(s: str) → list[num]"#,
         doc: r#"All signed integers in `s`. A `-` is a sign unless it directly follows a letter or digit, so `"2-4"` gives `[2, 4]`."#,
-        example: r#""x=-5, 2-4".ints  # [-5, 2, 4]"#,
-        f: ints,
+        example: r#""x=-5, 2-4".nums  # [-5, 2, 4]"#,
+        f: nums,
     },
     Builtin {
         name: "split",
         params: "s, sep",
         arity: 2,
-        sig: r#"split(s, sep) → list"#,
-        doc: r#"Splits `s` at every occurrence of `sep`; an empty `sep` is an error."#,
+        lift: true,
+        sig: r#"split(s: str, sep: str | list[str]) → list[str]"#,
+        doc: r#"Splits `s` at every occurrence of `sep`, or of any separator in a list of them (the longest wins where several match); empty pieces are kept, an empty separator is an error."#,
         example: r#""a,b,,c".split(",")  # ["a", "b", "", "c"]"#,
         f: split,
     },
@@ -68,7 +74,8 @@ pub const BUILTINS: &[Builtin] = &[
         name: "grid",
         params: "s",
         arity: 1,
-        sig: r#"grid(s) → dict"#,
+        lift: true,
+        sig: r#"grid(s: str) → dict[[num, num], str]"#,
         doc: r#"A dict `[x, y]: char` of the lines of `s`; x is the column, y the row (down)."#,
         example: r#""ab\ncd".grid[[1, 0]]  # "b""#,
         f: grid,
@@ -115,8 +122,12 @@ fn chars(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 /// All integers in the text. A `-` is a sign unless it directly follows a letter or digit, so
 /// `"2-4"` is `[2, 4]` while `"x=-5"` is `[-5]`.
-fn ints(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let s = str_arg(c, &a, 0)?;
+fn nums(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    Ok(Value::list(scan_ints(str_arg(c, &a, 0)?)))
+}
+
+/// Shared with `num`, which counts the integers to pick its hint.
+pub fn scan_ints(s: &str) -> Vec<Value> {
     let b = s.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -140,16 +151,46 @@ fn ints(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             }
         });
     }
-    Ok(Value::list(out))
+    out
 }
 
 fn split(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let s = str_arg(c, &a, 0)?;
-    let sep = str_arg(c, &a, 1)?;
-    if sep.is_empty() {
-        return Err(c.arg_err(1, "a non-empty separator", &a[1]));
+    let bad = || c.arg_err(1, "a non-empty separator or a list of them", &a[1]);
+    let seps: Vec<&str> = match &a[1] {
+        Value::Str(sep) => vec![&**sep],
+        Value::List(l) => l
+            .iter()
+            .map(|v| match v {
+                Value::Str(sep) => Ok(&**sep),
+                _ => Err(bad()),
+            })
+            .collect::<Result<_, _>>()?,
+        _ => return Err(bad()),
+    };
+    if seps.is_empty() || seps.iter().any(|sep| sep.is_empty()) {
+        return Err(bad());
     }
-    Ok(Value::list(s.split(&**sep).map(Value::str).collect()))
+    let mut parts = Vec::new();
+    let (mut start, mut i) = (0, 0);
+    while i < s.len() {
+        // Longest match wins so that `": "` takes precedence over `" "`.
+        match seps
+            .iter()
+            .filter(|sep| s[i..].starts_with(**sep))
+            .map(|sep| sep.len())
+            .max()
+        {
+            Some(n) => {
+                parts.push(Value::str(&s[start..i]));
+                i += n;
+                start = i;
+            }
+            None => i += s[i..].chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    parts.push(Value::str(&s[start..]));
+    Ok(Value::list(parts))
 }
 
 /// `[[x, y]: char]`, x the column and y the row.

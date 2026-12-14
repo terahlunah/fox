@@ -31,7 +31,11 @@ pub struct Builtin {
     /// Parameter names for usage hints; the first one is the method receiver.
     pub params: &'static str,
     pub arity: usize,
-    /// `name(params) → result`, shown by editors; the docs test checks it against `params`.
+    /// When the first argument is a list, the call maps over it (recursively through nested
+    /// lists) instead of running `f`. Handled once in `Interp::call`; `f` only sees scalars.
+    pub lift: bool,
+    /// `name(param: type, ...) → type`, shown by editors; the docs test checks it against
+    /// `params` and the type vocabulary. A lifted builtin shows its scalar form.
     pub sig: &'static str,
     pub doc: &'static str,
     /// One line of Fox ending in `# result`; the docs test evaluates it and compares.
@@ -67,6 +71,11 @@ impl Ctx<'_> {
 
     /// Argument `i` has the wrong type or value.
     pub fn arg_err(&self, i: usize, expected: &str, found: &Value) -> Flow {
+        self.arg_diag(i, expected, found).into()
+    }
+
+    /// Like `arg_err`, but the diagnostic stays open for a hint.
+    pub fn arg_diag(&self, i: usize, expected: &str, found: &Value) -> Diag {
         Diag::new(
             format!(
                 "`{}` expects {expected}, found {}",
@@ -76,7 +85,6 @@ impl Ctx<'_> {
             self.arg_span(i),
         )
         .primary_text(found.describe())
-        .into()
     }
 
     pub fn op_err(&self, op: BinOp, er: OpErr) -> Flow {

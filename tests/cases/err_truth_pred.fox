@@ -4,5 +4,5 @@
 #  --> err_truth_pred.fox:1:1
 #   |
 # 1 | [1, 2, 3].filter({x: {$ > x}}).print
-#   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `filter` predicate returned func <func>
+#   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `filter` predicate returned fn <fn>
 #   = hint: the predicate should return a value; check for a `.` lambda nested in another one

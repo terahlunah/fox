@@ -1,0 +1,7 @@
+"a".split([])
+#== error
+# error: `split` expects a non-empty separator or a list of them, found list
+#  --> err_split_seps.fox:1:11
+#   |
+# 1 | "a".split([])
+#   |           ^^ list []

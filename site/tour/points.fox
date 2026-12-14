@@ -1,0 +1,10 @@
+p = [3, 4]
+(p + [1, -1]).print
+(p * 2).print
+p.ortho.print
+p.ortho.filter(.[0] >= 4).print
+#== output
+# [4, 3]
+# [6, 8]
+# [[3, 3], [4, 4], [3, 5], [2, 4]]
+# [[4, 4]]

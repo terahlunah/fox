@@ -38,3 +38,9 @@ docs:
 # Refresh everything the VS Code extension uses: builtin docs and the fox binary (diagnostics).
 vscode: docs install
     @echo "Done. Run 'Developer: Reload Window' in VS Code to pick up the changes."
+
+# Serve the website locally (copies the generated builtin docs into site/ first).
+site: docs
+    Copy-Item editors/vscode/fox-docs.json site/fox-docs.json
+    @Write-Host "http://localhost:8000"
+    python -m http.server 8000 --directory site

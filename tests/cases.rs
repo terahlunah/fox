@@ -139,24 +139,31 @@ fn diff(expected: &str, actual: &str) -> String {
 
 #[test]
 fn golden_cases() {
-    let dir: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "cases"]
+    // `site/tour` holds the snippets the website shows, so they cannot drift from the interpreter.
+    let dirs: Vec<PathBuf> = [["tests", "cases"], ["site", "tour"]]
         .iter()
+        .map(|rel| {
+            let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            dir.extend(rel);
+            dir
+        })
         .collect();
     let bless = std::env::var_os("FOX_BLESS").is_some();
-    let mut files: Vec<_> = fs::read_dir(&dir)
-        .unwrap()
+    let mut files: Vec<_> = dirs
+        .iter()
+        .flat_map(|dir| fs::read_dir(dir).unwrap())
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|e| e == "fox"))
         .collect();
     files.sort();
-    assert!(!files.is_empty(), "no cases in {}", dir.display());
+    assert!(!files.is_empty(), "no cases found");
 
     let mut failures = Vec::new();
     for path in files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         let mut case = parse_case(&text);
-        let got = run(&dir, &name, case.input.as_deref());
+        let got = run(path.parent().unwrap(), &name, case.input.as_deref());
 
         if bless {
             let failed = got.code != 0;

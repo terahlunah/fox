@@ -1,0 +1,11 @@
+ages = ["ann": 31, "bob": 27]
+ages["cat"].print
+#== error
+# error: key "cat" not found in dict
+#  --> error.fox:2:6
+#   |
+# 2 | ages["cat"].print
+#   | ---- ^^^^^ missing key
+#   | |
+#   | dict ["ann": 31, "bob": 27]
+#   = hint: this dict has no default: `d.get(k)` returns nil for a missing key, and `[:0]` makes a dict that reads missing keys as 0

@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use super::{Builtin, all};
+use super::{AREAS, Builtin};
 
 /// Hover text for keywords, operators and sigils (the tokens that are not builtin names).
 pub struct Note {
@@ -165,11 +165,15 @@ fn json_str(s: &str) -> String {
 
 /// The `{builtins, notes}` document, one entry per line so diffs of the checked-in copy read well.
 pub fn json() -> String {
-    let builtins: Vec<String> = all()
-        .map(|b| {
+    let builtins: Vec<String> = AREAS
+        .iter()
+        .flat_map(|(area, bs)| bs.iter().map(move |b| (area, b)))
+        .map(|(area, b)| {
             format!(
-                "    {{\"name\": {}, \"sig\": {}, \"doc\": {}, \"example\": {}}}",
+                "    {{\"name\": {}, \"area\": {}, \"lifts\": {}, \"sig\": {}, \"doc\": {}, \"example\": {}}}",
                 json_str(b.name),
+                json_str(area),
+                b.lift,
                 json_str(b.sig),
                 json_str(&full_doc(b)),
                 json_str(b.example)
@@ -220,7 +224,7 @@ fn markdown() -> String {
 mod tests {
     use std::{cell::RefCell, io::Write, path::PathBuf, rc::Rc};
 
-    use super::*;
+    use super::{super::all, *};
     use crate::{eval::Interp, lexer, parser};
 
     fn root(rel: &str) -> PathBuf {

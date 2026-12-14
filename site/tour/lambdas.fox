@@ -1,0 +1,12 @@
+double = {x: x * 2}
+[1, 2, 3].map(double).print
+[1, 2, 3].map({$ * 2}).print
+[1, 2, 3].map(.*2).print
+[1, 2, 3].reduce(.+).print
+[[1, 2], [3]].map(.len).print
+#== output
+# [2, 4, 6]
+# [2, 4, 6]
+# [2, 4, 6]
+# 6
+# [2, 1]

@@ -1,0 +1,11 @@
+g = $$.grid
+g[[1, 0]].print
+g.keys.len.print
+g.items.filter({[p, c]: c == "#"}).len.print
+#== input
+# .#.
+# ##.
+#== output
+# #
+# 6
+# 3

@@ -1,0 +1,7 @@
+fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)})
+fib(150).print
+d = bfs([0, 0], {p: p.ortho.filter({q: q.all(.>=0) and q.all(.<4)})})
+d[[3, 3]].print
+#== output
+# 9969216677189303386214405760200
+# 6

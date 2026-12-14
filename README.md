@@ -30,6 +30,10 @@ cargo test                               # unit tests and golden cases
 
 `editors/vscode/` is a VS Code extension (highlighting, completion, hover docs, signature help, diagnostics, run button, watch, F5 debug-console runs; see its README). `fox builtins --json` prints the builtin docs the extension uses.
 
+## Website
+
+`site/` is a static showcase and searchable builtin reference (plain HTML/CSS/JS, dark theme only, no build step, no external requests). `just site` regenerates the docs, copies `editors/vscode/fox-docs.json` into `site/` (git-ignored) and serves it at `http://localhost:8000`. The language-tour snippets are `site/tour/*.fox` golden files, run by `cargo test`. `.github/workflows/pages.yml` deploys it to GitHub Pages; set `REPO_URL` in `site/app.js` to enable the GitHub links.
+
 ## Tests
 
 Feature tests are golden files in `tests/cases/*.fox`: the script, then comment blocks with the

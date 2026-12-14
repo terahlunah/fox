@@ -13,7 +13,7 @@ Highlighted: comments, keywords, `true false nil`, numbers (`0x`, `0b`, floats),
 - **Signature help** on `(` and `,`, with the active parameter highlighted. For `x.f(`, the receiver counts as the first parameter.
 - **Diagnostics**: `fox check` runs on open, save and (debounced) edit, on a temp copy of the buffer, so unsaved text is checked. It needs the `fox` binary: `just install` (or `cargo install --path <fox repo>`) puts it in `~/.cargo/bin`. Set `fox.path` if it is not on `PATH`; without a working binary, diagnostics are skipped and a status bar message says so.
 
-The docs come from `fox-docs.json`, which is generated from the builtin registry in the interpreter (`fox builtins --json`). A unit test fails when it is stale: run `just docs` to regenerate it (and the builtin list in `docs/spec.md`). The pure helpers in `extension.js` (token detection, call scanning, diagnostic parsing) are exported so they can be exercised from plain node.
+The docs come from `fox-docs.json`, which is generated from the builtin registry in the interpreter (`fox builtins --json`). Each builtin also carries `area` and `lifts` for the website; the extension ignores them. A unit test fails when it is stale: run `just docs` to regenerate it (and the builtin list in `docs/spec.md`). The pure helpers in `extension.js` (token detection, call scanning, diagnostic parsing) are exported so they can be exercised from plain node.
 
 ## Running
 

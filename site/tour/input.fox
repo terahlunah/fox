@@ -1,0 +1,8 @@
+$$.lines.map(.nums.sum).print
+"total: {$$.nums.sum}".print
+#== input
+# 3 4
+# 5 -2
+#== output
+# [7, 3]
+# total: 10

@@ -277,3 +277,46 @@ fn check_subcommand() {
     assert_eq!(fine.status.code(), Some(0));
     assert!(fine.stdout.is_empty() && fine.stderr.is_empty());
 }
+
+/// `fox expect`: exit 0 for Passed and Partial, 1 for Failed (mismatch or runtime error).
+#[test]
+fn expect_subcommand() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    fs::write(dir.join("e.fox"), "1.print\n2.print\n").unwrap();
+    fs::write(dir.join("boom.fox"), "1.print\n(1/0).print\n").unwrap();
+    fs::write(dir.join("e_in.txt"), "").unwrap();
+    for (name, expected) in [
+        ("e_pass", "1\r\n2\r\n"),
+        ("e_part", "1\n"),
+        ("e_bad", "1\n3\n"),
+    ] {
+        fs::write(dir.join(name), expected).unwrap();
+    }
+    let expect = |script: &str, expected: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_fox"))
+            .args(["expect", script, "e_in.txt", expected])
+            .current_dir(&dir)
+            .output()
+            .expect("run fox expect");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n"),
+        )
+    };
+    assert_eq!(
+        expect("e.fox", "e_pass"),
+        (Some(0), "✓ 1\n✓ 2\nPassed\n".into())
+    );
+    assert_eq!(
+        expect("e.fox", "e_part"),
+        (Some(0), "✓ 1\n? 2\nPartial\n".into())
+    );
+    assert_eq!(
+        expect("e.fox", "e_bad"),
+        (Some(1), "✓ 1\n- 3\n+ 2\nFailed\n".into())
+    );
+    assert_eq!(
+        expect("boom.fox", "e_part"),
+        (Some(1), "✓ 1\nFailed\n".into())
+    );
+}

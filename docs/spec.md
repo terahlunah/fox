@@ -16,6 +16,14 @@ s.take(3).sum.print
 
 `fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state.
 
+`fox expect [-w] script.fox input.txt expected.txt` runs the script on the input and compares its stdout to `expected.txt`. *Why: AoC gives the example's answer before the real one, and part 1's before part 2's.* Both texts are normalized (CRLF to LF, trailing whitespace at the end of the whole text trimmed), then compared line by line, by position. Every output line is shown in order: `✓ line` (match), `- expected` then `+ actual` (mismatch), `? line` (output beyond the expected lines, unchecked), `- expected` alone (expected line with no output). A final status line says:
+
+- `Passed`: every expected line matches and the line counts are equal.
+- `Partial`: every expected line matches but the output has extra lines (e.g. part 2 not known yet). An empty expected file with some output is Partial.
+- `Failed`: anything else, including a runtime or syntax error (its diagnostic is printed as in a normal run) and unreadable files.
+
+Exit code 0 for Passed and Partial, 1 for Failed, 2 for usage errors. `dbg` output goes to stderr as usual. Colors (ANSI) are used only when stdout is a terminal and `NO_COLOR` is unset. With `-w` it behaves like `fox watch`, also watching `expected.txt`; `-` (stdin) is rejected, and without `-w` stdin input is allowed but the expected file must be a file.
+
 ## Lexical structure
 
 - Comments: `#` to end of line.

@@ -301,3 +301,8 @@ pub fn closest<'a>(name: &str, cands: impl Iterator<Item = &'a str>) -> Option<&
     }
     best.map(|(_, c)| c)
 }
+
+/// Color is used on a terminal unless `NO_COLOR` is set; the one rule for every stream.
+pub fn use_color(is_terminal: bool) -> bool {
+    is_terminal && std::env::var_os("NO_COLOR").is_none()
+}

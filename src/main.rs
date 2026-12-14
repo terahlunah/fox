@@ -116,16 +116,20 @@ fn watch(script: &str, input: Option<&str>) -> ExitCode {
         &paths,
         &format!("{script}{given}"),
         || match std::panic::catch_unwind(|| run(script, input)).unwrap_or(101) {
-            0 => "ok".to_string(),
-            code => format!("exit {code}"),
+            0 => ("ok".to_string(), "32"),
+            code => (format!("exit {code}"), "31"),
         },
     )
 }
 
-/// Calls `f` (which returns the status shown in the footer), then again whenever one of
+/// Calls `f` (which returns the status shown in the footer and its SGR color), then again whenever one of
 /// `paths` changes. A change is acted on only once the stamp is unchanged across two polls:
 /// editors write files in several steps.
-fn watch_loop(paths: &[&str], label: &str, mut f: impl FnMut() -> String) -> ExitCode {
+fn watch_loop(
+    paths: &[&str],
+    label: &str,
+    mut f: impl FnMut() -> (String, &'static str),
+) -> ExitCode {
     const DIM: &str = "\x1b[2m";
     const RESET: &str = "\x1b[0m";
     // Ctrl+C is how watch is quit: exit 0 instead of the OS's interrupted status (which
@@ -151,9 +155,9 @@ fn watch_loop(paths: &[&str], label: &str, mut f: impl FnMut() -> String) -> Exi
         );
         let _ = std::io::stdout().flush();
         let t0 = Instant::now();
-        let status = f();
+        let (status, code) = f();
         println!(
-            "{DIM}── {status} · {:.0?} · watching, Ctrl+C to quit ──{RESET}",
+            "\x1b[{code}m── {status} · {:.0?} · watching, Ctrl+C to quit ──{RESET}",
             t0.elapsed()
         );
         let _ = std::io::stdout().flush();
@@ -210,6 +214,7 @@ fn expect_once(script: &str, input: &str, expected: &str, color: bool) -> expect
     .unwrap_or(101);
     let actual = String::from_utf8_lossy(&captured.borrow()).into_owned();
     let (status, report) = expect::compare(&actual, &expected, code == 0, color);
+    println!("{}", rule("result", None, color));
     print!("{report}");
     let _ = std::io::stdout().flush();
     status
@@ -229,16 +234,30 @@ impl Write for Capture {
     }
 }
 
+/// `── title ──`, dim by default or in the given SGR color; plain when `color` is off.
+fn rule(title: &str, code: Option<&str>, color: bool) -> String {
+    let line = format!("── {title} ──");
+    match (color, code) {
+        (false, _) => line,
+        (true, code) => format!("\x1b[{}m{line}\x1b[0m", code.unwrap_or("2")),
+    }
+}
+
 fn expect_cmd(watch: bool, [script, input, expected]: [&str; 3]) -> ExitCode {
-    let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+    let color = diag::use_color(std::io::stdout().is_terminal());
     if watch {
         return watch_loop(
             &[script, input, expected],
             &format!("expect {script} < {input}"),
-            || format!("{:?}", expect_once(script, input, expected, color)).to_lowercase(),
+            || {
+                let status = expect_once(script, input, expected, color);
+                (status.name().to_string(), status.code())
+            },
         );
     }
-    match expect_once(script, input, expected, color) {
+    let status = expect_once(script, input, expected, color);
+    println!("{}", rule(status.name(), Some(status.code()), color));
+    match status {
         expect::Status::Failed => ExitCode::FAILURE,
         _ => ExitCode::SUCCESS,
     }

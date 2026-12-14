@@ -27,29 +27,6 @@
           }
         ]
       }
-    },
-    {
-      "label": "fox: check file",
-      "type": "shell",
-      "command": "fox check ${file}",
-      "problemMatcher": {
-        "owner": "fox",
-        "source": "fox",
-        "fileLocation": "absolute",
-        "pattern": [
-          {
-            "regexp": "^(error|warning): (.*)$",
-            "severity": 1,
-            "message": 2
-          },
-          {
-            "regexp": "^\\s*--> (.*):(\\d+):(\\d+)$",
-            "file": 1,
-            "line": 2,
-            "column": 3
-          }
-        ]
-      }
     }
   ]
 }

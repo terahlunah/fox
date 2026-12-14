@@ -4,6 +4,7 @@
 mod combinatorics;
 mod conversions;
 mod dicts;
+pub mod docs;
 mod graphs;
 mod grids;
 mod grouping;
@@ -30,6 +31,11 @@ pub struct Builtin {
     /// Parameter names for usage hints; the first one is the method receiver.
     pub params: &'static str,
     pub arity: usize,
+    /// `name(params) → result`, shown by editors; the docs test checks it against `params`.
+    pub sig: &'static str,
+    pub doc: &'static str,
+    /// One line of Fox ending in `# result`; the docs test evaluates it and compares.
+    pub example: &'static str,
     pub f: BuiltinFn,
 }
 
@@ -100,19 +106,23 @@ impl Ctx<'_> {
     }
 }
 
+/// Builtins grouped by area, in registry order; the area names head the generated spec section.
+pub const AREAS: &[(&str, &[Builtin])] = &[
+    ("Parsing", parsing::BUILTINS),
+    ("Sequences", sequences::BUILTINS),
+    ("Dicts", dicts::BUILTINS),
+    ("Conversions", conversions::BUILTINS),
+    ("Strings", strings::BUILTINS),
+    ("Grouping", grouping::BUILTINS),
+    ("Math", math::BUILTINS),
+    ("Combinatorics", combinatorics::BUILTINS),
+    ("Grids", grids::BUILTINS),
+    ("Graphs", graphs::BUILTINS),
+    ("Output and memo", output::BUILTINS),
+];
+
 pub fn all() -> impl Iterator<Item = &'static Builtin> {
-    parsing::BUILTINS
-        .iter()
-        .chain(sequences::BUILTINS)
-        .chain(dicts::BUILTINS)
-        .chain(conversions::BUILTINS)
-        .chain(strings::BUILTINS)
-        .chain(grouping::BUILTINS)
-        .chain(math::BUILTINS)
-        .chain(combinatorics::BUILTINS)
-        .chain(grids::BUILTINS)
-        .chain(graphs::BUILTINS)
-        .chain(output::BUILTINS)
+    AREAS.iter().flat_map(|(_, bs)| bs.iter())
 }
 
 pub fn arity_diag(b: &Builtin, got: usize, info: &CallInfo) -> Diag {

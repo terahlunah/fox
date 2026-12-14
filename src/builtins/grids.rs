@@ -11,12 +11,18 @@ pub const BUILTINS: &[Builtin] = &[
         name: "ortho",
         params: "p",
         arity: 1,
+        sig: r#"ortho(p) → list"#,
+        doc: r#"The 2N orthogonal neighbors of an N-dimensional integer point. In 2D (y grows downward) the order is clockwise from up: up, right, down, left. Other dimensions go per axis, `-1` then `+1`."#,
+        example: r#"[0, 0].ortho  # [[0, -1], [1, 0], [0, 1], [-1, 0]]"#,
         f: ortho,
     },
     Builtin {
         name: "ring",
         params: "p",
         arity: 1,
+        sig: r#"ring(p) → list"#,
+        doc: r#"All 3^N-1 neighbors of an N-dimensional integer point. In 2D the order is clockwise from up (up, up-right, right, ...). Other dimensions list the offsets in lexicographic order (`-1 < 0 < 1`)."#,
+        example: r#"[0, 0].ring.len  # 8"#,
         f: ring,
     },
 ];

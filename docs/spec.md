@@ -150,22 +150,189 @@ fib(90).print
 
 ## Builtins
 
-Grouped by area; `x.f(a)` form shown.
+Every builtin is a function value, so `f(x, ...)` and `x.f(...)` are the same call; the first parameter is the receiver. Builtins taking a sequence accept any iterable (see Ranges). The list below is generated from the registry in `src/builtins` (`just docs`), which is also what the editor extension shows.
 
-- **Parsing**: `s.lines` `s.paras` (blank-line separated blocks) `s.words` (whitespace separated) `s.chars` `s.ints` (all signed integers in `s`) `s.split(sep)` `s.grid` (dict `[[x, y]: char]`)
-- **Sequences**: `map(f)` `filter(f)` `reduce(f)` `fold(init, f)` `sum` `prod` `min` `max` `count(f)` `any(f)` `all(f)` `find(f)` `sort` `sortby(f)` (on a dict: by key, returning a dict; on a set: a set; otherwise a list) `rev` `take(n)` `drop(n)` `zip(ys)` `enum` (`[i, x]` pairs) `len`
-  - `transpose`: rows become columns. A list of lists gives a list of lists, a list of strings gives a list of strings. Rows of different lengths, or a mix of lists and strings, are an error.
-  - `windows(n)`: every run of `n` consecutive elements, sliding by one (`[1,2,3].windows(2) == [[1,2],[2,3]]`); empty if `n` exceeds the length. `chunks(n)`: consecutive pieces of `n`; the last may be shorter. Both give lists of lists, and lists of strings for a str. `n` must be at least 1.
-  - `idx(x)`: the first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`.
-- **Grouping**: `group(f)` (dict `f(x)` to the list of elements with that key) `freq` (dict element to count) `uniq` (list without duplicates, first occurrences in order) `keys` `vals` `items` `get(k)` `set` (to set) `list` (to list). Dict results are in first-seen order and, like all sequence builtins, these accept any iterable.
-- **Strings**: `trim` `replace(a, b)` `join(sep)` `starts(prefix)` `ends(suffix)` `upper` `lower` `str` `num`; `ord` (one-character string to its code point) and `chr` (code point to a one-character string).
-- **Math**: `abs` `sign` (`-1`, `0` or `1`, an integer) `gcd(a, b)` `lcm(a, b)` (integers, never negative; `reduce(gcd)` folds a list) `pow(b, e, m)` (`b**e % m` for integers without the huge intermediate: `e >= 0`, `m > 0`, result in `[0, m)`) `float` `sqrt` (always a float; negative is an error) `floor` `ceil` `round` (return integers, which pass through unchanged; `round` takes halves away from zero; a float beyond i64 gives a big integer).
-- **Combinatorics**: `perms` (all orderings as lists, in positional lexicographic order, so repeated values repeat; at most 11 elements) `combs(k)` (all `k`-element subsets in input order) `cross(ys)` (Cartesian product as pairs, first sequence varying slowest: `[1,2].cross([3,4]) == [[1,3],[1,4],[2,3],[2,4]]`; `zip` pairs by position)
-- **Grids**: `ortho(p)` (the 2N orthogonal neighbors of an N-dimensional integer point) `ring(p)` (all 3^N-1 neighbors). In 2D the order is clockwise from up (`[0, -1]`, y grows downward): `ortho` is up, right, down, left; `ring` is up, up-right, right, down-right, down, down-left, left, up-left. Other dimensions: `ortho` goes per axis, `-1` then `+1`; `ring` lists the offsets in lexicographic order (`-1 < 0 < 1`, first coordinate slowest).
-- **Output**: `print(x)` writes `x` to stdout (strings raw, other values as literals such as `[1, 2]` or `["a": 1]`, newline-terminated) and returns `nil`; `x.print` ends a chain. All script output goes through it. `dbg(x)` writes `[line N] x` to stderr, with `x` as a literal (strings quoted), and returns `x`; `N` is the line of the call.
-- **Higher-order**: `memo(f)` (a function that caches results by its argument list; recursion through the global name hits the cache, and copies of the value share it) `bfs(start, next)` `dijkstra(start, next)` (shortest paths from `start`; nodes are any values, and `next(node)` is called once per reachable node)
-  - `bfs`: `next` returns an iterable of neighbor nodes. The result is a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0).
-  - `dijkstra`: `next` returns an iterable of `[node, cost]` pairs, each cost a number of at least 0 (a negative or non-numeric cost is an error). The result is a dict from every reachable node to its minimal total cost, in the order nodes are settled (increasing cost; equal costs in the order they were found). An unreachable node is absent from the dict (`d.get(n)` is `nil`). A `next` result that is not an iterable (or, for `dijkstra`, whose items are not 2-element lists) is an error.
+<!-- builtins:begin -->
+<!-- Generated from the registry in `src/builtins`; edit the docs there and run `just docs`. -->
+
+### Parsing
+
+- `lines(s) → list`: Splits `s` into lines; a trailing newline adds no empty line.
+  Example: `"a\nb\n".lines  # ["a", "b"]`
+- `paras(s) → list`: Splits `s` into blank-line separated blocks; inner line breaks are kept.
+  Example: `"a\nb\n\nc".paras  # ["a\nb", "c"]`
+- `words(s) → list`: Splits `s` on runs of whitespace.
+  Example: `"a  b\tc".words  # ["a", "b", "c"]`
+- `chars(s) → list`: The characters of `s`, each a one-character str.
+  Example: `"abc".chars  # ["a", "b", "c"]`
+- `ints(s) → list`: All signed integers in `s`. A `-` is a sign unless it directly follows a letter or digit, so `"2-4"` gives `[2, 4]`.
+  Example: `"x=-5, 2-4".ints  # [-5, 2, 4]`
+- `split(s, sep) → list`: Splits `s` at every occurrence of `sep`; an empty `sep` is an error.
+  Example: `"a,b,,c".split(",")  # ["a", "b", "", "c"]`
+- `grid(s) → dict`: A dict `[x, y]: char` of the lines of `s`; x is the column, y the row (down).
+  Example: `"ab\ncd".grid[[1, 0]]  # "b"`
+
+### Sequences
+
+- `map(xs, f) → list`: A list of `f(x)` for each element. Needs a finite sequence.
+  Example: `[1, 2, 3].map(.*2)  # [2, 4, 6]`
+- `filter(xs, f) → list`: The elements for which `f(x)` is true. A function result is an error.
+  Example: `[1, 5, 2, 7].filter(.>2)  # [5, 7]`
+- `reduce(xs, f) → any`: Folds with `f(acc, x)`, starting from the first element. An empty sequence is an error; use `fold`.
+  Example: `[1, 2, 3].reduce(.+)  # 6`
+- `fold(xs, init, f) → any`: Folds with `f(acc, x)` from `init`; works on empty sequences.
+  Example: `[1, 2, 3].fold(10, .+)  # 16`
+- `sum(xs) → num`: Adds the elements with `+` (element-wise for lists); an empty sequence gives 0.
+  Example: `[1, 2, 3].sum  # 6`
+- `prod(xs) → num`: Multiplies the elements with `*`; an empty sequence gives 1.
+  Example: `(1..=5).prod  # 120`
+- `min(xs) → any`: The smallest element (numbers, strings and lists of those compare); an empty sequence is an error.
+  Example: `[3, 1, 2].min  # 1`
+- `max(xs) → any`: The largest element; an empty sequence is an error.
+  Example: `["b", "c", "a"].max  # "c"`
+- `count(xs, f) → num`: How many elements satisfy `f`.
+  Example: `[1, 5, 2, 7].count(.>2)  # 2`
+- `any(xs, f) → bool`: True if some element satisfies `f`. Stops early, so it works on unbounded ranges.
+  Example: `(1..).any(.>10)  # true`
+- `all(xs, f) → bool`: True if every element satisfies `f`. Stops early.
+  Example: `[2, 4].all({$%2 == 0})  # true`
+- `find(xs, f) → any`: The first element satisfying `f`, or `nil`. Stops early, so it works on unbounded ranges.
+  Example: `(1..).find({$*$ > 50})  # 8`
+- `sort(xs) → list`: Stable ascending sort. A dict gives a dict ordered by key, a set gives a set, anything else a list. Mixed types are an error.
+  Example: `[3, 1, 2].sort  # [1, 2, 3]`
+- `sortby(xs, f) → list`: Stable sort by the key `f(x)`; result kind as for `sort`.
+  Example: `["bb", "a", "ccc"].sortby(.len)  # ["a", "bb", "ccc"]`
+- `rev(xs) → list`: Reverses a sequence: a str gives a str, a range gives a range (counting down), anything else a list.
+  Example: `[1, 2, 3].rev  # [3, 2, 1]`
+- `take(xs, n) → list`: The first `n` elements (a str gives a str). Stops early, so `(0..).take(n)` works; negative `n` is an error.
+  Example: `(1..).take(3)  # [1, 2, 3]`
+- `drop(xs, n) → list`: All but the first `n` elements (a str gives a str, a range stays a range).
+  Example: `[1, 2, 3, 4].drop(2)  # [3, 4]`
+- `len(xs) → num`: The number of elements, or characters of a str; an unbounded range is an error.
+  Example: `"héllo".len  # 5`
+- `enum(xs) → list`: `[i, x]` pairs, counting from 0.
+  Example: `["a", "b"].enum  # [[0, "a"], [1, "b"]]`
+- `zip(xs, ys) → list`: `[x, y]` pairs by position, up to the shorter sequence. (`cross` pairs everything with everything.)
+  Example: `[1, 2, 3].zip([4, 5])  # [[1, 4], [2, 5]]`
+- `step(xs, n) → list`: Every `n`-th element, starting with the first; on a range the result is still a range. `n` must be at least 1.
+  Example: `[1, 2, 3, 4, 5].step(2)  # [1, 3, 5]`
+- `transpose(xs) → list`: Rows become columns. A list of lists gives lists, a list of strings gives strings. Rows of different lengths, or a mix of lists and strings, are an error.
+  Example: `[[1, 2], [3, 4]].transpose  # [[1, 3], [2, 4]]`
+- `windows(xs, n) → list`: Every run of `n` consecutive elements, sliding by one; empty if `n` exceeds the length. Strings give strings. `n` must be at least 1.
+  Example: `[1, 2, 3].windows(2)  # [[1, 2], [2, 3]]`
+- `chunks(xs, n) → list`: Consecutive pieces of `n` elements; the last may be shorter. Strings give strings. `n` must be at least 1.
+  Example: `[1, 2, 3].chunks(2)  # [[1, 2], [3]]`
+- `idx(xs, x) → num`: The first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`.
+  Example: `"hello".idx("ll")  # 2`
+
+### Dicts
+
+- `keys(d) → list`: The keys of a dict, in insertion order.
+  Example: `["a": 1, "b": 2].keys  # ["a", "b"]`
+- `vals(d) → list`: The values of a dict, in insertion order.
+  Example: `["a": 1, "b": 2].vals  # [1, 2]`
+- `items(d) → list`: The `[k, v]` pairs of a dict, in insertion order.
+  Example: `["a": 1, "b": 2].items  # [["a", 1], ["b", 2]]`
+- `get(d, k) → any`: `d[k]` that gives `nil` instead of an error when missing, and ignores a dict default. Also works on lists and strs (out of bounds gives `nil`).
+  Example: `["a": 1].get("b")  # nil`
+
+### Conversions
+
+- `str(x) → str`: Converts to a str as `print` shows it (strings raw, other values as literals).
+  Example: `[1, "a"].str  # "[1, \"a\"]"`
+- `num(x) → num`: Parses a str as an integer or float (surrounding whitespace allowed); a num passes through. Anything else is an error.
+  Example: `"42".num  # 42`
+- `float(x) → num`: Converts to a float (parsing a str); a value beyond the float range is an error.
+  Example: `"3".float  # 3.0`
+- `list(xs) → list`: Collects any finite iterable into a list (a dict gives its keys, a range its numbers).
+  Example: `(1..4).list  # [1, 2, 3]`
+- `set(xs) → set`: Collects any finite iterable into a set.
+  Example: `[1, 2, 1].set  # @[1, 2]`
+
+### Strings
+
+- `trim(s) → str`: Removes whitespace at both ends.
+  Example: `"  hi ".trim  # "hi"`
+- `join(xs, sep) → str`: Joins the elements with `sep`; strings raw, other values as literals.
+  Example: `[1, 2, 3].join("-")  # "1-2-3"`
+- `replace(s, a, b) → str`: Replaces every occurrence of `a` with `b`; an empty `a` is an error.
+  Example: `"aXbX".replace("X", "-")  # "a-b-"`
+- `starts(s, prefix) → bool`: True if `s` begins with `prefix`.
+  Example: `"hello".starts("he")  # true`
+- `ends(s, suffix) → bool`: True if `s` ends with `suffix`.
+  Example: `"hello".ends("lo")  # true`
+- `upper(s) → str`: Upper-cases `s`.
+  Example: `"abc".upper  # "ABC"`
+- `lower(s) → str`: Lower-cases `s`.
+  Example: `"ABC".lower  # "abc"`
+- `ord(s) → num`: The code point of a one-character str; any other length is an error.
+  Example: `"a".ord  # 97`
+- `chr(n) → str`: The one-character str for a code point; an invalid code point is an error.
+  Example: `(97).chr  # "a"`
+
+### Grouping
+
+- `group(xs, f) → dict`: A dict from `f(x)` to the list of elements with that key, in first-seen order.
+  Example: `[1, 2, 3, 4].group({$%2})  # [1: [1, 3], 0: [2, 4]]`
+- `freq(xs) → dict`: A dict from each element to how often it occurs, in first-seen order.
+  Example: `"abca".freq  # ["a": 2, "b": 1, "c": 1]`
+- `uniq(xs) → list`: The elements without duplicates, first occurrences in order.
+  Example: `[1, 2, 1, 3].uniq  # [1, 2, 3]`
+
+### Math
+
+- `abs(x) → num`: Absolute value.
+  Example: `(-3).abs  # 3`
+- `sign(x) → num`: `-1`, `0` or `1`, an integer.
+  Example: `(-7).sign  # -1`
+- `gcd(a, b) → num`: Greatest common divisor of two integers, never negative. `reduce(gcd)` folds a list.
+  Example: `gcd(12, 18)  # 6`
+- `lcm(a, b) → num`: Least common multiple of two integers, never negative. `reduce(lcm)` folds a list.
+  Example: `lcm(4, 6)  # 12`
+- `pow(b, e, m) → num`: `b ** e % m` for integers without the huge intermediate: `e >= 0`, `m > 0`, result in `[0, m)`.
+  Example: `pow(3, 4, 5)  # 1`
+- `sqrt(x) → num`: Square root, always a float; a negative number is an error.
+  Example: `16.sqrt  # 4.0`
+- `floor(x) → num`: Rounds down to an integer (an integer passes through); a float beyond i64 gives a big integer.
+  Example: `2.7.floor  # 2`
+- `ceil(x) → num`: Rounds up to an integer (an integer passes through).
+  Example: `2.1.ceil  # 3`
+- `round(x) → num`: Rounds to an integer, halves away from zero (an integer passes through).
+  Example: `2.5.round  # 3`
+
+### Combinatorics
+
+- `perms(xs) → list`: All orderings as lists, in positional lexicographic order, so repeated values repeat. At most 11 elements.
+  Example: `[1, 2, 3].perms.len  # 6`
+- `combs(xs, k) → list`: All `k`-element subsets in input order.
+  Example: `[1, 2, 3].combs(2)  # [[1, 2], [1, 3], [2, 3]]`
+- `cross(xs, ys) → list`: Cartesian product as pairs, `xs` varying slowest.
+  Example: `[1, 2].cross([3, 4])  # [[1, 3], [1, 4], [2, 3], [2, 4]]`
+
+### Grids
+
+- `ortho(p) → list`: The 2N orthogonal neighbors of an N-dimensional integer point. In 2D (y grows downward) the order is clockwise from up: up, right, down, left. Other dimensions go per axis, `-1` then `+1`.
+  Example: `[0, 0].ortho  # [[0, -1], [1, 0], [0, 1], [-1, 0]]`
+- `ring(p) → list`: All 3^N-1 neighbors of an N-dimensional integer point. In 2D the order is clockwise from up (up, up-right, right, ...). Other dimensions list the offsets in lexicographic order (`-1 < 0 < 1`).
+  Example: `[0, 0].ring.len  # 8`
+
+### Graphs
+
+- `bfs(start, next) → dict`: Breadth-first search. `next(node)` returns an iterable of neighbors. Gives a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0).
+  Example: `bfs(0, {n: n < 3 ? [n+1] : []})  # [0: 0, 1: 1, 2: 2, 3: 3]`
+- `dijkstra(start, next) → dict`: Shortest paths. `next(node)` returns an iterable of `[node, cost]` pairs with costs of at least 0. Gives a dict from every reachable node to its minimal cost, in settling order; unreachable nodes are absent.
+  Example: `dijkstra(0, {n: n < 2 ? [[n+1, 2]] : []})  # [0: 0, 1: 2, 2: 4]`
+
+### Output and memo
+
+- `print(x) → nil`: Writes `x` to stdout, newline-terminated (strings raw, other values as literals). `x.print` ends a chain.
+  Example: `"hi".print  # nil`
+- `dbg(x) → any`: Writes `[line N] x` (as a literal) to stderr and returns `x`, so it can sit in the middle of a chain.
+  Example: `[1, 2].dbg.len  # 2`
+- `memo(f) → func`: A function that caches results by its argument list. Recursion through the global name hits the cache.
+  Example: `fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)}); fib(50)  # 12586269025`
+
+<!-- builtins:end -->
 
 ## Errors
 

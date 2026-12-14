@@ -28,7 +28,7 @@ cargo test                               # unit tests and golden cases
 
 ## Editor support
 
-`editors/vscode/` is a VS Code extension (highlighting; see its README for install and tasks), and `.vscode/` has the tasks to run or check the open file.
+`editors/vscode/` is a VS Code extension (highlighting, completion, hover docs, signature help, diagnostics; see its README), and `.vscode/` has a task to run the open file. `fox builtins --json` prints the builtin docs the extension uses.
 
 ## Tests
 

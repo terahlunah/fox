@@ -1,17 +1,30 @@
 {
   "name": "fox",
   "displayName": "Fox",
-  "description": "Syntax highlighting for the Fox language",
+  "description": "Syntax highlighting, completion, hover docs, signature help and diagnostics for the Fox language",
   "version": "0.0.1",
   "publisher": "local",
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Programming Languages"],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:fox"
+  ],
   "contributes": {
     "languages": [
       {
         "id": "fox",
-        "aliases": ["Fox", "fox"],
-        "extensions": [".fox"],
+        "aliases": [
+          "Fox",
+          "fox"
+        ],
+        "extensions": [
+          ".fox"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -21,6 +34,16 @@
         "scopeName": "source.fox",
         "path": "./syntaxes/fox.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Fox",
+      "properties": {
+        "fox.path": {
+          "type": "string",
+          "default": "fox",
+          "description": "Path to the fox binary used for `fox check` diagnostics."
+        }
+      }
+    }
   }
 }

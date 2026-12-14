@@ -30,3 +30,11 @@ run file input:
 # Rewrite the expectation blocks of tests/cases after a deliberate change; review with git diff.
 bless:
     $env:FOX_BLESS = '1'; cargo test --test cases
+
+# Regenerate the builtin docs from the registry: editors/vscode/fox-docs.json and the docs/spec.md section.
+docs:
+    $env:FOX_BLESS = '1'; cargo test -q builtins::docs
+
+# Refresh everything the VS Code extension uses: builtin docs and the fox binary (diagnostics).
+vscode: docs install
+    @echo "Done. Run 'Developer: Reload Window' in VS Code to pick up the changes."

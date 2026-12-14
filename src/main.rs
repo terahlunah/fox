@@ -28,6 +28,18 @@ fn main() -> ExitCode {
             }
         };
     }
+    if args.first().is_some_and(|a| a == "builtins") {
+        return match args.get(1).map(String::as_str) {
+            Some("--json") if args.len() == 2 => {
+                print!("{}", builtins::docs::json());
+                ExitCode::SUCCESS
+            }
+            _ => {
+                eprintln!("usage: fox builtins --json");
+                ExitCode::from(2)
+            }
+        };
+    }
     let (Some(script), input_path) = (args.first().cloned(), args.get(1).cloned()) else {
         eprintln!("usage: fox script.fox [input.txt | -]");
         return ExitCode::from(2);

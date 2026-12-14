@@ -21,13 +21,11 @@ n.print
 grade = {s: if s > 8 { "A" } else if s > 5 { "B" } else { "C" }}
 [grade(9), grade(6), grade(1)].print
 [if false { 1 }, if true { 1 } else { 2 }].print
-# Iteration order and element kinds: dict keys, set members, string characters, patterns.
-for k in ["x": 1, "y": 2] { k }
+# Iteration order and element kinds: dict pairs, set members, string characters, patterns.
 acc = []
-for k in ["x": 1, "y": 2] { acc |= [k] }
 for e in @[3, 1] { acc |= [e] }
 for c in "hi" { acc |= [c] }
-for [k, v] in ["x": 1, "y": 2].items { acc |= [k | str(v)] }
+for [k, v] in ["x": 1, "y": 2] { acc |= [k | str(v)] }
 for [a, _] in [[1, 2], [3, 4]] { acc |= [a] }
 acc.print
 # Compound assignment operators.
@@ -45,5 +43,5 @@ z &= @[2, 3, 4]
 # 6
 # ["A", "B", "C"]
 # [nil, 1]
-# ["x", "y", 3, 1, "h", "i", "x1", "y2", 1, 3]
+# [3, 1, "h", "i", "x1", "y2", 1, 3]
 # [4, [1, 2], @[2, 3]]

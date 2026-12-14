@@ -68,13 +68,13 @@ pub const NOTES: &[Note] = &[
     n(
         K,
         "for",
-        "`for p in xs {...}`: `p` is a pattern (`x`, `_` or `[a, b]`), local to the loop. A dict yields keys; use `d.items` for `[k, v]` pairs.",
+        "`for p in xs {...}`: `p` is a pattern (`x`, `_` or `[a, b]`), local to the loop. A dict yields `[k, v]` pairs.",
         "s = 0; for [a, b] in [[1, 2], [3, 4]] {s += a * b}; s  # 14",
     ),
     n(
         K,
         "in",
-        "`for p in xs`, or the test `x in c`: element of a list, set or range; key of a dict; substring of a str. `not in` negates it.",
+        "The loop `for p in xs`, or the test `x in c`: element of a list, set or range; key of a dict (not a pair); substring of a str. `not in` negates the test.",
         "\"b\" in \"abc\"  # true",
     ),
     n(
@@ -274,7 +274,7 @@ pub const NOTES: &[Note] = &[
     n(
         S,
         "[k: v]",
-        "Dict literal; keys are expressions (`[k: v]` uses the variable `k`). `[:]` is the empty dict and `[:v]` an empty dict whose missing keys read as `v`. Dicts iterate in insertion order.",
+        "Dict literal; keys are expressions (`[k: v]` uses the variable `k`). `[:]` is the empty dict and `[:v]` an empty dict whose missing keys read as `v`. Dicts iterate in insertion order, as `[k, v]` pairs.",
         "[\"a\": 1, \"b\": 2][\"b\"]  # 2",
     ),
     n(

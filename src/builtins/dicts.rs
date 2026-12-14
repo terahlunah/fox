@@ -1,4 +1,4 @@
-//! `keys vals items get`
+//! `keys vals get`
 
 use super::{Builtin, Ctx};
 use crate::{
@@ -29,16 +29,6 @@ pub const BUILTINS: &[Builtin] = &[
         f: vals,
     },
     Builtin {
-        name: "items",
-        params: "d",
-        arity: 1,
-        lift: false,
-        sig: r#"items(d: dict) → list[[any, any]]"#,
-        doc: r#"The `[k, v]` pairs of a dict, in insertion order."#,
-        example: r#"["a": 1, "b": 2].items  # [["a", 1], ["b", 2]]"#,
-        f: items,
-    },
-    Builtin {
         name: "get",
         params: "d, k",
         arity: 2,
@@ -64,16 +54,6 @@ fn keys(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 fn vals(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     Ok(Value::list(
         dict_arg(c, &a)?.map.values().cloned().collect(),
-    ))
-}
-
-fn items(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let d = dict_arg(c, &a)?;
-    Ok(Value::list(
-        d.map
-            .iter()
-            .map(|(k, v)| Value::list(vec![k.clone(), v.clone()]))
-            .collect(),
     ))
 }
 

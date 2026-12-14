@@ -151,9 +151,9 @@ impl Iterator for ValIter {
                 Some(v)
             }
             ValIter::Dict(d, i) => {
-                let v = d.map.get_index(*i)?.0.clone();
+                let (k, v) = d.map.get_index(*i)?;
                 *i += 1;
-                Some(v)
+                Some(Value::list(vec![k.clone(), v.clone()]))
             }
             ValIter::Str(s, pos) => {
                 let c = s[*pos..].chars().next()?;
@@ -240,7 +240,7 @@ impl Value {
         })
     }
 
-    /// Iterates lists, ranges, sets, dicts (keys) and strings (characters).
+    /// Iterates lists, ranges, sets, dicts (as `[key, value]` pairs) and strings (characters).
     pub fn iter(&self) -> Option<ValIter> {
         Some(match self {
             Value::List(l) => ValIter::List(l.clone(), 0),

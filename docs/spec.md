@@ -42,7 +42,7 @@ s.take(3).sum.print
 
 All values have **value semantics**: assigning or passing a value copies it (cheaply, copy on first write). Mutating one variable never affects another. Equality (`==`) is structural, and any value can be a dict key or set element.
 
-Dicts and sets iterate in insertion order (removal keeps the order of the rest); `d.sort` gives a dict ordered by key. Equality ignores order.
+Dicts and sets iterate in insertion order (removal keeps the order of the rest); `d.sort` gives a dict ordered by key. Equality ignores order. A set iterates as its elements, a dict as `[key, value]` pairs.
 
 **Truthiness**: `nil`, `false`, `0`, `""`, `[]`, `[:]`, `@[]` and empty ranges are false; everything else is true. A fn has no truth value: using one as a condition (`if`, `while`, `?:`, `and`/`or`/`not` operand) or as the result of a predicate (`filter`, `any`, `all`, `count`, `find`) is an error. *Why: a fn in a condition is almost always a missing call or a nested `.` lambda.*
 
@@ -63,7 +63,7 @@ One `num` type with three internal representations, converted automatically:
 
 `a..b` (end excluded), `a..=b` (end included), `a..` (unbounded). A range with `b < a` is empty; use `.rev` to count down. A range stores no elements: `len`, `in`, indexing and `rev` are O(1). `(0..10).step(2)` is a range.
 
-Builtins taking a sequence accept any iterable: list, range, set, dict (keys), str (characters). Transforming builtins (`map`, `filter`, `sort`, …) return lists. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
+Builtins taking a sequence accept any iterable: list, range, set, dict (`[key, value]` pairs), str (characters). A dict is a sequence of pairs everywhere: `for [k, v] in d`, `d.map({[k, v]: ...})`, `d.list`, `d.max` and so on. Builtins that keep or reorder elements (`filter`, `sort`, `sortby`, `rev`, `take`, `drop`) return a dict, with its default, when given one; its predicate or key function gets the pair. Transforming builtins (`map`, `enum`, `zip`, `windows`, …) return lists; `dict` turns a list of pairs back into a dict (`d.map(...).dict`). `k in d` still tests keys; `keys`, `vals`, `idx`, `get` and `d[k]` work on keys and values directly. Short-circuiting ones (`find`, `any`, `all`, `take`) stop early, so they work on unbounded ranges; `(0..).map(f)` does not terminate.
 
 ## Operators
 
@@ -117,7 +117,7 @@ From lowest to highest precedence:
 - **Expression**: a value is computed and discarded; nothing prints implicitly (see `print`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, loop, `break` or `continue` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
 - **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &=`. `d[k] += 1` reads the default of a defaulted dict.
 - **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`.
-- **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields keys; `d.items` yields `[k, v]` pairs.
+- **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields `[k, v]` pairs (`for [k, v] in d`).
 - **`break`**, **`continue`**.
 
 Each block `{...}` is a scope. Assigning a name that exists in an enclosing block of the same function rebinds it; otherwise it creates a name local to the block. The loop pattern of `for` is local to the loop. A block's value is its last statement's value.
@@ -154,7 +154,7 @@ fib(90).print
 
 Every builtin is a function value, so `f(x, ...)` and `x.f(...)` are the same call; the first parameter is the receiver. Builtins taking a sequence accept any iterable (see Ranges).
 
-**Signature notation.** `name(param: type, ...) → type`. Types: `num str bool nil list dict set range fn any`; `iter` is anything iterable (list, range, set, dict keys, str characters). Brackets give element types: `list[num]`, `dict[str, num]`, a pair is `[any, num]` (`iter[[any, num]]`). `a | b` is a union. A function parameter shows its shape with parameter names: `x → bool`, `(acc, x) → any`.
+**Signature notation.** `name(param: type, ...) → type`. Types: `num str bool nil list dict set range fn any`; `iter` is anything iterable (list, range, set, dict pairs, str characters). Brackets give element types: `list[num]`, `dict[str, num]`, a pair is `[any, num]` (`iter[[any, num]]`). `a | b` is a union. A function parameter shows its shape with parameter names: `x → bool`, `(acc, x) → any`.
 
 **Lifting.** A builtin whose entry ends with "Maps over lists." is lifted: when its first argument is a list, it is applied to every element (recursively through nested lists) with the other arguments unchanged, and the results form a list of the same shape. `["1", ["2", "3"]].num == [1, [2, 3]]`, `[" a ", "b "].trim == ["a", "b"]`, `[].abs == []`. Only lists lift (not sets, ranges or dicts), and only the first parameter. A signature shows the scalar form; an error inside a lifted call points at the call and shows the offending element. *Why: parsing input is mostly a per-line, per-block map; `$$.lines.num` replaces `$$.lines.map(.num)`.*
 
@@ -184,7 +184,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 - `map(xs: iter, f: x → any) → list`: A list of `f(x)` for each element. Needs a finite sequence.
   Example: `[1, 2, 3].map(.*2)  # [2, 4, 6]`
-- `filter(xs: iter, f: x → bool) → list`: The elements for which `f(x)` is true. A function result is an error.
+- `filter(xs: iter, f: x → bool) → list | dict`: The elements for which `f(x)` is true. A dict gives a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error.
   Example: `[1, 5, 2, 7].filter(.>2)  # [5, 7]`
 - `reduce(xs: iter, f: (acc, x) → any) → any`: Folds with `f(acc, x)`, starting from the first element. An empty sequence is an error; use `fold`.
   Example: `[1, 2, 3].reduce(.+)  # 6`
@@ -206,16 +206,18 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[2, 4].all({$%2 == 0})  # true`
 - `find(xs: iter, f: x → bool) → any`: The first element satisfying `f`, or `nil`. Stops early, so it works on unbounded ranges.
   Example: `(1..).find({$*$ > 50})  # 8`
-- `sort(xs: iter) → list | dict | set`: Stable ascending sort. A dict gives a dict ordered by key, a set gives a set, anything else a list. Mixed types are an error.
+- `sort(xs: iter) → list | dict | set`: Stable ascending sort. A dict gives a dict ordered by key (default kept), a set gives a set, anything else a list. Mixed types are an error.
   Example: `[3, 1, 2].sort  # [1, 2, 3]`
-- `sortby(xs: iter, f: x → any) → list | dict | set`: Stable sort by the key `f(x)`; result kind as for `sort`.
+- `sortby(xs: iter, f: x → any) → list | dict | set`: Stable sort by the key `f(x)`; result kind as for `sort`. On a dict `f` gets the `[k, v]` pair.
   Example: `["bb", "a", "ccc"].sortby(.len)  # ["a", "bb", "ccc"]`
-- `rev(xs: iter) → list | str | range`: Reverses a sequence: a str gives a str, a range gives a range (counting down), anything else a list.
+- `rev(xs: iter) → list | str | range | dict`: Reverses a sequence: a str gives a str, a range gives a range (counting down), a dict a dict, anything else a list.
   Example: `[1, 2, 3].rev  # [3, 2, 1]`
-- `take(xs: iter, n: num) → list | str`: The first `n` elements (a str gives a str). Stops early, so `(0..).take(n)` works; negative `n` is an error.
+- `take(xs: iter, n: num) → list | str | dict`: The first `n` elements (a str gives a str, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error.
   Example: `(1..).take(3)  # [1, 2, 3]`
-- `drop(xs: iter, n: num) → list | str | range`: All but the first `n` elements (a str gives a str, a range stays a range).
+- `drop(xs: iter, n: num) → list | str | range | dict`: All but the first `n` elements (a str gives a str, a range stays a range, a dict a dict).
   Example: `[1, 2, 3, 4].drop(2)  # [3, 4]`
+- `flat(xs: iter) → list`: Splices the list elements one level deep; every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced.
+  Example: `[[1, 2], 3, [], [4]].flat  # [1, 2, 3, 4]`
 - `len(xs: iter) → num`: The number of elements, or characters of a str; an unbounded range is an error.
   Example: `"héllo".len  # 5`
 - `enum(xs: iter) → list[[num, any]]`: `[i, x]` pairs, counting from 0.
@@ -239,8 +241,6 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `["a": 1, "b": 2].keys  # ["a", "b"]`
 - `vals(d: dict) → list`: The values of a dict, in insertion order.
   Example: `["a": 1, "b": 2].vals  # [1, 2]`
-- `items(d: dict) → list[[any, any]]`: The `[k, v]` pairs of a dict, in insertion order.
-  Example: `["a": 1, "b": 2].items  # [["a", 1], ["b", 2]]`
 - `get(d: dict | list | str, k: any) → any`: `d[k]` that gives `nil` instead of an error when missing, and ignores a dict default. Also works on lists and strs (out of bounds gives `nil`).
   Example: `["a": 1].get("b")  # nil`
 
@@ -252,8 +252,10 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `"42".num  # 42`
 - `float(x: str | num) → num`: Converts to a float (parsing a str); a value beyond the float range is an error.
   Example: `"3".float  # 3.0`
-- `list(xs: iter) → list`: Collects any finite iterable into a list (a dict gives its keys, a range its numbers).
+- `list(xs: iter) → list`: Collects any finite iterable into a list (a dict gives its `[k, v]` pairs, a range its numbers).
   Example: `(1..4).list  # [1, 2, 3]`
+- `dict(xs: iter[[any, any]]) → dict`: Builds a dict from `[key, value]` pairs; the last of equal keys wins. A dict passes through unchanged (default kept). An element that is not a 2-element list is an error.
+  Example: `["x", "y"].zip([1, 2]).dict  # ["x": 1, "y": 2]`
 - `set(xs: iter) → set`: Collects any finite iterable into a set.
   Example: `[1, 2, 1].set  # @[1, 2]`
 

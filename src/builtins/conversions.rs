@@ -1,13 +1,15 @@
-//! `str num float list set`
+//! `str num float list dict set`
 
 use std::rc::Rc;
 
+use indexmap::IndexMap;
 use num_bigint::BigInt;
 
 use super::{Builtin, Ctx, finite_arg, parsing::scan_ints};
 use crate::{
+    diag::Diag,
     eval::{Interp, R},
-    value::Value,
+    value::{Dict, Value},
 };
 
 pub const BUILTINS: &[Builtin] = &[
@@ -47,9 +49,19 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 1,
         lift: false,
         sig: r#"list(xs: iter) → list"#,
-        doc: r#"Collects any finite iterable into a list (a dict gives its keys, a range its numbers)."#,
+        doc: r#"Collects any finite iterable into a list (a dict gives its `[k, v]` pairs, a range its numbers)."#,
         example: r#"(1..4).list  # [1, 2, 3]"#,
         f: to_list,
+    },
+    Builtin {
+        name: "dict",
+        params: "xs",
+        arity: 1,
+        lift: false,
+        sig: r#"dict(xs: iter[[any, any]]) → dict"#,
+        doc: r#"Builds a dict from `[key, value]` pairs; the last of equal keys wins. A dict passes through unchanged (default kept). An element that is not a 2-element list is an error."#,
+        example: r#"["x", "y"].zip([1, 2]).dict  # ["x": 1, "y": 2]"#,
+        f: to_dict,
     },
     Builtin {
         name: "set",
@@ -131,6 +143,30 @@ fn to_list(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         return Ok(a[0].clone());
     }
     Ok(Value::list(finite_arg(c, &a, 0)?.collect()))
+}
+
+fn to_dict(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    if let Value::Dict(_) = &a[0] {
+        return Ok(a[0].clone());
+    }
+    let mut map = IndexMap::new();
+    for (i, x) in finite_arg(c, &a, 0)?.enumerate() {
+        match &x {
+            Value::List(kv) if kv.len() == 2 => {
+                map.insert(kv[0].clone(), kv[1].clone());
+            }
+            _ => {
+                return Err(Diag::new(
+                    format!("`dict` expects `[key, value]` pairs, found {}", x.type_name()),
+                    c.arg_span(0),
+                )
+                .primary_text(format!("element {i} is {}", x.describe()))
+                .hint("every element must be a list of exactly 2 items, e.g. from `zip` or `map({[k, v]})`")
+                .into());
+            }
+        }
+    }
+    Ok(Value::Dict(Rc::new(Dict { map, default: None })))
 }
 
 fn to_set(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {

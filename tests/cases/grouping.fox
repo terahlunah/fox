@@ -5,7 +5,7 @@
 "hello".group({c: c in "aeiou"}).print
 @[3, 1, 2].group(.%2).print
 [].group(.).print
-# freq: counts in first-seen order; iterating a dict counts its keys.
+# freq: counts in first-seen order; iterating a dict counts its pairs.
 "mississippi".freq.print
 [3, 1, 3, 3, 2, 1].freq.print
 [1, 1.0, 2].freq.print
@@ -14,7 +14,7 @@
 ["a": 1, "b": 2].freq.print
 [].freq.print
 # Chained: the most common element.
-"mississippi".freq.items.sortby({[_, n]: -n})[0].print
+"mississippi".freq.sortby({[_, n]: -n}).list[0].print
 # uniq: first occurrences only, as a list.
 [3, 1, 3, 2, 1].uniq.print
 "banana".uniq.print
@@ -34,7 +34,7 @@
 # [1: 2, 2: 1]
 # [[0, 1]: 2, [1, 0]: 1]
 # [1: 1, 2: 1, 3: 1]
-# ["a": 1, "b": 1]
+# [["a", 1]: 1, ["b", 2]: 1]
 # [:]
 # ["i", 4]
 # [3, 1, 2]

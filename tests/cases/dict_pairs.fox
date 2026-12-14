@@ -1,0 +1,68 @@
+# A dict is a sequence of [key, value] pairs wherever an iterable is accepted.
+d = ["b": 2, "a": 1, "c": 3]
+for [k, v] in d { print("{k}{v}") }
+d.list.print
+d.map({[k, v]: k | str(v * 10)}).print
+d.enum.print
+[d.count({[_, v]: v > 1}), d.any({[k, _]: k == "a"}), d.all({[_, v]: v > 1})].print
+[d.find({[_, v]: v > 1}), d.max, d.min, d.len].print
+d.zip(1..).print
+d.fold(0, {acc, [_, v]: acc + v}).print
+d.reduce({a, b: a | b}).print
+d.sortby({[_, v]: v}).print
+# `in`, indexing, keys, vals and idx stay key- and value-based.
+["a" in d, ["a", 1] in d, d["c"], d.idx(2), d.keys, d.vals].print
+# Builtins that keep or reorder elements give a dict back, and keep its default.
+d.filter({[_, v]: v != 2}).print
+d.sort.print
+d.rev.print
+d.take(2).print
+d.drop(1).print
+w = [:0]
+w["y"] = 5
+w["x"] = 7
+w.sortby({[_, v]: -v}).print
+w.filter({[k, _]: k == "y"})["zz"].print
+w.rev["zz"].print
+w.take(1)["zz"].print
+w.drop(1)["zz"].print
+w.sort["zz"].print
+# Transforming builtins give lists; `dict` rebuilds a dict.
+d.map({[k, v]: [k, v + 1]}).dict.print
+d.map({[k, v]: [v, k]}).dict.print
+d.windows(2).print
+d.chunks(2).print
+d.flat.print
+# A set still iterates as its elements.
+@[1, 2].list.print
+#== output
+# b2
+# a1
+# c3
+# [["b", 2], ["a", 1], ["c", 3]]
+# ["b20", "a10", "c30"]
+# [[0, ["b", 2]], [1, ["a", 1]], [2, ["c", 3]]]
+# [2, true, false]
+# [["b", 2], ["c", 3], ["a", 1], 3]
+# [[["b", 2], 1], [["a", 1], 2], [["c", 3], 3]]
+# 6
+# ["b", 2, "a", 1, "c", 3]
+# ["a": 1, "b": 2, "c": 3]
+# [true, false, 3, "b", ["b", "a", "c"], [2, 1, 3]]
+# ["a": 1, "c": 3]
+# ["a": 1, "b": 2, "c": 3]
+# ["c": 3, "a": 1, "b": 2]
+# ["b": 2, "a": 1]
+# ["a": 1, "c": 3]
+# ["x": 7, "y": 5]
+# 0
+# 0
+# 0
+# 0
+# 0
+# ["b": 3, "a": 2, "c": 4]
+# [2: "b", 1: "a", 3: "c"]
+# [[["b", 2], ["a", 1]], [["a", 1], ["c", 3]]]
+# [[["b", 2], ["a", 1]], [["c", 3]]]
+# ["b", 2, "a", 1, "c", 3]
+# [1, 2]

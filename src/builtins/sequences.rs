@@ -1,5 +1,5 @@
-//! `map filter reduce fold sum prod min max count any all find sort sortby rev take drop len
-//! enum zip step transpose windows chunks idx`
+//! `map filter reduce fold sum prod min max count any all find sort sortby rev take drop flat
+//! len enum zip step transpose windows chunks idx`
 
 use std::{cmp::Ordering, rc::Rc};
 
@@ -30,8 +30,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f",
         arity: 2,
         lift: false,
-        sig: r#"filter(xs: iter, f: x → bool) → list"#,
-        doc: r#"The elements for which `f(x)` is true. A function result is an error."#,
+        sig: r#"filter(xs: iter, f: x → bool) → list | dict"#,
+        doc: r#"The elements for which `f(x)` is true. A dict gives a dict (`f` gets the `[k, v]` pair, the default is kept). A function result is an error."#,
         example: r#"[1, 5, 2, 7].filter(.>2)  # [5, 7]"#,
         f: filter,
     },
@@ -141,7 +141,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 1,
         lift: false,
         sig: r#"sort(xs: iter) → list | dict | set"#,
-        doc: r#"Stable ascending sort. A dict gives a dict ordered by key, a set gives a set, anything else a list. Mixed types are an error."#,
+        doc: r#"Stable ascending sort. A dict gives a dict ordered by key (default kept), a set gives a set, anything else a list. Mixed types are an error."#,
         example: r#"[3, 1, 2].sort  # [1, 2, 3]"#,
         f: sort,
     },
@@ -151,7 +151,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 2,
         lift: false,
         sig: r#"sortby(xs: iter, f: x → any) → list | dict | set"#,
-        doc: r#"Stable sort by the key `f(x)`; result kind as for `sort`."#,
+        doc: r#"Stable sort by the key `f(x)`; result kind as for `sort`. On a dict `f` gets the `[k, v]` pair."#,
         example: r#"["bb", "a", "ccc"].sortby(.len)  # ["a", "bb", "ccc"]"#,
         f: sortby,
     },
@@ -160,8 +160,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs",
         arity: 1,
         lift: false,
-        sig: r#"rev(xs: iter) → list | str | range"#,
-        doc: r#"Reverses a sequence: a str gives a str, a range gives a range (counting down), anything else a list."#,
+        sig: r#"rev(xs: iter) → list | str | range | dict"#,
+        doc: r#"Reverses a sequence: a str gives a str, a range gives a range (counting down), a dict a dict, anything else a list."#,
         example: r#"[1, 2, 3].rev  # [3, 2, 1]"#,
         f: rev,
     },
@@ -170,8 +170,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, n",
         arity: 2,
         lift: false,
-        sig: r#"take(xs: iter, n: num) → list | str"#,
-        doc: r#"The first `n` elements (a str gives a str). Stops early, so `(0..).take(n)` works; negative `n` is an error."#,
+        sig: r#"take(xs: iter, n: num) → list | str | dict"#,
+        doc: r#"The first `n` elements (a str gives a str, a dict a dict). Stops early, so `(0..).take(n)` works; negative `n` is an error."#,
         example: r#"(1..).take(3)  # [1, 2, 3]"#,
         f: take,
     },
@@ -180,10 +180,20 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, n",
         arity: 2,
         lift: false,
-        sig: r#"drop(xs: iter, n: num) → list | str | range"#,
-        doc: r#"All but the first `n` elements (a str gives a str, a range stays a range)."#,
+        sig: r#"drop(xs: iter, n: num) → list | str | range | dict"#,
+        doc: r#"All but the first `n` elements (a str gives a str, a range stays a range, a dict a dict)."#,
         example: r#"[1, 2, 3, 4].drop(2)  # [3, 4]"#,
         f: drop,
+    },
+    Builtin {
+        name: "flat",
+        params: "xs",
+        arity: 1,
+        lift: false,
+        sig: r#"flat(xs: iter) → list"#,
+        doc: r#"Splices the list elements one level deep; every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced."#,
+        example: r#"[[1, 2], 3, [], [4]].flat  # [1, 2, 3, 4]"#,
+        f: flat,
     },
     Builtin {
         name: "len",
@@ -282,6 +292,17 @@ fn filter(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     for x in finite_arg(c, &a, 0)? {
         if c.truth(&it.call_cb(f, vec![x.clone()], c)?)? {
             out.push(x);
+        }
+    }
+    Ok(rebuilt(&a[0], out))
+}
+
+fn flat(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let mut out = Vec::new();
+    for x in finite_arg(c, &a, 0)? {
+        match x {
+            Value::List(l) => out.extend(l.iter().cloned()),
+            x => out.push(x),
         }
     }
     Ok(Value::list(out))
@@ -435,15 +456,16 @@ fn merge_sort<T: Clone>(
     Ok(out)
 }
 
-/// Rebuilds the container kind: dicts and sets stay what they were, everything else is a list.
-fn sorted_as(src: &Value, keys: Vec<Value>) -> Value {
+/// Rebuilds the container kind of `src` from kept or reordered elements: a dict (elements are
+/// its `[k, v]` pairs, default kept) stays a dict, everything else is a list.
+fn rebuilt(src: &Value, items: Vec<Value>) -> Value {
     match src {
         Value::Dict(d) => {
-            let map: IndexMap<Value, Value> = keys
+            let map: IndexMap<Value, Value> = items
                 .into_iter()
-                .map(|k| {
-                    let v = d.map[&k].clone();
-                    (k, v)
+                .filter_map(|p| match p {
+                    Value::List(kv) if kv.len() == 2 => Some((kv[0].clone(), kv[1].clone())),
+                    _ => None,
                 })
                 .collect();
             Value::Dict(Rc::new(Dict {
@@ -451,14 +473,28 @@ fn sorted_as(src: &Value, keys: Vec<Value>) -> Value {
                 default: d.default.clone(),
             }))
         }
-        Value::Set(_) => Value::Set(Rc::new(keys.into_iter().collect::<IndexSet<_>>())),
-        _ => Value::list(keys),
+        _ => Value::list(items),
     }
 }
 
+/// Like `rebuilt`, and a set stays a set.
+fn sorted_as(src: &Value, items: Vec<Value>) -> Value {
+    match src {
+        Value::Set(_) => Value::Set(Rc::new(items.into_iter().collect::<IndexSet<_>>())),
+        _ => rebuilt(src, items),
+    }
+}
+
+/// `sort` orders a dict by key alone; the pairs would compare the same (keys are unique) but an
+/// error would name lists instead of the keys' types.
 fn sort(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let items: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    let is_dict = matches!(a[0], Value::Dict(_));
     let sorted = merge_sort(items, &mut |x, y| {
+        let (x, y) = match (is_dict, x, y) {
+            (true, Value::List(p), Value::List(q)) => (&p[0], &q[0]),
+            _ => (x, y),
+        };
         x.compare(y).ok_or_else(|| incomparable(c, x, y))
     })?;
     Ok(sorted_as(&a[0], sorted))
@@ -489,7 +525,7 @@ fn rev(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         _ => {
             let mut v: Vec<Value> = finite_arg(c, &a, 0)?.collect();
             v.reverse();
-            Ok(Value::list(v))
+            Ok(rebuilt(&a[0], v))
         }
     }
 }
@@ -504,7 +540,7 @@ fn take(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let xs = iter_arg(c, &a, 0)?.take(n);
     Ok(match &a[0] {
         Value::Str(_) => Value::str(xs.map(|v| v.display()).collect::<String>()),
-        _ => Value::list(xs.collect()),
+        _ => rebuilt(&a[0], xs.collect()),
     })
 }
 
@@ -520,7 +556,7 @@ fn drop(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             })))
         }
         Value::Str(s) => Ok(Value::str(s.chars().skip(n).collect::<String>())),
-        _ => Ok(Value::list(finite_arg(c, &a, 0)?.skip(n).collect())),
+        _ => Ok(rebuilt(&a[0], finite_arg(c, &a, 0)?.skip(n).collect())),
     }
 }
 

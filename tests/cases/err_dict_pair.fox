@@ -1,0 +1,8 @@
+[[1, 2], [3, 4, 5]].dict
+#== error
+# error: `dict` expects `[key, value]` pairs, found list
+#  --> err_dict_pair.fox:1:1
+#   |
+# 1 | [[1, 2], [3, 4, 5]].dict
+#   | ^^^^^^^^^^^^^^^^^^^ element 1 is list [3, 4, 5]
+#   = hint: every element must be a list of exactly 2 items, e.g. from `zip` or `map({[k, v]})`

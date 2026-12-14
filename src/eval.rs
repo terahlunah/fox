@@ -439,7 +439,7 @@ impl Interp {
         let Some(items) = it.iter() else {
             return Err(Diag::new(format!("cannot iterate over {}", it.type_name()), iter.span)
                 .primary_text(it.describe())
-                .hint("`for` loops over lists, ranges, sets, dicts (keys; use `.items` for pairs) and strings")
+                .hint("`for` loops over lists, ranges, sets, dicts (as `[k, v]` pairs) and strings")
                 .into());
         };
         for item in items {

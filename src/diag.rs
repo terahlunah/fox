@@ -34,6 +34,8 @@ pub struct Label {
 pub struct TraceFrame {
     pub name: String,
     pub site: Span,
+    /// The builtin that called this function back (`map`, `fold`, ...), if any.
+    pub via: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -269,14 +271,15 @@ impl Diag {
                 paint("1;36", "hint") + &paint("36", ":")
             );
         }
-        for (name, count, site) in collapse_trace(&self.trace) {
+        for (name, count, site, via) in collapse_trace(&self.trace) {
             let (l, c) = ind.line_col(src, site.start);
             let times = if count > 1 {
                 format!(" (×{count})")
             } else {
                 String::new()
             };
-            let _ = writeln!(out, "{pad} {eq} in {name}{times}, called at {l}:{c}");
+            let by = via.map(|b| format!("by {b} ")).unwrap_or_default();
+            let _ = writeln!(out, "{pad} {eq} in {name}{times}, called {by}at {l}:{c}");
         }
         out
     }
@@ -288,12 +291,12 @@ pub fn use_color(is_terminal: bool) -> bool {
 }
 
 /// Merges consecutive frames of the same function; the innermost call site is kept.
-fn collapse_trace(trace: &[TraceFrame]) -> Vec<(String, usize, Span)> {
-    let mut out: Vec<(String, usize, Span)> = Vec::new();
+fn collapse_trace(trace: &[TraceFrame]) -> Vec<(String, usize, Span, Option<&'static str>)> {
+    let mut out = Vec::new();
     for f in trace {
         match out.last_mut() {
-            Some((n, c, _)) if *n == f.name => *c += 1,
-            _ => out.push((f.name.clone(), 1, f.site)),
+            Some((n, c, _, v)) if *n == f.name && *v == f.via => *c += 1,
+            _ => out.push((f.name.clone(), 1, f.site, f.via)),
         }
     }
     out

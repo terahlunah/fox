@@ -387,7 +387,7 @@ error: cannot add list and str
 
 - The location is the exact span of the offending expression, with labeled secondary spans when several values are involved.
 - Values in messages show their type and a short, truncated rendering (`[1, 2, 3, …] (list of 120)`).
-- Runtime errors inside functions add a short call trace: the calls leading to the error, innermost first, with repeated frames collapsed (`fib (×85)`).
+- Runtime errors inside functions add a short call trace: the calls leading to the error, innermost first, with repeated frames collapsed (`fib (×85)`). A function a builtin calls back shows `called by <builtin> at` the builtin's call.
 - Parse errors name what was expected and what was found (`expected ')' to close '(' at 2:5, found newline`), and the parser reports one error per statement rather than a cascade.
 - On a terminal (stderr is a terminal and `NO_COLOR` is unset) errors are colored rustc-style; the text is otherwise identical, so editors that strip escapes match `error:` and `-->` as usual.
-- Common mistakes get a targeted hint: unknown name (closest existing name or builtin), wrong argument count (the function's parameters), missing dict key (whether the dict has a default; `get`; for a range index, `take`), `.5` literal, `=` vs `==` in a condition.
+- Common mistakes get a targeted hint: unknown name (closest existing name or builtin), wrong argument count (the function's parameters), missing dict key (whether the dict has a default; `get`; for a range index, `take`), a callback whose parameters do not fit what the builtin passes (the shape from its signature: `` `fold` calls its function as `f(acc, x)` ``), `.5` literal, `=` vs `==` in a condition.

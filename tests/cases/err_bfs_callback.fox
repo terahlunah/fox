@@ -10,4 +10,4 @@ bfs(1, {n: step(n)}).print
 #   |             num
 #   = hint: build strings with interpolation ("{x}") or `str(x)`; `+` only adds numbers
 #   = in step, called at 2:12
-#   = in {lambda}, called at 2:1
+#   = in {lambda}, called by bfs at 2:1

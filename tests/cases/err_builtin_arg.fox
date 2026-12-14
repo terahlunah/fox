@@ -5,4 +5,4 @@
 #   |
 # 1 | "12 5".nums.map({n: n.lines}).print
 #   |                     ^ num 12
-#   = in {lambda}, called at 1:1
+#   = in {lambda}, called by map at 1:1

@@ -1,0 +1,11 @@
+# A builtin that calls a function back names the shape it uses when the parameters do not fit.
+[1, 2].fold([0, 0], {dst, [src, l]: dst})
+#== error
+# error: pattern `[src, l]` expects a list of 2
+#  --> err_callback_shape.fox:2:27
+#   |
+# 2 | [1, 2].fold([0, 0], {dst, [src, l]: dst})
+#   |                           ^^^^^^^^ 2 names
+#   = hint: found num 1
+#   = hint: `fold` calls its function as `f(acc, x)`
+#   = in {lambda}, called by fold at 2:1

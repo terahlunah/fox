@@ -74,6 +74,8 @@ pub struct CallInfo<'a> {
     pub site: Span,
     pub args: &'a [Expr],
     pub callee: Option<&'a str>,
+    /// The builtin calling a user function back, for traces and parameter-shape hints.
+    pub via: Option<&'static str>,
 }
 
 pub struct Interp {
@@ -697,6 +699,7 @@ impl Interp {
             site: e.span,
             args,
             callee: name,
+            via: None,
         };
         self.call(&fv, vals, &info)
     }
@@ -707,6 +710,7 @@ impl Interp {
             site: ctx.site,
             args: &[],
             callee: None,
+            via: Some(ctx.name),
         };
         self.call(fv, args, &info)
     }
@@ -783,9 +787,8 @@ impl Interp {
             match spread {
                 Some(items) => args = items,
                 None => {
-                    return Err(self
-                        .user_arity_diag(def, name, args.as_slice(), info)
-                        .into());
+                    let d = self.user_arity_diag(def, name, args.as_slice(), info);
+                    return Err(with_callback_shape(d, info.via).into());
                 }
             }
         }
@@ -800,13 +803,14 @@ impl Interp {
         let mut fr = Frame::new(false, c.captured.len() + args.len() + 4);
         fr.vars.extend(c.captured.iter().cloned());
         self.depth += 1;
-        let r = self.run_body(def, args, &mut fr);
+        let r = self.run_body(def, args, &mut fr, info.via);
         self.depth -= 1;
         r.map_err(|fl| match fl {
             Flow::Err(mut d) => {
                 d.trace.push(TraceFrame {
                     name: name.unwrap_or("{lambda}").to_string(),
                     site: info.site,
+                    via: info.via,
                 });
                 Flow::Err(d)
             }
@@ -858,10 +862,21 @@ impl Interp {
         d
     }
 
-    fn run_body(&mut self, def: &LambdaDef, args: Vec<Value>, fr: &mut Frame) -> R {
+    fn run_body(
+        &mut self,
+        def: &LambdaDef,
+        args: Vec<Value>,
+        fr: &mut Frame,
+        via: Option<&'static str>,
+    ) -> R {
         let mut args = args.into_iter();
         for p in &def.params {
-            self.bind(p, args.next().unwrap_or(Value::Nil), fr, false)?;
+            // Only the parameters' own mismatch gets the shape hint, not errors in the body.
+            self.bind(p, args.next().unwrap_or(Value::Nil), fr, false)
+                .map_err(|fl| match fl {
+                    Flow::Err(d) => Flow::Err(Box::new(with_callback_shape(*d, via))),
+                    other => other,
+                })?;
         }
         let mut last = Value::Nil;
         for s in &def.body.stmts {
@@ -887,6 +902,48 @@ fn target_span(t: &Target) -> Span {
         Target::Pattern(p) => p.span(),
         Target::Index { name_span, .. } => *name_span,
     }
+}
+
+/// Names how the builtin `via` calls its callback, from the function parameter of its `sig`
+/// (`f: (acc, x) → any` gives "`fold` calls its function as `f(acc, x)`"). A pattern or arity
+/// mismatch on a callback is usually the wrong parameter order or count.
+fn with_callback_shape(d: Diag, via: Option<&'static str>) -> Diag {
+    match via.and_then(|b| callback_shape(b).map(|s| (b, s))) {
+        Some((b, shape)) => d.hint(format!("`{b}` calls its function as `{shape}`")),
+        None => d,
+    }
+}
+
+/// `f(acc, x)` for the first function-typed parameter of the builtin's `sig`. A `value | x → bool`
+/// type contributes its `x → bool` alternative.
+fn callback_shape(builtin: &str) -> Option<String> {
+    let sig = builtins::all().find(|b| b.name == builtin)?.sig;
+    let params = &sig[sig.find('(')? + 1..];
+    let mut depth = 0;
+    let mut start = 0;
+    let mut parts = Vec::new();
+    for (i, ch) in params.char_indices() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' if depth == 0 => {
+                parts.push(&params[start..i]);
+                break;
+            }
+            ')' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&params[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.into_iter().find_map(|p| {
+        let (name, ty) = p.split_once(':')?;
+        let alt = ty.split(" | ").find(|a| a.contains('→'))?;
+        let args = alt.split('→').next()?.trim();
+        let args = args.trim_start_matches('(').trim_end_matches(')');
+        Some(format!("{}({args})", name.trim().trim_end_matches('?')))
+    })
 }
 
 fn with_hint(d: Diag, hint: Option<String>) -> Diag {

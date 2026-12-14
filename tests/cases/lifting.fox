@@ -11,7 +11,7 @@ $$.paras.lines.nums.print
 [" a ", "b "].trim.print
 ["ab", "cd"].starts("a").print
 ["a,b", "c"].split(",").print
-["aXb", ["cX"]].replace("X", "-").print
+["a b", ["c d"]].words.print
 [[], [[]]].upper.print
 [].abs.print
 #== input
@@ -32,6 +32,6 @@ $$.paras.lines.nums.print
 # ["a", "b"]
 # [true, false]
 # [["a", "b"], ["c"]]
-# ["a-b", ["c-"]]
+# [["a", "b"], [["c", "d"]]]
 # [[], [[]]]
 # []

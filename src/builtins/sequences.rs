@@ -316,7 +316,7 @@ fn map(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 /// A predicate argument: a function is called and its result judged; any other value matches
 /// the elements equal to it.
-fn holds(it: &mut Interp, c: &Ctx, pred: &Value, x: &Value) -> Result<bool, Flow> {
+pub(super) fn holds(it: &mut Interp, c: &Ctx, pred: &Value, x: &Value) -> Result<bool, Flow> {
     match pred {
         Value::Func(_) => c.truth(&it.call_cb(pred, vec![x.clone()], c)?),
         v => Ok(v == x),

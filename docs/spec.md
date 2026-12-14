@@ -182,7 +182,7 @@ Every builtin is a function value, so `f(x, ...)` and `x.f(...)` are the same ca
 
 **Signature notation.** `name(param: type, ...) → type`. Types: `num str bool nil list dict set range fn any`; `iter` is anything iterable (list, range, set, dict pairs, str characters). Brackets give element types: `list[num]`, `dict[str, num]`, a pair is `[any, num]` (`iter[[any, num]]`). `a | b` is a union. A function parameter shows its shape with parameter names: `x → bool`, `(acc, x) → any`. A predicate parameter is written `any | x → bool`: a function is called on each element and its result is the verdict; any other value `v` stands for `{$ == v}` (structural equality, so `xs.count("#")`, `xs.find(0)`, `"hello".filter("l") == "ll"`, and on a dict `d.filter([k, v])` compares the pair). *Why: counting and finding a given value is the common case, and `{$ == v}` is noise there.*
 
-**Lifting.** A builtin whose entry ends with "Maps over lists." is lifted: when its first argument is a list, it is applied to every element (recursively through nested lists) with the other arguments unchanged, and the results form a list of the same shape. `["1", ["2", "3"]].num == [1, [2, 3]]`, `[" a ", "b "].trim == ["a", "b"]`, `[].abs == []`. Only lists lift (not sets, ranges or dicts), and only the first parameter. A signature shows the scalar form; an error inside a lifted call points at the call and shows the offending element. *Why: parsing input is mostly a per-line, per-block map; `$$.lines.num` replaces `$$.lines.map(.num)`.*
+**Lifting.** A builtin whose entry ends with "Maps over lists." is lifted: when its first argument is a list, it is applied to every element (recursively through nested lists) with the other arguments unchanged, and the results form a list of the same shape. `["1", ["2", "3"]].num == [1, [2, 3]]`, `[" a ", "b "].trim == ["a", "b"]`, `[].abs == []`. Only lists lift (not sets, ranges or dicts), and only the first parameter. A signature shows the scalar form; an error inside a lifted call points at the call and shows the offending element. *Why: parsing input is mostly a per-line, per-block map; `$$.lines.num` replaces `$$.lines.map(.num)`.* `replace` is not lifted, since a list argument means a list of elements to replace; *Why: `$$.replace(a, b).lines` replaces in the whole input before splitting, and `.map(.replace(a, b))` covers per-element use.*
 
 The list below is generated from the registry in `src/builtins` (`just docs`), which is also what the editor extension shows.
 
@@ -299,8 +299,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `"  hi ".trim  # "hi"`
 - `join(xs: iter, sep: str) → str`: Joins the elements with `sep`; strings raw, other values as literals.
   Example: `[1, 2, 3].join("-")  # "1-2-3"`
-- `replace(s: str, a: str, b: str) → str`: Replaces every occurrence of `a` with `b`; an empty `a` is an error. Maps over lists.
-  Example: `"aXbX".replace("X", "-")  # "a-b-"`
+- `replace(x: str | list, a: any | x → bool | dict, b?: any) → str | list`: On a str, replaces every occurrence of `a` with `b` (both strs; an empty `a` is an error). On a list, replaces each element matching `a` with `b`; as in `filter`, a non-function `a` matches the elements equal to it. With a dict instead of `a` and `b`, all its substitutions happen at once: in a str in one left-to-right pass where the longest key wins and replaced text is not rescanned (keys are non-empty strs, values shown like `str`), in a list for each element that is a key. The dict's default is ignored. A `nil` `b` counts as omitted.
+  Example: `[1, 0, 2].replace(0, 9)  # [1, 9, 2]`
 - `starts(s: str, prefix: str) → bool`: True if `s` begins with `prefix`. Maps over lists.
   Example: `"hello".starts("he")  # true`
 - `ends(s: str, suffix: str) → bool`: True if `s` ends with `suffix`. Maps over lists.

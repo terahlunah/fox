@@ -1,20 +1,20 @@
 # `break` and `continue` apply to the innermost loop only.
 found = []
 for i in 0..5 {
-  if i == 1 { continue }
-  for j in 0..5 {
-    if j > i { break }
-    if j == 2 { continue }
-    found |= [[i, j]]
-  }
-  if i == 3 { break }
+    if i == 1 { continue }
+    for j in 0..5 {
+        if j > i { break }
+        if j == 2 { continue }
+        found |= [[i, j]]
+    }
+    if i == 3 { break }
 }
 found.print
 n = 0
 while true {
-  n += 1
-  if n < 3 { continue }
-  if n > 5 { break }
+    n += 1
+    if n < 3 { continue }
+    if n > 5 { break }
 }
 n.print
 # `if` chains are expressions; a missing branch yields nil.
@@ -41,13 +41,13 @@ z &= &[2, 3, 4]
 # `else` may start the line after the closing brace.
 x = 5
 if x > 9 {
-  "big".print
+    "big".print
 }
 else if x > 3 {
-  "mid".print
+    "mid".print
 }
 else {
-  "small".print
+    "small".print
 }
 #== output
 # [[0, 0], [2, 0], [2, 1], [3, 0], [3, 1], [3, 3]]

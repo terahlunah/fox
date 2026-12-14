@@ -17,6 +17,7 @@ Fox calls deeper than 100 000 give a "recursion too deep" error instead of a cra
   Headerless and leading-dot lambdas (postfix chain plus at most one operator, via `binary`) push a frame that records the highest `$n` used. Every
   lambda also records the names its body mentions (`LambdaDef::uses`), which is the capture list.
 - Errors: one per statement; `sync` skips to the next statement boundary, balancing brackets.
+- `fmt.rs` (`fox fmt`) reuses the lexer's token spans (so brackets inside strings are invisible), requires a clean parse, and rewrites only line indentation and inter-token gaps from the source text.
 
 ## Values (`value.rs`)
 

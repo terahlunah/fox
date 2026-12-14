@@ -3,6 +3,7 @@ mod builtins;
 mod diag;
 mod eval;
 mod expect;
+mod fmt;
 mod lexer;
 mod ops;
 mod parser;
@@ -33,6 +34,15 @@ fn main() -> ExitCode {
             Some(script) if args.len() == 2 => ExitCode::from(check(script)),
             _ => {
                 eprintln!("usage: fox check script.fox");
+                ExitCode::from(2)
+            }
+        };
+    }
+    if args.first().is_some_and(|a| a == "fmt") {
+        return match args.get(1) {
+            Some(script) if args.len() == 2 => ExitCode::from(fmt_cmd(script)),
+            _ => {
+                eprintln!("usage: fox fmt script.fox | fox fmt -");
                 ExitCode::from(2)
             }
         };
@@ -326,6 +336,46 @@ fn check(script: &str) -> u8 {
         Ok(_) => 0,
         Err(errs) => report(script, &src, &errs),
     }
+}
+
+/// Formats `script` in place (written only when it changes), or stdin to stdout for `-`.
+/// Unparseable source is left alone and its errors reported like `check`.
+fn fmt_cmd(script: &str) -> u8 {
+    let stdin = script == "-";
+    let src = if stdin {
+        let mut s = String::new();
+        std::io::stdin().read_to_string(&mut s).map(|_| s)
+    } else {
+        std::fs::read_to_string(script)
+    };
+    let src = match src {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read `{script}`: {e}");
+            return 2;
+        }
+    };
+    let out = match fmt::format(&src) {
+        Ok(o) => o,
+        Err(errs) => return report(script, &src.replace("\r\n", "\n"), &errs),
+    };
+    if stdin {
+        let mut stdout = std::io::stdout();
+        return match stdout
+            .write_all(out.as_bytes())
+            .and_then(|()| stdout.flush())
+        {
+            Ok(()) => 0,
+            Err(_) => 2,
+        };
+    }
+    if out != src
+        && let Err(e) = std::fs::write(script, out)
+    {
+        eprintln!("error: cannot write `{script}`: {e}");
+        return 2;
+    }
+    0
 }
 
 fn run(script: &str, input_path: Option<&str>) -> (u8, Checks) {

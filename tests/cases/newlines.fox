@@ -1,22 +1,22 @@
 # A line starting with `.` continues the previous expression.
 r = [1, 2, 3, 4]
-  .map(.*2)
-  .filter(.>2)
-  .sum
+    .map(.*2)
+    .filter(.>2)
+    .sum
 r.print
 # A newline after a binary operator, a comma or an opening bracket continues too.
 total = 1 +
-  2 *
-  3
+    2 *
+    3
 total.print
 pairs = [
-  [1, 2],
-  [3, 4],
+    [1, 2],
+    [3, 4],
 ]
 pairs.len.print
 call = [1, 2, 3].fold(
-  0,
-  .+
+    0,
+    .+
 )
 call.print
 # `;` separates statements on one line; comments run to the end of the line.
@@ -26,12 +26,12 @@ a = 1; b = 2 # trailing comment
 [a, b].print
 # Blocks inside brackets are statement lists again.
 m = [1, 2].map({
-  x = $ * 2
-  x + 1
+    x = $ * 2
+    x + 1
 })
 m.print
 t = true ? 1 :
-  2
+    2
 t.print
 #== output
 # 18

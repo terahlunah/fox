@@ -9,8 +9,8 @@
 # The body is a sequence of statements; the value is the last one.
 {x: y = x * 2; y + 1}(5).print
 {x:
-  y = x * 2
-  y + 1
+    y = x * 2
+    y + 1
 }(6).print
 # Ternary and `if` inside lambdas.
 [1, 2, 3].map({$ > 1 ? "big" : "small"}).print
@@ -39,8 +39,8 @@ twice = {f, x: f(f(x))}
 [twice(inc, 0), twice({$ * 3}, 2), [sum, len].map({f: f([1, 2, 3])})].print
 # Statements inside a lambda written within a list literal still end at newlines.
 fs = [{
-  a = 1
-  a + 1
+    a = 1
+    a + 1
 }, {x: x}]
 [fs[0](), fs[1](7)].print
 #== output

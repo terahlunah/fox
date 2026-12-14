@@ -4,7 +4,7 @@ y = [3, 1, 2].sort.dbg.rev
 y.print
 print(dbg(1 + 1) * 10)
 for i in 0..2 {
-  dbg(["i": i])
+    dbg(["i": i])
 }
 f = {n: dbg(n) + 1}
 f(7).print

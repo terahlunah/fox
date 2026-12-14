@@ -1,4 +1,4 @@
-// Fox language support: completion, hover, signature help, `fox check` diagnostics, run/watch
+// Fox language support: completion, hover, signature help, `fox check` diagnostics, run/watch/expect
 // commands, input selection and a `fox` debug type.
 // Plain CommonJS with no build step; the pure helpers are exported so they can be tested in node.
 'use strict';
@@ -216,6 +216,19 @@ function listInputCandidates(dir) {
     return fs
       .readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.txt'))
+      .map((e) => path.join(dir, e.name))
+      .sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
+  } catch (_) {
+    return [];
+  }
+}
+
+/** Files in `dir` that can hold an expected output: everything but scripts, sorted by name. */
+function listExpectedCandidates(dir) {
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isFile() && !e.name.toLowerCase().endsWith('.fox'))
       .map((e) => path.join(dir, e.name))
       .sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
   } catch (_) {
@@ -591,6 +604,85 @@ function activateRunning(context) {
     if (target) startWatch(target.script, target.input);
   }
 
+  // Expect has its own remembered input (usually the puzzle example) and expected file, so a plain
+  // run or watch can keep using the real input. Its watch is separate from the plain one: both can run.
+  const expectInputKey = (script) => 'fox.expectInput:' + script;
+  const expectedKey = (script) => 'fox.expected:' + script;
+  let expectWatcher = null; // { script, term }
+
+  async function pickFile(placeHolder, dir, files) {
+    const items = [...files.map((f) => ({ label: path.basename(f), file: f })), { label: 'Browse…', browse: true }];
+    const picked = await vscode.window.showQuickPick(items, { placeHolder });
+    if (!picked) return undefined;
+    if (!picked.browse) return picked.file;
+    const uris = await vscode.window.showOpenDialog({ defaultUri: vscode.Uri.file(dir), canSelectMany: false });
+    return uris && uris.length ? uris[0].fsPath : undefined;
+  }
+
+  /** Asks for the expect input and expected file and remembers them; undefined if cancelled. */
+  async function pickExpect(script) {
+    const dir = path.dirname(script);
+    const input = await pickFile(`Example input for ${path.basename(script)}`, dir, listInputCandidates(dir));
+    if (input === undefined) return undefined;
+    const others = listExpectedCandidates(dir).filter((f) => f !== input);
+    const expected = await pickFile(`Expected output for ${path.basename(script)} < ${path.basename(input)}`, dir, others);
+    if (expected === undefined) return undefined;
+    await state.update(expectInputKey(script), input);
+    await state.update(expectedKey(script), expected);
+    return { input, expected };
+  }
+
+  /** The remembered pair while both files exist, else a fresh pick (always with `ask`). */
+  async function resolveExpect(script, ask) {
+    const input = state.get(expectInputKey(script));
+    const expected = state.get(expectedKey(script));
+    if (!ask && input && expected && fs.existsSync(input) && fs.existsSync(expected)) return { input, expected };
+    return pickExpect(script);
+  }
+
+  async function prepareExpect(ask) {
+    const doc = activeFox();
+    if (!doc) {
+      vscode.window.showWarningMessage('Fox: open a saved .fox file first.');
+      return null;
+    }
+    if (doc.isDirty && !(await doc.save())) return null;
+    const script = doc.uri.fsPath;
+    const files = await resolveExpect(script, ask);
+    return files ? { script, ...files } : null;
+  }
+
+  async function expect(ask = false) {
+    const target = await prepareExpect(ask === true);
+    if (!target) return;
+    if (running) running.terminate();
+    const args = ['expect', target.script, target.input, target.expected];
+    const exec = new vscode.ShellExecution(quoted(foxBin()), args.map(quoted), { cwd: path.dirname(target.script) });
+    const task = new vscode.Task({ type: 'fox' }, vscode.TaskScope.Global, 'Fox', 'fox', exec, '$fox');
+    task.presentationOptions = {
+      reveal: vscode.TaskRevealKind.Always,
+      panel: vscode.TaskPanelKind.Shared,
+      clear: true,
+      focus: false,
+      showReuseMessage: false,
+    };
+    running = await vscode.tasks.executeTask(task);
+  }
+
+  async function watchExpect(ask = false) {
+    const target = await prepareExpect(ask === true);
+    if (!target) return;
+    if (expectWatcher) expectWatcher.term.dispose();
+    const term = vscode.window.createTerminal({
+      name: `Fox expect: ${path.basename(target.script)}`,
+      shellPath: foxBin(),
+      shellArgs: ['expect', '-w', target.script, target.input, target.expected],
+      cwd: path.dirname(target.script),
+    });
+    expectWatcher = { script: target.script, term };
+    term.show(true);
+  }
+
   async function selectInput() {
     const doc = activeFox();
     if (!doc) return vscode.window.showWarningMessage('Fox: open a saved .fox file first.');
@@ -638,10 +730,14 @@ function activateRunning(context) {
     vscode.commands.registerCommand('fox.watchWithInput', () => watch(true)),
     vscode.commands.registerCommand('fox.runWithInput', () => run(true)),
     vscode.commands.registerCommand('fox.selectInput', selectInput),
+    vscode.commands.registerCommand('fox.expect', () => expect()),
+    vscode.commands.registerCommand('fox.watchExpect', () => watchExpect()),
+    vscode.commands.registerCommand('fox.watchExpectWithInput', () => watchExpect(true)),
     vscode.window.onDidChangeActiveTextEditor(updateStatus),
     vscode.workspace.onDidOpenTextDocument(updateStatus),
     vscode.window.onDidCloseTerminal((t) => {
       if (watcher && watcher.term === t) watcher = null;
+      if (expectWatcher && expectWatcher.term === t) expectWatcher = null;
     }),
     vscode.tasks.onDidEndTask((e) => {
       if (e.execution === running) running = null;

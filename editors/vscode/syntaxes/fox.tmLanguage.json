@@ -94,7 +94,7 @@
     },
     "print-statement": {
       "name": "variable.language.output.fox",
-      "match": "^\\s*>"
+      "match": "@"
     },
     "builtin": {
       "name": "support.function.builtin.fox",

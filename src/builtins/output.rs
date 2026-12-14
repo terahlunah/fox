@@ -15,7 +15,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 1,
         lift: false,
         sig: r#"print(x: any) → any"#,
-        doc: r#"Writes `x` to stdout, newline-terminated (strings raw, other values as literals). Returns `x`, so it can sit in the middle of a chain; `> x` prints the same way as a statement."#,
+        doc: r#"Writes `x` to stdout, newline-terminated (strings raw, other values as literals). Returns `x`, so it can sit in the middle of a chain; `@ x` prints the same way as a statement."#,
         example: r#""hi".print.len  # 2"#,
         f: print,
     },

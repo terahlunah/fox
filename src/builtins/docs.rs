@@ -249,9 +249,9 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         S,
-        ">expr",
-        "A statement starting with `>` prints the expression after it like `print(expr)`, so a line can be marked as output at its start.",
-        "> 1 + 1; 7  # 7",
+        "@",
+        "A statement starting with `@` prints the expression after it like `print(expr)`, so a line can be marked as output at its start.",
+        "@ 1 + 1; 7  # 7",
     ),
     n(
         S,

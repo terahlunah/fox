@@ -125,8 +125,8 @@ From lowest to highest precedence:
 
 ## Statements
 
-- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print` and `>`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, loop, `break` or `continue` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
-- **Print**: `> e` prints the value of `e` exactly like `print(e)`. It is a statement valid anywhere a statement is, its value is `nil`, and it never counts as an unused value. Nothing after the `>` is an error. A line starting with `>` does not continue the previous statement (only a leading `.` does). *Why: while building a pipeline, mark the line as output at its start (`> $$.nums.freq`) instead of moving a trailing `.print` around.*
+- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print` and `@`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, loop, `break` or `continue` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
+- **Print**: `@ e` prints the value of `e` exactly like `print(e)`. It is a statement valid anywhere a statement is, its value is `nil`, and it never counts as an unused value. Nothing after the `@` is an error. A line starting with `@` does not continue the previous statement (only a leading `.` does). *Why: while building a pipeline, mark the line as output at its start (`@ $$.nums.freq`) instead of moving a trailing `.print` around.*
 - **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict.
 - **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`. `else` may start the line after the closing `}`.
 - **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields `[k, v]` pairs (`for [k, v] in d`).
@@ -359,7 +359,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 ### Output and memo
 
-- `print(x: any) → any`: Writes `x` to stdout, newline-terminated (strings raw, other values as literals). Returns `x`, so it can sit in the middle of a chain; `> x` prints the same way as a statement.
+- `print(x: any) → any`: Writes `x` to stdout, newline-terminated (strings raw, other values as literals). Returns `x`, so it can sit in the middle of a chain; `@ x` prints the same way as a statement.
   Example: `"hi".print.len  # 2`
 - `dbg(x: any) → any`: Writes `[line N] x` (as a literal) to stderr and returns `x`, so it can sit in the middle of a chain.
   Example: `[1, 2].dbg.len  # 2`

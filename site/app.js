@@ -30,6 +30,12 @@ function highlight(src) {
       i = next;
       continue;
     }
+    // `@` marks a print statement; it has no other use, so it is styled like `print`.
+    if (ch === "@") {
+      out += span("t-i", ch);
+      i++;
+      continue;
+    }
     TOKEN.lastIndex = i;
     const m = TOKEN.exec(src);
     if (!m) {

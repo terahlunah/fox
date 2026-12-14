@@ -45,6 +45,8 @@ pub enum Tok {
     RBracket,
     LBrace,
     RBrace,
+    /// `@`: marks a print statement
+    At,
     Comma,
     Colon,
     Semi,
@@ -117,6 +119,7 @@ impl Tok {
             Tok::RBracket => sym("]"),
             Tok::LBrace => sym("{"),
             Tok::RBrace => sym("}"),
+            Tok::At => sym("@"),
             Tok::Comma => sym(","),
             Tok::Colon => sym(":"),
             Tok::Semi => sym(";"),
@@ -353,6 +356,7 @@ impl Lexer<'_> {
                     depth = depth.saturating_sub(1);
                     Tok::RBrace
                 }
+                '@' => Tok::At,
                 ',' => Tok::Comma,
                 ':' => Tok::Colon,
                 ';' => Tok::Semi,

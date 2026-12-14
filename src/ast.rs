@@ -208,7 +208,7 @@ pub enum ExprKind {
     },
     Break,
     Continue,
-    /// `> e`: prints `e` like `print(e)`; kept out of the call path so a user `print` cannot shadow it.
+    /// `@ e`: prints `e` like `print(e)`; kept out of the call path so a user `print` cannot shadow it.
     Print(Box<Expr>),
     Assign {
         target: Target,

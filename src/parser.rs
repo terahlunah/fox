@@ -386,13 +386,13 @@ impl Parser<'_> {
                     span,
                 ))
             }
-            Tok::Gt => {
+            Tok::At => {
                 self.next();
                 if matches!(
                     self.peek(),
                     Tok::Newline | Tok::Semi | Tok::Eof | Tok::RBrace
                 ) {
-                    return Err(self.expected("an expression after `>`"));
+                    return Err(self.expected("an expression after `@`"));
                 }
                 let x = self.expr()?;
                 let span = start.to(x.span);

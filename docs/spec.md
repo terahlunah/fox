@@ -10,7 +10,7 @@ s.take(3).sum.print
 
 ## Running
 
-`fox script.fox input.txt` runs `script.fox` with the content of `input.txt` bound to `$$`; `fox script.fox -` reads it from stdin instead. With no input argument `$$` is `""` (stdin is never read implicitly). Scripts have no file or I/O access: input in, output out.
+`fox script.fox input.txt` runs `script.fox` with the content of `input.txt` bound to `$$` (CRLF line endings normalized to LF); `fox script.fox -` reads it from stdin instead. With no input argument `$$` is `""` (stdin is never read implicitly). Scripts have no file or I/O access: input in, output out.
 
 `fox check script.fox` only lexes and parses: syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given) with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
 
@@ -21,7 +21,7 @@ s.take(3).sum.print
 - Identifiers: `[a-zA-Z_][a-zA-Z0-9_]*`. `_` alone is the wildcard pattern.
 - Keywords: `if else while for in break continue and or not true false nil`.
 - Numbers: `42`, `0x1f`, `0b101`, `1.5`; integer literals may exceed 64 bits. A float needs a leading digit (`0.5`, not `.5`): a leading `.` starts a lambda.
-- Strings: `"..."` only. Escapes: `\n \t \\ \" \{`. Interpolation: `"x={x+1}"`. A character is a string of length 1.
+- Strings: `"..."` only. Escapes: `\n \r \t \\ \" \{`. Interpolation: `"x={x+1}"`. A character is a string of length 1.
 - `$$` is the input. `$`, `$1`, `$2`, … are implicit lambda parameters.
 
 ## Values

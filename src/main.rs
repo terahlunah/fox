@@ -99,7 +99,9 @@ fn run(script: &str, input_path: Option<&str>) -> ExitCode {
         None => Ok(String::new()),
     };
     let input = match input {
-        Ok(s) => s,
+        // Inputs saved on Windows have CRLF line endings; a stray `\r` would end up in
+        // `lines`, `chars` and `grid`.
+        Ok(s) => s.replace("\r\n", "\n"),
         Err(e) => {
             eprintln!("error: cannot read the input: {e}");
             return ExitCode::from(2);

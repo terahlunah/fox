@@ -14,7 +14,7 @@ ok = !x
 #   |
 # 2 | s = "bad \q escape"
 #   |          ^^
-#   = hint: escapes are `\n \t \\ \" \{`
+#   = hint: escapes are `\n \r \t \\ \" \{`
 # error: unexpected character `!`
 #  --> err_lex.fox:3:6
 #   |

@@ -219,14 +219,22 @@ fn golden_cases() {
 #[test]
 fn input_from_file() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    fs::write(dir.join("in.txt"), "a\nb\n").unwrap();
-    fs::write(dir.join("s.fox"), "$$.lines.len.print").unwrap();
+    fs::write(dir.join("in.txt"), "ab\r\ncd\r\n").unwrap();
+    fs::write(
+        dir.join("s.fox"),
+        "$$.dbg\n\"\\r\".dbg\n$$.lines.map(.len).print",
+    )
+    .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_fox"))
         .args(["s.fox", "in.txt"])
         .current_dir(&dir)
         .output()
         .expect("run fox");
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "[2, 2]");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "[line 1] \"ab\\ncd\\n\"\n[line 2] \"\\r\"\n"
+    );
 }
 
 /// `fox check` parses only: syntax errors render like a run's, a runtime-only error passes.

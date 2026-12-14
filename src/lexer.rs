@@ -550,6 +550,7 @@ impl Lexer<'_> {
                 Some('\\') => match self.bump() {
                     Some('n') => lit.push('\n'),
                     Some('t') => lit.push('\t'),
+                    Some('r') => lit.push('\r'),
                     Some('\\') => lit.push('\\'),
                     Some('"') => lit.push('"'),
                     Some('{') => lit.push('{'),
@@ -557,7 +558,7 @@ impl Lexer<'_> {
                         let end = self.pos;
                         let shown = other.map(|c| c.to_string()).unwrap_or_default();
                         self.err(format!("unknown escape `\\{shown}`"), Span::new(at, end));
-                        self.hint("escapes are `\\n \\t \\\\ \\\" \\{`");
+                        self.hint("escapes are `\\n \\r \\t \\\\ \\\" \\{`");
                     }
                 },
                 Some('{') => {

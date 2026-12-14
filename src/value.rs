@@ -327,7 +327,7 @@ impl Value {
             Value::Float(f) => out.push_str(&fmt_float(*f)),
             Value::Str(s) => write_quoted(out, s),
             Value::List(l) => write_seq(out, "[", l.iter(), "]"),
-            Value::Set(s) => write_seq(out, "@[", s.iter(), "]"),
+            Value::Set(s) => write_seq(out, "&[", s.iter(), "]"),
             Value::Dict(d) => {
                 if d.map.is_empty() {
                     out.push_str("[:");
@@ -396,7 +396,7 @@ impl Value {
                 return out;
             }
             Value::List(l) => ("[", "]", take_previews(l.iter(), BUDGET)),
-            Value::Set(s) => ("@[", "]", take_previews(s.iter(), BUDGET)),
+            Value::Set(s) => ("&[", "]", take_previews(s.iter(), BUDGET)),
             Value::Dict(d) => {
                 if d.map.is_empty() {
                     return self.repr();
@@ -438,7 +438,7 @@ impl Value {
     fn short(&self) -> String {
         match self {
             Value::List(_) => "[…]".into(),
-            Value::Set(_) => "@[…]".into(),
+            Value::Set(_) => "&[…]".into(),
             Value::Dict(_) => "[…: …]".into(),
             v => v.preview(),
         }

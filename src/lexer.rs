@@ -45,8 +45,6 @@ pub enum Tok {
     RBracket,
     LBrace,
     RBrace,
-    /// `@[`
-    AtBracket,
     Comma,
     Colon,
     Semi,
@@ -119,7 +117,6 @@ impl Tok {
             Tok::RBracket => sym("]"),
             Tok::LBrace => sym("{"),
             Tok::RBrace => sym("}"),
-            Tok::AtBracket => sym("@["),
             Tok::Comma => sym(","),
             Tok::Colon => sym(":"),
             Tok::Semi => sym(";"),
@@ -355,15 +352,6 @@ impl Lexer<'_> {
                     }
                     depth = depth.saturating_sub(1);
                     Tok::RBrace
-                }
-                '@' => {
-                    if self.eat('[') {
-                        Tok::AtBracket
-                    } else {
-                        self.err("unexpected character `@`", Span::new(start, self.pos));
-                        self.hint("`@` only starts a set literal: `@[1, 2]`");
-                        continue;
-                    }
                 }
                 ',' => Tok::Comma,
                 ':' => Tok::Colon,
@@ -669,7 +657,7 @@ mod tests {
     #[test]
     fn operators_are_greedy() {
         assert_eq!(
-            kinds("** // ?? ..= != <= >= |= << >> <<= >>= @["),
+            kinds("** // ?? ..= != <= >= |= << >> <<= >>="),
             [
                 Tok::StarStar,
                 Tok::SlashSlash,
@@ -683,7 +671,6 @@ mod tests {
                 Tok::Shr,
                 Tok::ShlEq,
                 Tok::ShrEq,
-                Tok::AtBracket,
                 Tok::Eof
             ]
         );

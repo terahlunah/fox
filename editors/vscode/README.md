@@ -9,7 +9,7 @@ Highlighted: comments, keywords, `true false nil`, numbers (`0x`, `0b`, floats),
 ## Features
 
 - **Completion**: builtins (signature, doc and example), keywords, and names assigned in the file. After a `.`, builtins come first.
-- **Hover**: a builtin shows its signature, doc and example (`x.windows(2)`, `windows(x, 2)` and bare `windows` alike); keywords, operators and sigils (`??`, `..=`, `//`, `$$`, `$1`, `@[`, ...) show a short note; a variable shows where it was first assigned.
+- **Hover**: a builtin shows its signature, doc and example (`x.windows(2)`, `windows(x, 2)` and bare `windows` alike); keywords, operators and sigils (`??`, `..=`, `//`, `$$`, `$1`, `&[`, ...) show a short note; a variable shows where it was first assigned.
 - **Signature help** on `(` and `,`, with the active parameter highlighted. For `x.f(`, the receiver counts as the first parameter.
 - **Diagnostics**: `fox check` runs on open, save and (debounced) edit, on a temp copy of the buffer, so unsaved text is checked. It needs the `fox` binary: `just install` (or `cargo install --path <fox repo>`) puts it in `~/.cargo/bin`. Set `fox.path` if it is not on `PATH`; without a working binary, diagnostics are skipped and a status bar message says so.
 

@@ -5,7 +5,7 @@ d.print
 [d[4], d.get(5), 1 in d, 5 in d].print
 # `next` may return any iterable, and nodes may be any value (here a string).
 bfs(1, {n: n < 4 ? (n + 1)..(n + 3) : []}).print
-bfs(0, {n: n < 4 ? @[n + 1, n + 2] : []}).print
+bfs(0, {n: n < 4 ? &[n + 1, n + 2] : []}).print
 bfs("a", {s: s.len < 3 ? [s | "a", s | "b"] : []}).print
 bfs("x", {s: ""}).print
 2.bfs({n: []}).print

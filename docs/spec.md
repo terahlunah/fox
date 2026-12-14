@@ -44,7 +44,7 @@ Exit code 0 for Passed and Partial, 1 for Failed, 2 for usage errors. `dbg` outp
 | str | `"abc"` | Immutable. |
 | list | `[1, 2]` `[]` | Also a point / vector (see Operators). |
 | dict | `["a": 1]` `[:]` `[:0]` | Keys are expressions (`[k: v]` uses the variable `k`). `[:v]` is an empty dict whose missing keys read as `v`. |
-| set | `@[1, 2]` `@[]` | |
+| set | `&[1, 2]` `&[]` | `&[` is one unit with no space: a prefix `&` followed by `[`. After an operand `&` is the binary operator, so `s & &[1]` and `s&&[1]` intersect. |
 | range | `a..b` `a..=b` `a..` `..b` | Lazy; see Ranges. |
 | fn | `{x: x*2}` | See Functions. Builtins are fn values too. |
 
@@ -52,7 +52,7 @@ All values have **value semantics**: assigning or passing a value copies it (che
 
 Dicts and sets iterate in insertion order (removal keeps the order of the rest); `d.sort` gives a dict ordered by key. Equality ignores order. A set iterates as its elements, a dict as `[key, value]` pairs.
 
-**Truthiness**: `nil`, `false`, `0`, `""`, `[]`, `[:]`, `@[]` and empty ranges are false; everything else is true. A fn has no truth value: using one as a condition (`if`, `while`, `?:`, `and`/`or`/`not` operand) or as the result of a predicate (`filter`, `any`, `all`, `count`, `find`) is an error. *Why: a fn in a condition is almost always a missing call or a nested `.` lambda.*
+**Truthiness**: `nil`, `false`, `0`, `""`, `[]`, `[:]`, `&[]` and empty ranges are false; everything else is true. A fn has no truth value: using one as a condition (`if`, `while`, `?:`, `and`/`or`/`not` operand) or as the result of a predicate (`filter`, `any`, `all`, `count`, `find`) is an error. *Why: a fn in a condition is almost always a missing call or a nested `.` lambda.*
 
 **Ordering**: numbers by value, strings lexicographically, lists lexicographically. Comparing values of different types (other than numbers) is an error.
 
@@ -279,7 +279,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 - `dict(xs: iter[[any, any]]) → dict`: Builds a dict from `[key, value]` pairs; the last of equal keys wins. A dict passes through unchanged (default kept). An element that is not a 2-element list is an error.
   Example: `["x", "y"].zip([1, 2]).dict  # ["x": 1, "y": 2]`
 - `set(xs: iter) → set`: Collects any finite iterable into a set.
-  Example: `[1, 2, 1].set  # @[1, 2]`
+  Example: `[1, 2, 1].set  # &[1, 2]`
 
 ### Strings
 

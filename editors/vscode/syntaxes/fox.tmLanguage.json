@@ -102,7 +102,7 @@
     },
     "operator": {
       "patterns": [
-        { "name": "keyword.operator.set.fox", "match": "@\\[" },
+        { "name": "keyword.operator.set.fox", "match": "&\\[" },
         { "name": "keyword.operator.fox", "match": "\\?\\?|\\.\\.=|\\.\\.|\\*\\*|//|[-+*/|&]=|<<=|>>=|<<|>>|==|!=|<=|>=|[-+*/%|&^<>=?:]" }
       ]
     }

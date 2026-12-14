@@ -1,0 +1,8 @@
+x = & [1, 2]
+#== error
+# error: expected an expression, found '&'
+#  --> err_set_space.fox:1:5
+#   |
+# 1 | x = & [1, 2]
+#   |     ^ expected an expression
+#   = hint: a set literal is `&[...]`, with no space between `&` and `[`

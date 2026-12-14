@@ -1,7 +1,7 @@
 # Transforming builtins accept any iterable and return lists.
 (1..=5).map(.*2).print
 "abc".map({c: c | c}).print
-@[3, 1, 2].filter(.>1).print
+&[3, 1, 2].filter(.>1).print
 ["x": 1, "y": 2].map({[k, v]: k | str(v)}).print
 # Aggregates.
 [[1, 2, 3].sum, [1, 2, 3, 4].prod, [].sum, [].prod, [1.5, 2].sum].print
@@ -10,13 +10,13 @@
 [[1, 2, 3, 4].count(.>2), [1, 2].any(.>1), [1, 2].all(.>1), [].all(.>1), [].any(.>1)].print
 [[5, 6, 7].find(.>5), [5, 6, 7].find(.>9)].print
 # flat splices list elements one level and keeps everything else.
-[[[1, 2], [3], []].flat, [1, [2, 3]].flat, [[[1, 2], [3, 4]], [[5, 6]]].flat, ["ab", @[1], 1..3, [:]].flat].print
+[[[1, 2], [3], []].flat, [1, [2, 3]].flat, [[[1, 2], [3, 4]], [[5, 6]]].flat, ["ab", &[1], 1..3, [:]].flat].print
 # dict: pairs to a dict; the last duplicate key wins, a dict passes through with its default.
 [["x", "y"].zip([1, 2]).dict, [[1, "a"], [1, "b"]].dict, [].dict, [:0].dict["k"]].print
 # Sorting: lists give lists, dicts stay dicts ordered by key, sets stay sets.
 [3, 1, 2].sort.print
 ["b": 1, "a": 2].sort.print
-@[3, 1, 2].sort.print
+&[3, 1, 2].sort.print
 [[2, 1], [1, 5], [1, 2]].sort.print
 ["bb", "a", "ccc"].sort(.len).print
 ["b": 1, "a": 2, "c": 0].sort({[k, _]: k == "a" ? 0 : 1}).print
@@ -27,11 +27,11 @@
 [[1, 2, 3].rev, "abc".rev, [1, 2, 3, 4].take(2), "hello".take(2), [1, 2, 3, 4].drop(3), "hello".drop(3)].print
 [[1, 2].take(5), [1, 2].drop(5), [1, 2].take(0)].print
 # A negative count works from the end, like `xs[-n..]` and `xs[..-n]`, and clamps the same way.
-[[1, 2, 3, 4].take(-2), [1, 2, 3, 4].drop(-1), [1, 2].take(-5), [1, 2].drop(-5), "hello".take(-2), "hello".drop(-2), @[1, 2, 3].take(-1), (0..10).take(-2), (0..10).drop(-3), (0..10).step(3).drop(-1), (0..4).drop(-9).len].print
+[[1, 2, 3, 4].take(-2), [1, 2, 3, 4].drop(-1), [1, 2].take(-5), [1, 2].drop(-5), "hello".take(-2), "hello".drop(-2), &[1, 2, 3].take(-1), (0..10).take(-2), (0..10).drop(-3), (0..10).step(3).drop(-1), (0..4).drop(-9).len].print
 [1, 2, 3].enum.print
 ["a", "b"].enum.map({[i, c]: "{i}{c}"}).print
 [[1, 2, 3].zip("ab"), [1, 2, 3, 4, 5].step(2), "abcdef".chars.step(3)].print
-[[1, 2, 3].len, "héllo".len, ["a": 1].len, @[1, 2].len, (3..8).len, [].len].print
+[[1, 2, 3].len, "héllo".len, ["a": 1].len, &[1, 2].len, (3..8).len, [].len].print
 # Calling forms are interchangeable.
 [len([1, 2]), [1, 2].len, sum([1, 2]), [1, 2].sum].print
 f = sum
@@ -68,12 +68,12 @@ xs = [10, 20, 30]
 [xs.del(1), xs.del(-1), xs.del(0).del(0), xs].print
 d = ["a": 1, "b": 2]
 [d.del("a"), d.del("z"), d, [:0].del("a")["q"]].print
-[@[1, 2, 3].del(2), @[1].del(9)].print
+[&[1, 2, 3].del(2), &[1].del(9)].print
 # ins puts v at index i: i may equal len, negative i counts from the end as in indexing.
 [[10, 30].ins(1, 20), [1].ins(1, 2), [].ins(0, 1), [1, 3].ins(-1, 2), [1, 2].ins(-2, 0), xs.ins(0, [])].print
 # Builtins that keep or reorder elements return the input's kind; a range gives a list.
 ["hello".filter(.!= "l"), "hello".sort, "hello".uniq, "hello".take(2), "hello".drop(3), "hello".rev].print
-[@[3, 1, 2].sort, @[1, 2, 3].filter(.>1), @[1, 2, 3].rev, @[1, 2, 3].take(2), @[1, 2, 3].drop(1)].print
+[&[3, 1, 2].sort, &[1, 2, 3].filter(.>1), &[1, 2, 3].rev, &[1, 2, 3].take(2), &[1, 2, 3].drop(1)].print
 [(1..5).filter(.>2), (1..4).take(2), (1..4).rev, (1..4).drop(1)].print
 # rot rotates left; a negative k rotates right and k wraps around the length.
 [[1, 2, 3, 4, 5].rot(2), [1, 2, 3, 4, 5].rot(-1), [1, 2, 3].rot(7), [1, 2, 3].rot(-4), "hello".rot(2), [].rot(3)].print
@@ -82,22 +82,22 @@ d = ["a": 1, "b": 2]
 # A non-function predicate is `{$ == v}`; a dict's elements are its pairs.
 [[1, 0, 1].count(1), "#.#".find("."), [1, 2].any(2), [1, 1].all(1), [].all(1), "hello".filter("l"), ["a": 1, "b": 2].filter(["b", 2]), [[1, 2], [3]].find([3]), [1].find(5)].print
 # `reject` is the complement of `filter`, with the same kinds and value-as-predicate.
-[[1, nil, 2].reject(nil), [1, 5, 2, 7].reject(.>3), "hello".reject("l"), @[1, 2, 3].reject(2), ["a": 1, "b": 2].reject(["a", 1]), ["", "x"].reject("")].print
+[[1, nil, 2].reject(nil), [1, 5, 2, 7].reject(.>3), "hello".reject("l"), &[1, 2, 3].reject(2), ["a": 1, "b": 2].reject(["a", 1]), ["", "x"].reject("")].print
 #== output
 # [2, 4, 6, 8, 10]
 # ["aa", "bb", "cc"]
-# @[3, 2]
+# &[3, 2]
 # ["x1", "y2"]
 # [6, 24, 0, 1, 3.5]
 # [1, 3, "a", [1, 3]]
 # [123, "123", 7]
 # [2, true, false, true, false]
 # [6, nil]
-# [[1, 2, 3], [1, 2, 3], [[1, 2], [3, 4], [5, 6]], ["ab", @[1], 1..3, [:]]]
+# [[1, 2, 3], [1, 2, 3], [[1, 2], [3, 4], [5, 6]], ["ab", &[1], 1..3, [:]]]
 # [["x": 1, "y": 2], [1: "b"], [:], 0]
 # [1, 2, 3]
 # ["a": 2, "b": 1]
-# @[1, 2, 3]
+# &[1, 2, 3]
 # [[1, 2], [1, 5], [2, 1]]
 # ["a", "bb", "ccc"]
 # ["a": 2, "b": 1, "c": 0]
@@ -105,7 +105,7 @@ d = ["a": 1, "b": 2]
 # [[0, "b"], [0, "d"], [1, "a"], [1, "c"]]
 # [[3, 2, 1], "cba", [1, 2], "he", [4], "lo"]
 # [[1, 2], [], []]
-# [[3, 4], [1, 2, 3], [1, 2], [], "lo", "hel", @[3], [8, 9], 0..=6, (0..=6).step(3), 0]
+# [[3, 4], [1, 2, 3], [1, 2], [], "lo", "hel", &[3], [8, 9], 0..=6, (0..=6).step(3), 0]
 # [[0, 1], [1, 2], [2, 3]]
 # ["0a", "1b"]
 # [[[1, "a"], [2, "b"]], [1, 3, 5], ["a", "d"]]
@@ -137,12 +137,12 @@ d = ["a": 1, "b": 2]
 # 2
 # [[10, 30], [10, 20], [30], [10, 20, 30]]
 # [["b": 2], ["a": 1, "b": 2], ["a": 1, "b": 2], 0]
-# [@[1, 3], @[1]]
+# [&[1, 3], &[1]]
 # [[10, 20, 30], [1, 2], [1], [1, 2, 3], [0, 1, 2], [[], 10, 20, 30]]
 # ["heo", "ehllo", "helo", "he", "lo", "olleh"]
-# [@[1, 2, 3], @[2, 3], @[3, 2, 1], @[1, 2], @[2, 3]]
+# [&[1, 2, 3], &[2, 3], &[3, 2, 1], &[1, 2], &[2, 3]]
 # [[3, 4], [1, 2], (1..=3).rev, 2..4]
 # [[3, 4, 5, 1, 2], [5, 1, 2, 3, 4], [2, 3, 1], [3, 1, 2], "llohe", []]
 # ["a", "bb", 1, [0, 5]]
 # [2, ".", true, true, true, "ll", ["b": 2], [3], nil]
-# [[1, 2], [1, 2], "heo", @[1, 3], ["b": 2], ["x"]]
+# [[1, 2], [1, 2], "heo", &[1, 3], ["b": 2], ["x"]]

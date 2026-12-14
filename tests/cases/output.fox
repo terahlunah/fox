@@ -2,7 +2,7 @@
 print("plain")
 ["quoted", 1, 2.0, nil, true].print
 ["a": "b", "c": [1, "d"]].print
-@["s", 1].print
+&["s", 1].print
 [:].print
 [:0].print
 [[]].print
@@ -35,7 +35,7 @@ f(7)
 # plain
 # ["quoted", 1, 2.0, nil, true]
 # ["a": "b", "c": [1, "d"]]
-# @["s", 1]
+# &["s", 1]
 # [:]
 # [:0]
 # [[]]

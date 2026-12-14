@@ -70,7 +70,7 @@ pub const BUILTINS: &[Builtin] = &[
         lift: false,
         sig: r#"set(xs: iter) → set"#,
         doc: r#"Collects any finite iterable into a set."#,
-        example: r#"[1, 2, 1].set  # @[1, 2]"#,
+        example: r#"[1, 2, 1].set  # &[1, 2]"#,
         f: to_set,
     },
 ];

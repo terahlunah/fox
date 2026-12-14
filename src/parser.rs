@@ -111,7 +111,6 @@ fn starts_expr(t: &Tok) -> bool {
             | Tok::Nil
             | Tok::LParen
             | Tok::LBracket
-            | Tok::AtBracket
             | Tok::Minus
             | Tok::Not
             | Tok::If
@@ -341,7 +340,7 @@ impl Parser<'_> {
             match self.toks[self.pos].kind {
                 Tok::Eof => return,
                 Tok::Newline | Tok::Semi if depth == 0 => return,
-                Tok::LParen | Tok::LBracket | Tok::AtBracket | Tok::LBrace => depth += 1,
+                Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
                 Tok::RParen | Tok::RBracket => depth = depth.saturating_sub(1),
                 Tok::RBrace => {
                     if depth == 0 {
@@ -832,10 +831,20 @@ impl Parser<'_> {
                 self.nl_depth -= 1;
                 r
             }
-            Tok::AtBracket => {
+            // A set literal is `&[` with no gap; the lexer has no `&[` token because `&` is also
+            // the infix operator, so only this prefix position reads the pair as one.
+            Tok::Amp => {
+                let i = self.idx();
+                let open = self.toks[i + 1].clone();
+                if open.kind != Tok::LBracket || open.span.start != sp.end {
+                    return Err(self
+                        .expected("an expression")
+                        .hint("a set literal is `&[...]`, with no space between `&` and `[`"));
+                }
+                self.next();
                 self.next();
                 self.nl_depth += 1;
-                let r = self.set(sp);
+                let r = self.set(sp.to(open.span));
                 self.nl_depth -= 1;
                 r
             }
@@ -913,7 +922,7 @@ impl Parser<'_> {
     }
 
     fn set(&mut self, open: Span) -> PResult<Expr> {
-        let (items, end) = self.items(Tok::RBracket, open, "@[", "]")?;
+        let (items, end) = self.items(Tok::RBracket, open, "&[", "]")?;
         Ok(mk(ExprKind::Set(items), open.to(end)))
     }
 

@@ -104,7 +104,7 @@ pub const NOTES: &[Note] = &[
     n(
         K,
         "not",
-        "`not x`: boolean negation by truthiness. `nil`, `false`, `0`, `\"\"`, `[]`, `[:]`, `@[]` and empty ranges are false; a function has no truth value (error).",
+        "`not x`: boolean negation by truthiness. `nil`, `false`, `0`, `\"\"`, `[]`, `[:]`, `&[]` and empty ranges are false; a function has no truth value (error).",
         "not []  # true",
     ),
     n(K, "true", "The boolean `true`.", "1 < 2  # true"),
@@ -179,7 +179,7 @@ pub const NOTES: &[Note] = &[
         O,
         "&",
         "`a & b`: bitwise and on nums; intersection for sets; keys in both (left values) for dicts.",
-        "@[1, 2, 3] & @[2, 3, 4]  # @[2, 3]",
+        "&[1, 2, 3] & &[2, 3, 4]  # &[2, 3]",
     ),
     n(
         O,
@@ -291,9 +291,9 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         S,
-        "@[...]",
-        "Set literal; `@[]` is the empty set. Sets iterate in insertion order.",
-        "@[1, 2, 2].len  # 2",
+        "&[...]",
+        "Set literal; `&[]` is the empty set. Sets iterate in insertion order.",
+        "&[1, 2, 2].len  # 2",
     ),
     n(
         S,

@@ -34,7 +34,7 @@ d.windows(2).print
 d.chunks(2).print
 d.flat.print
 # A set still iterates as its elements.
-@[1, 2].list.print
+&[1, 2].list.print
 #== output
 # b2
 # a1

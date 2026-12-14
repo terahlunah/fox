@@ -61,7 +61,7 @@ function maskLine(line) {
 const maskText = (text) => text.split('\n').map(maskLine).join('\n');
 
 // Longest alternatives first so `..=` is not read as `..` and `==` not as `=`.
-const TOKEN_RE = /\$\$|\$\d+|\$|@\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|==|!=|<<=|>>=|<<|>>|<=|>=|[-+*\/|&]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
+const TOKEN_RE = /\$\$|\$\d+|\$|&\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|==|!=|<<=|>>=|<<|>>|<=|>=|[-+*\/|&]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
 
 /** The token covering `col` (0-based) in `line`: `{text, start, end, kind}` or null. */
 function tokenAt(line, col) {
@@ -84,7 +84,7 @@ function tokenAt(line, col) {
 }
 
 // Detected tokens whose note is listed under a longer, more readable token.
-const NOTE_ALIASES = { '?': '?:', '@[': '@[...]', '[:': '[k: v]' };
+const NOTE_ALIASES = { '?': '?:', '&[': '&[...]', '[:': '[k: v]' };
 
 /** The note key for an operator token (`$2` shares the `$` note). */
 const noteKey = (text) => (/^\$\d+$/.test(text) ? '$' : NOTE_ALIASES[text] || text);

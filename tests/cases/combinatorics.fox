@@ -6,7 +6,7 @@
 # Positions are permuted, so repeated values repeat.
 [1, 1].perms.print
 (1..4).perms.len.print
-@[1, 2].perms.print
+&[1, 2].perms.print
 # combs(k): k-subsets, elements in input order.
 [1, 2, 3, 4].combs(2).print
 [1, 2, 3].combs(3).print

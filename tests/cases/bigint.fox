@@ -7,7 +7,7 @@ mn = -mx - 1
 # Demoted results are the same dict key / set element as the literal.
 d = [1152921504606846976: "k"]
 d[2 ** 70 / 2 ** 10].print
-@[2 ** 70 / 2 ** 10, 1152921504606846976].len.print
+&[2 ** 70 / 2 ** 10, 1152921504606846976].len.print
 [2 ** 70 - 2 ** 70 + 1 == 1, (2 ** 64) % (2 ** 32)].print
 # Floor division and divisor-sign modulo, as for small integers.
 b = 2 ** 70 + 7
@@ -36,7 +36,7 @@ b = 2 ** 70 + 7
 [num("9223372036854775807"), num("1e30"), num("12345678901234567890.5")].print
 [float("123456789012345678901234567890"), floor(10.0 ** 19), ceil(-(10.0 ** 19)), round(10.0 ** 30), floor(-0.5)].print
 # Equality with floats is exact; keys and elements treat them as one.
-[2 ** 64 == 18446744073709551616.0, @[2 ** 64, 2.0 ** 64].len, [2 ** 64: 1][2.0 ** 64]].print
+[2 ** 64 == 18446744073709551616.0, &[2 ** 64, 2.0 ** 64].len, [2 ** 64: 1][2.0 ** 64]].print
 (2 ** 64 + 1).print
 [2 ** 64, "x"].print
 #== output

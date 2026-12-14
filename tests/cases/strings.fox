@@ -20,7 +20,7 @@ s = "héllo, wörld"
 "".lines.print
 # Conversions.
 [str(5), str("x"), str([1, "x"]), str(1.0), num("42"), num(" 7 "), num("1.5"), num("-3"), float(2), float("3")].print
-[list("ab"), list(1..4), list(@[2, 1]), set("aab"), set([3, 3, 4])].print
+[list("ab"), list(1..4), list(&[2, 1]), set("aab"), set([3, 3, 4])].print
 # Ordering of strings and lists.
 ["a" < "b", "abc" < "abd", "Z" < "a", [1, 2] < [1, 2, 0], [2] > [1, 9]].print
 # starts / ends test a prefix or suffix; the empty string always matches.
@@ -47,7 +47,7 @@ s = "héllo, wörld"
 # ["a", "b"]
 # []
 # ["5", "x", "[1, \"x\"]", "1.0", 42, 7, 1.5, -3, 2.0, 3.0]
-# [["a", "b"], [1, 2, 3], [2, 1], @["a", "b"], @[3, 4]]
+# [["a", "b"], [1, 2, 3], [2, 1], &["a", "b"], &[3, 4]]
 # [true, true, true, true, true]
 # [true, false, true, false, true, true]
 # [false, true, true]

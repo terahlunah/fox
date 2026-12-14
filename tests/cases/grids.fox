@@ -18,7 +18,7 @@ ring([0, 0, 0]).all({p: p != [0, 0, 0]}).print
 [[1, 0] in ortho([0, 0]), [1, 1] in ortho([0, 0]), [1, 1] in ring([0, 0])].print
 # `plot` draws the bounding box of points like `grid` coordinates: `#` and `.` by default.
 [[0, 0], [2, 1], [0, 1]].plot.print
-@[[1, 1], [3, 2]].plot("o", "-").print
+&[[1, 1], [3, 2]].plot("o", "-").print
 [[5, 5]].plot.print
 [].plot.print
 # A dict draws its values; `grid` and `plot` round-trip a rectangular input.

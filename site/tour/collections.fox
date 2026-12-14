@@ -4,10 +4,10 @@ counts = [:0]
 for x in xs { counts[x] += 1 }
 counts.print
 ages["bob"].print
-@[1, 2, 2, 3].print
+&[1, 2, 2, 3].print
 xs.set.len.print
 #== output
 # [1: 1, 2: 2, 3: 1]
 # 27
-# @[1, 2, 3]
+# &[1, 2, 3]
 # 3

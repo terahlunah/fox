@@ -15,3 +15,8 @@ num-bigint = "0.5.1"
 num-integer = "0.1.47"
 # `ToPrimitive`/`FromPrimitive`/`Signed`/`Zero`, the conversion traits `BigInt` is used through.
 num-traits = "0.2.19"
+
+[profile.profiling]
+# `just bench` and profilers: release code with symbols.
+inherits = "release"
+debug = true

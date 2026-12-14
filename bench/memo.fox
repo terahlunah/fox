@@ -1,0 +1,5 @@
+# Memoized recursion with list and multi-argument keys.
+paths = memo({r, c: r == 0 or c == 0 ? 1 : (paths(r - 1, c) + paths(r, c - 1)) % 1000000007})
+@ paths(600, 600)
+ways = memo({xs, i: i >= xs.len ? 1 : ways(xs, i + 1) + (xs[i] > 0 ? ways(xs, i + 2) : 0)})
+@ ways((0..8000).map(.%5), 0)

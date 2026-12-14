@@ -1,0 +1,14 @@
+# Input parsing: build a large text, then lines/nums/scan/split/chars and string indexing.
+src = (0..120000).map({i: "move {i % 97} from {i % 13} to {i % 7}, tag x{i}y"})
+text = src.join("\n")
+ls = text.lines
+@ ls.nums.map(.sum).sum
+@ ls.scan("move _ from _ to _, tag _").map(.[0]).sum
+@ ls.map(.split(" ").len).sum
+@ ls.take(5000).map({l: l.chars.count("o")}).sum
+s = ls[0]
+t = 0
+for i in 0..200000 {
+    t += s[i % s.len] == "o" ? 1 : 0
+}
+@ t

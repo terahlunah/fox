@@ -1,0 +1,14 @@
+# Dict and set updates in loops: d[k] += 1, set insertion of list keys, membership.
+seed = 7
+counts = [:0]
+seen = &[]
+for i in 0..600000 {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    k = seed % 5000
+    counts[k] += 1
+    p = [seed % 300, seed / 300 % 300]
+    if p not in seen {
+        seen |= &[p]
+    }
+}
+@ [counts.len, counts.vals.max, seen.len]

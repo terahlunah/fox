@@ -1,0 +1,8 @@
+# Builtin callbacks on large lists: map/filter/fold/sort with lambdas.
+xs = (0..300000).map({$ * 7919 % 100003})
+@ xs.filter({$ % 3 == 0}).map(.*2).sum
+@ xs.fold(0, {a, x: a ^ x})
+@ xs.sort.take(3)
+@ xs.sort(.%1000).take(3)
+@ xs.zip(xs.rev).map(.+).max
+@ xs.enum.count({[i, x]: i % 2 == x % 2})

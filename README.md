@@ -32,6 +32,8 @@ cargo test                               # unit tests and golden cases
 `fox check script.fox` reports syntax errors without running the script. `fox fmt script.fox` normalizes indentation and spacing in place (`fox fmt -`: stdin to stdout); it never reflows code. `fox watch script.fox [input.txt]` re-runs it (clearing the terminal) whenever the script or input file changes; Ctrl+C quits with exit 0. `fox expect [-w] script.fox input.txt expected.txt` compares the output to an expected answer (Passed; Partial when expected lines are not output yet; Failed on a mismatch, extra output or error, exit 1); `-w` re-runs on changes. Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
 [`just`](https://github.com/casey/just): `just lint`, `just fmt`, `just test`, `just bless`.
 
+`just bench` times the self-contained workloads in `bench/*.fox` (release build with symbols, `profiling` profile) and prints best and median per script; `just bench -Save` records a baseline that later runs show a percentage against, `-Filter name` runs a subset. For hotspots, profile `target/profiling/fox.exe` with a sampling profiler such as [samply](https://github.com/mstange/samply) (on Windows it needs admin and the Windows Performance Toolkit).
+
 ## Editor support
 
 `editors/vscode/` is a VS Code extension (highlighting, completion, hover docs, signature help, diagnostics, run button, watch, F5 debug-console runs; see its README). `fox builtins --json` prints the builtin docs the extension uses.

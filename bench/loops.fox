@@ -1,0 +1,18 @@
+# Top-level loops: global variable reads/writes, integer arithmetic, comparisons.
+best = 0
+arg = 0
+n = 1
+while n < 60000 {
+    x = n
+    steps = 0
+    while x != 1 {
+        x = x % 2 == 0 ? x / 2 : 3 * x + 1
+        steps += 1
+    }
+    if steps > best {
+        best = steps
+        arg = n
+    }
+    n += 1
+}
+@ [arg, best]

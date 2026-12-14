@@ -20,13 +20,12 @@
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<a class="skip" href="#why">Skip to content</a>
+<a class="skip" href="#about">Skip to content</a>
 
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#top"><img src="assets/icon.svg" alt="Fox" width="30" height="30"></a>
     <nav aria-label="Sections">
-      <a href="#why">Features</a>
       <a href="#tour">Tour</a>
       <a href="reference.html">Reference</a>
       <a href="#start">Get started</a>
@@ -67,19 +66,29 @@
     </div>
   </section>
 
-  <section id="why">
+  <section id="tour">
     <div class="wrap">
-      <h2 class="reveal">Features</h2>
+      <h2 class="reveal">Language tour</h2>
       <div class="cards">
+        <article class="card reveal">
+          <h3>Input and parsing</h3>
+          <p><code>$$</code> holds the whole input as a string, and output only comes from <code>print</code>. <code>lines</code>, <code>paras</code>, <code>nums</code>, <code>split</code> and <code>grid</code> turn it into lists, numbers and grids.</p>
+          <div data-tour="input"></div>
+        </article>
+        <article class="card reveal">
+          <h3>Lists, dicts, sets</h3>
+          <p><code>[1, 2]</code>, <code>[k: v]</code>, <code>[:0]</code> (missing keys read as 0), <code>@[1, 2]</code>.</p>
+          <div data-tour="collections"></div>
+        </article>
         <article class="card reveal">
           <h3>Value semantics</h3>
           <p>Assignment copies the value, so changing one variable never changes another.</p>
           <div data-tour="value"></div>
         </article>
         <article class="card reveal">
-          <h3>Leading-dot lambdas</h3>
-          <p>A dot at the start of an argument makes a lambda: <code>.len</code> is <code>{x: x.len}</code>, and <code>.+</code> is <code>{a, b: a + b}</code>.</p>
-          <div data-tour="dot"></div>
+          <h3>Lambdas</h3>
+          <p>Named parameters, implicit <code>$</code>, or a leading dot: <code>.len</code> is <code>{x: x.len}</code> and <code>.+</code> is <code>{a, b: a + b}</code>. A pair spreads over two parameters.</p>
+          <div data-tour="lambdas"></div>
         </article>
         <article class="card reveal">
           <h3>Builtins map over lists</h3>
@@ -87,34 +96,30 @@
           <div data-tour="lift"></div>
         </article>
         <article class="card reveal">
-          <h3>Builtin parsing functions</h3>
-          <p><code>lines</code>, <code>paras</code>, <code>nums</code>, <code>split</code> and <code>grid</code> turn the input into lists, numbers and grids.</p>
-          <div data-tour="parse"></div>
+          <h3>Points and grids</h3>
+          <p>Arithmetic on lists is element-wise, so a list works as a point. <code>ortho</code> gives its four neighbors; <code>grid</code> parses a map and <code>plot</code> draws points.</p>
+          <div data-tour="points"></div>
         </article>
         <article class="card reveal">
-          <h3>Big integers and automatic floats</h3>
-          <p>Integers grow past 64 bits when they need to. A float operand makes the result a float, and <code>//</code> divides as floats.</p>
+          <h3>Ranges and slices</h3>
+          <p>Ranges are lazy; negative indices count from the end.</p>
+          <div data-tour="ranges"></div>
+        </article>
+        <article class="card reveal">
+          <h3>Numbers</h3>
+          <p>Integers grow past 64 bits when they need to. A float operand makes the result a float; <code>/</code> floors integers and <code>//</code> divides as floats. <code>num</code> and <code>str</code> take a base.</p>
           <div data-tour="bigint"></div>
         </article>
         <article class="card reveal">
-          <h3>Good error messages</h3>
+          <h3>Control flow and defaults</h3>
+          <p><code>if</code> is an expression; <code>??</code> replaces <code>nil</code>; <code>?:</code> picks a branch.</p>
+          <div data-tour="control"></div>
+        </article>
+        <article class="card reveal">
+          <h3>Error messages</h3>
           <p>An error points at the code that caused it and usually suggests a fix.</p>
           <div data-tour="error"></div>
         </article>
-      </div>
-    </div>
-  </section>
-
-  <section id="tour">
-    <div class="wrap">
-      <h2 class="reveal">Language tour</h2>
-      <div class="tour-grid">
-        <article class="card reveal"><h3>Input and print</h3><p><code>$$</code> holds the whole input as a string. Output only comes from <code>print</code>.</p><div data-tour="input"></div></article>
-        <article class="card reveal"><h3>Lambdas</h3><p>Named parameters, implicit <code>$</code>, leading dot, or a bare operator.</p><div data-tour="lambdas"></div></article>
-        <article class="card reveal"><h3>Lists, dicts, sets</h3><p><code>[1, 2]</code>, <code>[k: v]</code>, <code>[:0]</code> (missing keys read as 0), <code>@[1, 2]</code>.</p><div data-tour="collections"></div></article>
-        <article class="card reveal"><h3>Points</h3><p>Arithmetic on lists is element-wise, so a list works as a point. <code>ortho</code> gives its four neighbors.</p><div data-tour="points"></div></article>
-        <article class="card reveal"><h3>Ranges and slices</h3><p>Ranges are lazy; negative indices count from the end.</p><div data-tour="ranges"></div></article>
-        <article class="card reveal"><h3>Control flow and defaults</h3><p><code>if</code> is an expression; <code>??</code> replaces <code>nil</code>; <code>?:</code> picks a branch.</p><div data-tour="control"></div></article>
       </div>
     </div>
   </section>

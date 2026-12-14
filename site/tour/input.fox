@@ -1,8 +1,13 @@
-$$.lines.map(.nums.sum).print
+blocks = $$.paras.lines.num
+blocks.print
+blocks.map(.sum).max.print
 "total: {$$.nums.sum}".print
 #== input
-# 3 4
-# 5 -2
+# 1
+# 2
+#
+# 3
 #== output
-# [7, 3]
-# total: 10
+# [[1, 2], [3]]
+# 3
+# total: 6

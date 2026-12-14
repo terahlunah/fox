@@ -101,6 +101,8 @@ h2 { font-size: clamp(1.7rem, 3.5vw, 2.3rem); margin-bottom: 2rem; }
 .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--border-2); }
 pre { margin: 0; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.88rem; line-height: 1.65; tab-size: 2; }
 pre code { font-size: inherit; }
+/* Ligatures join characters such as `##` or `..` and break column alignment in program text. */
+pre.out, pre.err { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 .codebox pre + .label, .label { padding: 0.35rem 1.1rem; font: 600 0.68rem var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); border-top: 1px solid var(--border); background: rgba(255,255,255,0.015); }
 .codebox pre.out { color: var(--text); border-top: 0; }
 .codebox pre.out::before { content: ""; }
@@ -142,9 +144,6 @@ pre.err { color: var(--muted); }
 .card p { color: var(--muted); margin: 0 0 0.9rem; font-size: 0.95rem; }
 .card .codebox { box-shadow: none; }
 .card.wide { grid-column: 1 / -1; }
-.tour-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1.1rem; }
-.tour-grid .card { display: flex; flex-direction: column; }
-.tour-grid .codebox { margin-top: auto; }
 
 /* reveal */
 .js .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s ease, transform 0.6s ease; }
@@ -217,7 +216,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
   .top nav { gap: 0.9rem; font-size: 0.85rem; }
   .top nav a:nth-child(n+4) { display: none; }
   section { padding-top: 4rem; }
-  .tour-grid, .cards, .steps { grid-template-columns: minmax(0, 1fr); }
+  .cards, .steps { grid-template-columns: minmax(0, 1fr); }
   .search kbd { display: none; }
 }
 @media (max-width: 560px) {

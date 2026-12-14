@@ -1,13 +1,17 @@
 fizz = {n:
-  if n % 15 == 0 { "FizzBuzz" } else if n % 5 == 0 { "Buzz" } else if n % 3 == 0 { "Fizz" } else { n }
+  if n % 15 == 0 {
+    "FizzBuzz"
+  } else if n % 5 == 0 {
+    "Buzz"
+  } else if n % 3 == 0 {
+    "Fizz"
+  } else { n }
 }
 (10..=15).map(fizz).print
 d = ["a": 1]
 (d.get("z") ?? 0).print
 (d["a"] > 0 ? "pos" : "neg").print
-(2 ** 100).print
 #== output
 # ["Buzz", 11, "Fizz", 13, 14, "FizzBuzz"]
 # 0
 # pos
-# 1267650600228229401496703205376

@@ -17,7 +17,7 @@ const span = (cls, s) => `<span class="${cls}">${esc(s)}</span>`;
 // ---- Fox tokenizer (mirrors editors/vscode/syntaxes/fox.tmLanguage.json) ----
 
 const TOKEN =
-  /(#.*)|(0x[0-9a-fA-F]+|0b[01]+|\d+\.\d+|\d+)|(\$\$)|(\$\d*)|([A-Za-z_][A-Za-z0-9_]*)|(@\[|\?\?|\.\.=|\.\.|\*\*|\/\/|[-+*/|&]=|==|!=|<=|>=|[-+*/%|&^<>=?:])/y;
+  /(#.*)|(0x[0-9a-fA-F]+|0b[01]+|\d+\.\d+|\d+)|(\$\$)|(\$\d*)|([A-Za-z_][A-Za-z0-9_]*)|(@\[|\?\?|\.\.=|\.\.|\*\*|\/\/|[-+*/|&]=|<<=|>>=|<<|>>|==|!=|<=|>=|[-+*/%|&^<>=?:])/y;
 
 function highlight(src) {
   let out = "";
@@ -97,7 +97,7 @@ function highlightSig(sig) {
         first = false;
         return esc(id);
       }
-      if (sig[at + id.length] === ":") return span("t-p", id);
+      if (/^\??:/.test(sig.slice(at + id.length))) return span("t-p", id);
       return TYPES.has(id) ? span("t-t", id) : esc(id);
     }
     if (arrow) return span("t-o", arrow);

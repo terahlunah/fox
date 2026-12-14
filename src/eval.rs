@@ -526,10 +526,19 @@ impl Interp {
         }
     }
 
-    /// Runs `? x`. A comparison is evaluated here rather than through `eval` so each operand
-    /// is computed once and can label the failure with its value.
+    /// Runs `? x`; an expression that errors counts as a failed check as the error unwinds.
     fn eval_check(&mut self, x: &Expr, f: &mut Frame) -> R<()> {
         self.checks.run += 1;
+        let r = self.run_check(x, f);
+        if matches!(r, Err(Flow::Err(_))) {
+            self.checks.failed += 1;
+        }
+        r
+    }
+
+    /// Evaluates `x`. A comparison is evaluated here rather than through `eval` so each operand
+    /// is computed once and can label the failure with its value.
+    fn run_check(&mut self, x: &Expr, f: &mut Frame) -> R<()> {
         let mut operands = None;
         let v = match &x.kind {
             ExprKind::Binary {

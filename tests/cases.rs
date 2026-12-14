@@ -286,6 +286,11 @@ fn expect_subcommand() {
     fs::write(dir.join("e.fox"), "1.print\n2.print\n").unwrap();
     fs::write(dir.join("boom.fox"), "1.print\n(1/0).print\n").unwrap();
     fs::write(dir.join("chk.fox"), "1.print\n? 1 == 1\n? 2 == 3\n").unwrap();
+    fs::write(
+        dir.join("chk_err.fox"),
+        "1.print\n? 1 == 1\n? 1 / 0\n? 2 == 2\n",
+    )
+    .unwrap();
     fs::write(dir.join("chk_ok.fox"), "1.print\n? 1 == 1\n").unwrap();
     fs::write(dir.join("e_in.txt"), "").unwrap();
     for (name, expected) in [
@@ -347,6 +352,14 @@ fn expect_subcommand() {
     );
     assert_eq!(
         expect("chk.fox", "e_part"),
+        (
+            Some(1),
+            format!("{result}✓ 1  1\n── Failed · 1/2 checks failed ──\n")
+        )
+    );
+    // A check whose expression errors counts as failed; later checks never run.
+    assert_eq!(
+        expect("chk_err.fox", "e_part"),
         (
             Some(1),
             format!("{result}✓ 1  1\n── Failed · 1/2 checks failed ──\n")

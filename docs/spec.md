@@ -14,7 +14,7 @@ s.take(3).sum.print
 
 `fox check script.fox` only lexes and parses: syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given) with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
 
-`fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state. When the script ran any `?` checks, the footer ends its status with ` · N checks` (dim), or ` · F/N checks failed` when some failed; no count is shown when none ran. `fox expect` shows the same note on its status rule. A plain run prints no summary: failed checks only show as diagnostics and exit code 1. Ctrl+C quits with exit code 0.
+`fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state. When the script ran any `?` checks, the footer ends its status with ` · N checks` (dim), or ` · F/N checks failed` when some failed (a check whose expression raises a runtime error counts as failed; later checks never run, so they are not counted); no count is shown when none ran. `fox expect` shows the same note on its status rule. A plain run prints no summary: failed checks only show as diagnostics and exit code 1. Ctrl+C quits with exit code 0.
 
 `fox expect [-w] script.fox input.txt expected.txt` runs the script on the input and compares its stdout to `expected.txt`. *Why: AoC gives the example's answer before the real one, and part 1's before part 2's.* Both texts are normalized (CRLF to LF, trailing whitespace at the end of the whole text trimmed), then compared line by line, by position. stderr (`dbg` lines, a runtime error's diagnostic) comes first, as in a normal run; then a `── result ──` rule and one numbered line (1-based) per output or expected line: `✓ n  line` (match), `✗ n  expected X` followed by an aligned `got` line (mismatch), `… n  X` (expected line the output has not reached yet) and `✗ n  unexpected X` (output beyond the expected lines). The last line is a rule with the status (with `-w`, the watch footer carries it instead):
 
@@ -372,7 +372,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 ## Errors
 
-Parse and runtime errors stop the script with exit code 1 (output printed before the error is kept). A failed `?` check reports the same way but does not stop the script, which then exits 1 at its end. Every error shows what went wrong, where, and when possible why and how to fix it:
+Parse and runtime errors stop the script with exit code 1 (output printed before the error is kept). A failed `?` check reports the same way but does not stop the script, which then exits 1 at its end (a check whose expression itself errors is a runtime error: it stops the script, and counts as a failed check). Every error shows what went wrong, where, and when possible why and how to fix it:
 
 ```
 error: cannot add list and str

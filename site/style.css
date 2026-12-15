@@ -55,13 +55,17 @@ code { font-size: 0.9em; }
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
-.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 3.5rem; }
+/* The header spans the window: the logo at the far left, the links centered, the GitHub icon at the far right. */
+.top .wrap { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 3.5rem; width: auto; padding-inline: 1.25rem; }
 .brand { font-weight: 700; letter-spacing: -0.02em; color: var(--text); display: flex; gap: 0.5rem; align-items: center; }
 .brand img { display: block; height: 30px; width: auto; }
 .top nav { display: flex; gap: 1.4rem; font-size: 0.92rem; }
 .top nav a { color: var(--muted); transition: color 0.15s; }
 .top nav a:hover { color: var(--text); text-decoration: none; }
 .top nav a[aria-current="page"] { color: var(--text); }
+.top .brand { justify-self: start; }
+.top .gh { display: flex; justify-self: end; color: var(--muted); transition: color 0.15s; }
+.top .gh:hover { color: var(--text); }
 .page-h { font-size: clamp(2rem, 4.5vw, 2.8rem); margin-bottom: 2rem; }
 
 /* sections */
@@ -229,10 +233,58 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
 /* Without JavaScript the page is the static list: search and filters would do nothing. */
 html:not(.js) .searchbar, html:not(.js) .skip { display: none; }
 
+/* playground: output over input on the left, the script on the right, filling the window */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.play-page footer { display: none; }
+.play-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.play { flex: 1; min-height: 0; }
+.play-grid {
+  display: grid; gap: 0.9rem; padding: 0.9rem 1.25rem 1.25rem; height: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-areas: "out code" "input code";
+}
+.pane { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.pane-code { grid-area: code; }
+.pane-input { grid-area: input; }
+.pane-out { grid-area: out; }
+/* A fixed height, so the bar with the Example button lines up with its neighbour. */
+.pane .bar { flex: none; height: 2.4rem; padding-block: 0; }
+.pane .bar .hint { font-family: var(--sans); }
+.pane .bar .hint code { color: var(--t-input); }
+.tool {
+  background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 6px;
+  padding: 0.1rem 0.55rem; font: 0.75rem var(--mono); cursor: pointer;
+}
+.tool:hover { color: var(--text); border-color: var(--border-2); }
+.status.good { color: #6ee7a0; }
+.status.bad { color: #ff6b6b; }
+.pane textarea, .editor pre, .pane-out pre {
+  margin: 0; padding: 0.9rem 1.1rem; font: 0.88rem/1.65 var(--mono); tab-size: 4; white-space: pre;
+  font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0;
+}
+.pane textarea {
+  flex: 1; width: 100%; min-height: 0; resize: none; border: 0; outline: none; background: transparent; color: var(--text);
+}
+.pane textarea:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-soft); border-radius: 0; }
+.pane-out pre { flex: 1; overflow: auto; color: var(--text); transition: opacity 0.2s; }
+.pane-out pre.stale { opacity: 0.45; }
+.editor { position: relative; flex: 1; min-height: 0; }
+.editor pre, .editor textarea { position: absolute; inset: 0; height: 100%; }
+.editor pre { overflow: hidden; pointer-events: none; }
+.editor pre code { display: block; }
+.editor textarea { color: transparent; caret-color: var(--text); }
+.editor textarea::selection { background: rgba(124, 196, 255, 0.25); color: transparent; }
+html:not(.js) .play-grid { display: none; }
+
 @media (max-width: 820px) {
+  .play-page { height: auto; display: block; }
+  .play-grid {
+    height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: 60vh 30vh 40vh;
+    grid-template-areas: "code" "input" "out"; padding-inline: 0.8rem;
+  }
   .hero .grid { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
   .top nav { gap: 0.9rem; font-size: 0.85rem; }
-  .top nav a:nth-child(n+4) { display: none; }
+  .top nav a:nth-child(n+5) { display: none; }
   section { padding-top: 4rem; }
   .steps { grid-template-columns: minmax(0, 1fr); }
   .tour { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }

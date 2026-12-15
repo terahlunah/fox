@@ -5,13 +5,16 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
+# The WebAssembly build of the interpreter for the website's playground (`just wasm`); empty on
+# native targets. Named apart from the binary so their outputs do not collide.
+[lib]
+name = "fox_wasm"
+path = "src/wasm.rs"
+crate-type = ["cdylib"]
+
 [dependencies]
-# Ctrl+C handler for `fox watch`, so quitting exits 0: portable, without per-OS unsafe code.
-ctrlc = "3.5.4"
 # Insertion-ordered hash map/set: dicts and sets iterate in insertion order.
 indexmap = "2.15.0"
-# Global allocator: the Windows heap took 30-45% of run time on allocation-heavy scripts (`just bench`).
-mimalloc = "0.1.52"
 # Big integers: correct division, gcd and modular exponentiation are too costly to hand-roll.
 num-bigint = "0.5.1"
 # `Integer::div_floor`/`mod_floor`/`gcd`/`lcm` on `BigInt`.
@@ -28,3 +31,10 @@ codegen-units = 1
 # `just bench` and profilers: release code with symbols.
 inherits = "release"
 debug = true
+
+# CLI only: neither builds for the WebAssembly playground.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Ctrl+C handler for `fox watch`, so quitting exits 0: portable, without per-OS unsafe code.
+ctrlc = "3.5.4"
+# Global allocator: the Windows heap took 30-45% of run time on allocation-heavy scripts (`just bench`).
+mimalloc = "0.1.52"

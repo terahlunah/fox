@@ -393,8 +393,7 @@ fn run(script: &str, input_path: Option<&str>) -> (u8, Checks) {
     )
 }
 
-/// A run with its stdout going to `out`; diagnostics always go to stderr. The exit code is 1
-/// when a `?` check failed, even if the script otherwise completed.
+/// A run with its stdout going to `out`; diagnostics always go to stderr.
 fn run_to(script: &str, input_path: Option<&str>, out: Box<dyn Write>) -> (u8, Checks) {
     let none = Checks::default();
     let src = match read_script(script) {
@@ -420,28 +419,8 @@ fn run_to(script: &str, input_path: Option<&str>, out: Box<dyn Write>) -> (u8, C
         }
     };
 
-    let (toks, lex_errs) = lexer::lex(&src);
-    if !lex_errs.is_empty() {
-        return (report(script, &src, &lex_errs), none);
-    }
-    let prog = match parser::parse(&src, toks) {
-        Ok(p) => p,
-        Err(errs) => return (report(script, &src, &errs), none),
-    };
-    let mut interp = eval::Interp::new(input, out);
-    interp.set_source(&src);
-    interp.set_report(script, diag::use_color(std::io::stderr().is_terminal()));
-    let result = interp.run(&prog);
-    interp.flush();
-    let checks = interp.checks();
-    let code = match result {
-        Ok(()) => u8::from(checks.failed > 0),
-        Err(d) => {
-            let _ = std::io::stdout().flush();
-            report(script, &src, &[*d])
-        }
-    };
-    (code, checks)
+    let color = diag::use_color(std::io::stderr().is_terminal());
+    eval::run_source(script, &src, input, out, Box::new(std::io::stderr()), color)
 }
 
 #[cfg(test)]

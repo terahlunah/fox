@@ -140,6 +140,7 @@ function highlightError(text) {
     .split("\n")
     .map((l) => {
       if (l.startsWith("error:")) return span("e-head", l);
+      if (/^\[line \d+\] /.test(l)) return span("e-loc", l);
       if (l.startsWith("✗ check")) return span("e-check", l);
       if (/^\s*-->/.test(l)) return span("e-loc", l);
       if (/^\s*= hint:/.test(l)) return span("e-hint", l);
@@ -200,6 +201,139 @@ function runHero() {
     }
   };
   setTimeout(step, 500);
+}
+
+// ---- playground: re-runs the script as it or its input changes, like `fox watch` ----
+
+const PG_KEY = "fox-playground";
+
+// A `.fox` case file: the script, then `#== name` blocks of `# `-prefixed lines.
+function parseCase(text) {
+  const [script, ...blocks] = text.replace(/\r\n/g, "\n").split(/^#== /m);
+  const input = blocks.find((b) => b.startsWith("input\n")) || "input\n";
+  const lines = input.slice(6).split("\n").map((l) => l.replace(/^# ?/, ""));
+  return { code: script.trimEnd() + "\n", input: lines.join("\n").trimEnd() + "\n" };
+}
+
+async function loadExample() {
+  const res = await fetch("tour/hero.fox");
+  return res.ok ? parseCase(await res.text()) : { code: "", input: "" };
+}
+
+// ` · 3 checks` or ` · 1/3 checks failed`, as in the `fox watch` footer.
+function checksNote({ run, failed }) {
+  if (!run) return "";
+  return failed ? ` · ${failed}/${run} checks failed` : ` · ${plural(run, "check", "checks")}`;
+}
+
+function formatMs(ms) {
+  return ms < 1 ? "<1 ms" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
+}
+
+async function setupPlayground() {
+  const code = document.getElementById("pg-code");
+  const input = document.getElementById("pg-input");
+  const hl = document.getElementById("pg-hl");
+  const out = document.getElementById("pg-out");
+  const status = document.getElementById("pg-status");
+  let worker = null;
+  let busy = false;
+  let runId = 0;
+  let timer = 0;
+  let slow = 0;
+
+  const setStatus = (text, cls) => {
+    status.textContent = text;
+    status.className = "status " + (cls || "");
+  };
+  const paint = () => {
+    // The trailing newline keeps the last line's height when the script ends with an empty line.
+    hl.innerHTML = highlight(code.value) + "\n";
+    syncScroll();
+  };
+  // A transform rather than scrolling the overlay: the textarea's scrollbars give it a larger
+  // scroll range than the overlay, which has none.
+  const syncScroll = () => {
+    hl.style.transform = `translate(${-code.scrollLeft}px, ${-code.scrollTop}px)`;
+  };
+  const startWorker = () => {
+    worker = new Worker("worker.js");
+    worker.onmessage = ({ data }) => data.id === runId && show(data);
+  };
+  const show = (r) => {
+    busy = false;
+    clearTimeout(slow);
+    out.classList.remove("stale");
+    if (r.failed) {
+      out.firstChild.textContent = `Could not load the interpreter (${r.failed}).`;
+      setStatus("unavailable", "bad");
+      return;
+    }
+    let text = r.out;
+    if (r.trap === "stack") text += "error: recursion too deep for the browser\n  = hint: the playground allows about a thousand nested calls; the fox CLI allows 100 000\n";
+    else if (r.trap) text += `error: the interpreter crashed (${r.trap})\n  = hint: please report it with this script on GitHub\n`;
+    out.firstChild.innerHTML = text ? highlightError(text) : '<span class="t-c">no output</span>';
+    const ok = r.code === 0 && !r.trap;
+    const head = r.trap === "stack" ? "too deep" : r.trap ? "crashed" : ok ? "ok" : `exit ${r.code}`;
+    setStatus(`${head}${checksNote(r.checks)} · ${formatMs(r.ms)}`, ok ? "good" : "bad");
+  };
+  const run = () => {
+    clearTimeout(timer);
+    localStorage.setItem(PG_KEY, JSON.stringify({ code: code.value, input: input.value }));
+    // A script still running (perhaps forever) is stopped: only the latest edit matters.
+    if (busy) {
+      worker.terminate();
+      startWorker();
+    }
+    busy = true;
+    worker.postMessage({ id: ++runId, src: code.value, input: input.value });
+    clearTimeout(slow);
+    slow = setTimeout(() => {
+      setStatus("running…", "");
+      out.classList.add("stale");
+    }, 200);
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 250);
+  };
+
+  code.addEventListener("input", () => {
+    paint();
+    schedule();
+  });
+  code.addEventListener("scroll", syncScroll);
+  input.addEventListener("input", schedule);
+  code.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      run();
+    } else if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+      // execCommand keeps the edit in the textarea's undo history.
+      e.preventDefault();
+      document.execCommand("insertText", false, "    ");
+    }
+  });
+  document.getElementById("pg-reset").addEventListener("click", async () => {
+    const ex = await loadExample();
+    if ((code.value === ex.code && input.value === ex.input) || confirm("Replace the script and input with the example?")) {
+      code.value = ex.code;
+      input.value = ex.input;
+      paint();
+      run();
+    }
+  });
+
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(PG_KEY));
+  } catch {}
+  const start = saved && typeof saved.code === "string" ? saved : await loadExample();
+  code.value = start.code;
+  input.value = start.input || "";
+  paint();
+  startWorker();
+  run();
 }
 
 // ---- reference ----
@@ -485,6 +619,7 @@ async function main() {
   document.querySelectorAll("pre.err").forEach((p) => (p.innerHTML = `<code>${highlightError(p.textContent)}</code>`));
   setupTour();
   if (document.getElementById("hero-code")) runHero();
+  if (document.getElementById("pg-code")) setupPlayground();
   if (ok) {
     revealFromHash();
     window.addEventListener("hashchange", revealFromHash);

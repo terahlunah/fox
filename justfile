@@ -44,8 +44,13 @@ docs:
 vscode: docs install
     @echo "Done. Run 'Developer: Reload Window' in VS Code to pick up the changes."
 
-# Serve the website locally (copies the generated builtin docs into site/ first).
-site: docs
+# Build the interpreter as WebAssembly for the website's playground (site/fox.wasm).
+wasm:
+    cargo build --release --lib --target wasm32-unknown-unknown
+    Copy-Item target/wasm32-unknown-unknown/release/fox_wasm.wasm site/fox.wasm
+
+# Serve the website locally (copies the generated builtin docs and the playground's interpreter into site/ first).
+site: docs wasm
     Copy-Item editors/vscode/fox-docs.json site/fox-docs.json
     @Write-Host "http://localhost:8000"
     python -m http.server 8000 --directory site

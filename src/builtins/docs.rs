@@ -845,7 +845,11 @@ mod tests {
         }
         let prog = parser::parse(&src, toks).map_err(|e| e[0].render("example", &src, false))?;
         let buf = Rc::new(RefCell::new(Vec::new()));
-        let mut interp = Interp::new(String::new(), Box::new(Capture(buf.clone())));
+        let mut interp = Interp::new(
+            String::new(),
+            Box::new(Capture(buf.clone())),
+            Box::new(std::io::stderr()),
+        );
         interp.set_source(&src);
         interp
             .run(&prog)

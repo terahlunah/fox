@@ -48,7 +48,7 @@ fn print(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 /// Goes to stderr so it never mixes into the script's output; shows the value as a literal.
 fn dbg(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    eprintln!("[line {}] {}", it.line_of(c.site.start), a[0].repr());
+    it.dbg_value(&a[0], c.site);
     Ok(a[0].clone())
 }
 

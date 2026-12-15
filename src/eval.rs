@@ -189,6 +189,45 @@ pub struct CallInfo<'a> {
     pub via: Option<&'static str>,
 }
 
+/// Lexes, parses and runs `src` (shown as `file` in diagnostics): stdout goes to `out`, `dbg`
+/// output and every diagnostic to `err`. The exit code is 1 on an error or when a `?` check
+/// failed. The one driver shared by the CLI and the playground.
+pub fn run_source(
+    file: &str,
+    src: &str,
+    input: String,
+    out: Box<dyn Write>,
+    mut err: Box<dyn Write>,
+    color: bool,
+) -> (u8, Checks) {
+    let none = Checks::default();
+    let report = |errs: &[Diag], err: &mut Box<dyn Write>| {
+        for e in errs {
+            let _ = err.write_all(e.render(file, src, color).as_bytes());
+        }
+        1
+    };
+    let (toks, lex_errs) = crate::lexer::lex(src);
+    if !lex_errs.is_empty() {
+        return (report(&lex_errs, &mut err), none);
+    }
+    let prog = match crate::parser::parse(src, toks) {
+        Ok(p) => p,
+        Err(errs) => return (report(&errs, &mut err), none),
+    };
+    let mut interp = Interp::new(input, out, err);
+    interp.set_source(src);
+    interp.set_report(file, color);
+    let result = interp.run(&prog);
+    interp.flush();
+    let checks = interp.checks();
+    let code = match result {
+        Ok(()) => u8::from(checks.failed > 0),
+        Err(d) => report(&[*d], &mut interp.err),
+    };
+    (code, checks)
+}
+
 pub struct Interp {
     /// Top-level variables by `Name::id`; `None` is unassigned.
     globals: Vec<Option<Value>>,
@@ -198,6 +237,8 @@ pub struct Interp {
     names: Rc<[Name]>,
     pub(crate) input: Value,
     out: Box<dyn Write>,
+    /// Debug output and failed-check reports.
+    err: Box<dyn Write>,
     src: String,
     /// Script path and color choice for diagnostics that do not stop the run (failed checks).
     report: (String, bool),
@@ -217,7 +258,7 @@ pub struct Checks {
 }
 
 impl Interp {
-    pub fn new(input: String, out: Box<dyn Write>) -> Interp {
+    pub fn new(input: String, out: Box<dyn Write>, err: Box<dyn Write>) -> Interp {
         let builtins = builtins::all().map(Value::builtin).collect();
         Interp {
             globals: Vec::new(),
@@ -225,6 +266,7 @@ impl Interp {
             names: Rc::from([]),
             input: Value::str(input),
             out,
+            err,
             src: String::new(),
             report: (String::new(), false),
             checks: Checks::default(),
@@ -292,9 +334,10 @@ impl Interp {
         Ok(())
     }
 
-    /// `@@`: writes `v` to stderr with the line of the statement at `span`.
-    pub(crate) fn dbg_value(&self, v: &Value, span: Span) {
-        eprintln!("[line {}] {}", self.line_of(span.start), v.repr());
+    /// `@@` and `dbg`: writes `v` to stderr with the line of the statement at `span`.
+    pub(crate) fn dbg_value(&mut self, v: &Value, span: Span) {
+        let line = format!("[line {}] {}\n", self.line_of(span.start), v.repr());
+        let _ = self.err.write_all(line.as_bytes());
     }
 
     /// 1-based line of a byte offset in the script.
@@ -461,7 +504,7 @@ impl Interp {
         );
         // Keep stdout and stderr in order on a terminal.
         self.flush();
-        eprint!("{rendered}");
+        let _ = self.err.write_all(rendered.as_bytes());
         Ok(())
     }
 

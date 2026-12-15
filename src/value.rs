@@ -71,6 +71,7 @@ pub enum Value {
     Func(Rc<Func>),
 }
 
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(std::mem::size_of::<Value>() == 24);
 
 /// Borrowed view of a list's elements, whichever representation holds them.

@@ -24,6 +24,10 @@ jobs:
       - uses: actions/configure-pages@v6
       # The site loads the generated builtin docs at runtime.
       - run: cp editors/vscode/fox-docs.json site/fox-docs.json
+      # The playground runs the interpreter built as WebAssembly (`just wasm`).
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --release --lib --target wasm32-unknown-unknown
+      - run: cp target/wasm32-unknown-unknown/release/fox_wasm.wasm site/fox.wasm
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

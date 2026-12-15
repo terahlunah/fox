@@ -11,7 +11,7 @@ s[0].print
 s.take(3).sum.print
 ```
 
-**Website:** <https://terahlunah.github.io/fox/>: language tour, recipes and searchable reference.
+**Website:** <https://terahlunah.github.io/fox/>: language tour, recipes, searchable reference and a playground that runs Fox in the browser.
 
 ## Documentation
 
@@ -56,7 +56,8 @@ The repository pins nightly (`rust-toolchain.toml`) because formatting uses nigh
 | `just fmt` | Format code and sort `Cargo.toml`. |
 | `just bless` | Rewrite golden expectations and the snippets embedded in the site; review with `git diff`. |
 | `just docs` | Regenerate the builtin docs (spec section, `fox-docs.json`, site reference list, `llms*.txt`). |
-| `just site` | Regenerate the docs and serve the site at `http://localhost:8000`. |
+| `just wasm` | Build the interpreter as WebAssembly for the playground (`site/fox.wasm`). |
+| `just site` | Regenerate the docs, build the playground's interpreter and serve the site at `http://localhost:8000`. |
 | `just bench` | Time the workloads in `bench/*.fox`. |
 
 ### Golden tests
@@ -85,13 +86,15 @@ Lines in a block start with `# ` (or `#` when empty). The tour (`site/tour/*.fox
 
 ### Website
 
-`site/` is plain HTML, CSS and JS: dark theme, no build step, no external requests. `just site` copies the generated `fox-docs.json` into `site/` (git-ignored). `.github/workflows/pages.yml` deploys it to GitHub Pages.
+`site/` is plain HTML, CSS and JS: dark theme, no build step, no external requests. `just site` copies the generated `fox-docs.json` and the playground's `fox.wasm` (`just wasm`, needs `rustup target add wasm32-unknown-unknown`) into `site/` (both git-ignored). `.github/workflows/pages.yml` builds both and deploys the site to GitHub Pages.
+
+The playground (`playground.html`) runs scripts in a Web Worker (`worker.js`) that instantiates `fox.wasm` afresh for each run; editing during a run terminates the worker, which is how a script that never ends is stopped. Browsers limit the call stack, so Fox recursion stops at about a thousand nested calls there.
 
 ## Dependencies
 
 | Crate | Reason |
 |---|---|
-| `ctrlc` | Portable Ctrl+C handling, so `fox watch` exits 0. |
+| `ctrlc` | Portable Ctrl+C handling, so `fox watch` exits 0 (CLI only). |
 | `indexmap` | Insertion-ordered maps and sets, as dicts and sets are specified. |
-| `mimalloc` | Global allocator; the Windows system heap took 30–45% of run time on allocation-heavy scripts. |
+| `mimalloc` | Global allocator (CLI only); the Windows system heap took 30–45% of run time on allocation-heavy scripts. |
 | `num-bigint`, `num-integer`, `num-traits` | Big integers: correct division, gcd and modular exponentiation are too costly to hand-roll. |

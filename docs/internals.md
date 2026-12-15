@@ -10,7 +10,9 @@
 | Compile | `compile.rs` | Tree to Rust closures: the script at run, each lambda on its first call (cached in `LambdaDef::code`). |
 | Run | `eval.rs` | Runtime state: names, calls, diagnostics. |
 
-`diag.rs` renders every error. `main.rs` wires the stages together and runs the interpreter on a thread with a 4 GiB stack (reserved, not committed), since each Fox call nests several Rust frames. Fox calls deeper than 100 000 give a "recursion too deep" error instead of a crash.
+`diag.rs` renders every error. `eval::run_source` wires the stages together for one script. `main.rs` is the CLI: it runs the interpreter on a thread with a 4 GiB stack (reserved, not committed), since each Fox call nests several Rust frames. Fox calls deeper than 100 000 give a "recursion too deep" error instead of a crash.
+
+`wasm.rs` is the library target, built only for `wasm32-unknown-unknown` (the website's playground): it mounts the same modules as `main.rs` and exports `run` with a plain C ABI, writing stdout, `dbg` output and diagnostics to one buffer. `Interp` therefore takes its stderr as a writer too. There, the browser's call stack limit is hit long before 100 000 calls; the page reports the trap.
 
 ## Front end
 

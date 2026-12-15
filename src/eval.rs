@@ -144,11 +144,26 @@ impl Interp {
     }
 
     /// Writes a value as a line to stdout; `print` goes through here so output stays ordered.
-    pub fn print(&mut self, v: &Value) {
+    /// A function is refused: printing one is almost always a misspelled name or a missing call.
+    pub fn print(&mut self, v: &Value, span: Span) -> Result<(), Flow> {
+        if let Value::Func(f) = v {
+            let hint = match &**f {
+                Func::Builtin(b) => format!(
+                    "`{}` is a builtin function, not a variable; check the name, or call it",
+                    b.name
+                ),
+                _ => "call it to print its result: `f(...)`".to_string(),
+            };
+            return Err(Diag::new("cannot print a function", span)
+                .primary_text(v.describe())
+                .hint(hint)
+                .into());
+        }
         let mut line = String::new();
         v.write_display(&mut line);
         line.push('\n');
         let _ = self.out.write_all(line.as_bytes());
+        Ok(())
     }
 
     /// 1-based line of a byte offset in the script.
@@ -317,7 +332,7 @@ impl Interp {
             ExprKind::Continue => Err(Flow::Continue),
             ExprKind::Print(x) => {
                 let v = self.eval_shown(x, f)?;
-                self.print(&v);
+                self.print(&v, x.span)?;
                 Ok(Value::Nil)
             }
             ExprKind::Dbg(x) => {

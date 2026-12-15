@@ -1,0 +1,9 @@
+total = 3
+@ count
+#== error
+# error: cannot print a function
+#  --> err_print_builtin.fox:2:3
+#   |
+# 2 | @ count
+#   |   ^^^^^ fn <builtin count>
+#   = hint: `count` is a builtin function, not a variable; check the name, or call it

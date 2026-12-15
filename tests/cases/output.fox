@@ -12,9 +12,8 @@ print(-0.5)
 print(1..4)
 "tab\tand \"quotes\" and \{braces}".print
 ["tab\tand \"quotes\" and \{braces}"].print
-# Builtins and lambdas print as opaque values.
-sum.print
-{$}.print
+# Inside a value, builtins and lambdas print as opaque values (a function alone is an error).
+[sum, {$}].print
 # print returns its argument, so it can be mapped, captured or sit mid-chain.
 x = print(5)
 x.print
@@ -51,8 +50,7 @@ d = ["k": 1]
 # 1..4
 # tab	and "quotes" and {braces}
 # ["tab\tand \"quotes\" and \{braces}"]
-# <builtin sum>
-# <fn>
+# [<builtin sum>, <fn>]
 # 5
 # 5
 # 1

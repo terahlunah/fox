@@ -1,0 +1,9 @@
+sq = {$ * $}
+sq.print
+#== error
+# error: cannot print a function
+#  --> err_print_fn.fox:2:1
+#   |
+# 2 | sq.print
+#   | ^^ fn <fn sq>
+#   = hint: call it to print its result: `f(...)`

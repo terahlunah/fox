@@ -505,7 +505,7 @@ fn llms_full(spec: &str, read_lf: fn(&str) -> String) -> String {
 /// Anchor id of a group's heading on the reference page.
 #[cfg(test)]
 fn group_id(group: &str) -> String {
-    format!("g-{}", group.to_lowercase())
+    format!("g-{}", group.to_lowercase().replace(' ', "-"))
 }
 
 /// The entry count, the table of contents and the machine-readable links of `site/reference.html`,

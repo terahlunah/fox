@@ -2,9 +2,7 @@
 
 # Fox
 
-Website: <https://terahlunah.github.io/fox/>
-
-A small, dynamically typed, interpreted language for solving programming problems.
+A small, dynamically typed, interpreted language for solving programming puzzles such as Advent of Code.
 A script reads one input string (bound to `$$`) and prints results; there is no other I/O.
 
 ```
@@ -13,39 +11,57 @@ s[0].print
 s.take(3).sum.print
 ```
 
-The language reference is [`docs/spec.md`](docs/spec.md); the interpreter's structure is described in
-[`docs/internals.md`](docs/internals.md). Working conventions are in [`CLAUDE.md`](CLAUDE.md).
+**Website:** <https://terahlunah.github.io/fox/>: language tour, recipes and searchable reference.
 
-## Build, run, test
+## Documentation
 
-Builds with stable Rust 1.85 or later. The repository pins nightly (`rust-toolchain.toml`) because `just fmt` and `just lint` use nightly rustfmt options.
+| | |
+|---|---|
+| [`docs/spec.md`](docs/spec.md) | Language reference (source of truth). |
+| [`docs/internals.md`](docs/internals.md) | Interpreter architecture. |
+| [`editors/vscode/README.md`](editors/vscode/README.md) | VS Code extension. |
+| [`AGENTS.md`](AGENTS.md) | Contribution conventions. |
 
-Install the `fox` binary without cloning: `cargo install --git https://github.com/terahlunah/fox`. From a clone: `cargo install --path .` or `just install`.
+## Install
+
+Requires Rust 1.85 or later.
 
 ```
-cargo build
-cargo run -q -- script.fox input.txt     # input from a file
-cargo run -q -- script.fox - < input.txt # or from stdin (`-`)
-cargo test                               # unit tests and golden cases
+cargo install --git https://github.com/terahlunah/fox   # without cloning
+cargo install --path .                                  # from a clone (or `just install`)
 ```
 
-`fox check script.fox` reports syntax errors without running the script. `fox fmt script.fox` normalizes indentation and spacing in place (`fox fmt -`: stdin to stdout); it never reflows code. `fox watch script.fox [input.txt]` re-runs it (clearing the terminal) whenever the script or input file changes; Ctrl+C quits with exit 0. `fox expect [-w] script.fox input.txt expected.txt` compares the output to an expected answer (Passed; Partial when expected lines are not output yet; Failed on a mismatch, extra output, no output or an error, exit 1); `-w` re-runs on changes. Without an input argument `$$` is empty. Errors go to stderr with exit code 1; output printed before the error is kept. With
-[`just`](https://github.com/casey/just): `just lint`, `just fmt`, `just test`, `just bless`.
+## Usage
 
-`just bench` times the self-contained workloads in `bench/*.fox` (release build with symbols, `profiling` profile) and prints best and median per script; `just bench -Save` records a baseline that later runs show a percentage against, `-Filter name` runs a subset. For hotspots, profile `target/profiling/fox.exe` with a sampling profiler such as [samply](https://github.com/mstange/samply) (on Windows it needs admin and the Windows Performance Toolkit).
+| Command | Effect |
+|---|---|
+| `fox script.fox input.txt` | Run the script with the file's content as `$$`. |
+| `fox script.fox -` | Read the input from stdin. Without an input argument, `$$` is empty. |
+| `fox check script.fox` | Report syntax errors without running. |
+| `fox fmt script.fox` | Normalize indentation and spacing in place; never reflows code. `fox fmt -` formats stdin to stdout. |
+| `fox watch script.fox [input.txt]` | Re-run whenever the script or input changes. Ctrl+C quits. |
+| `fox expect [-w] script.fox input.txt expected.txt` | Compare the output to an expected answer: Passed, Partial (later lines not output yet) or Failed (exit 1). `-w` re-runs on changes. |
+| `fox builtins --json` | Print the builtin docs used by the editor extension. |
 
-## Editor support
+Errors go to stderr with exit code 1; output printed before the error is kept. Exact behavior of each command is in the spec's Running section.
 
-`editors/vscode/` is a VS Code extension (highlighting, completion, hover docs, signature help, diagnostics, run button, watch, F5 debug-console runs; see its README). `fox builtins --json` prints the builtin docs the extension uses.
+## Development
 
-## Website
+The repository pins nightly (`rust-toolchain.toml`) because formatting uses nightly rustfmt options; the code itself builds on stable. Common tasks are [`just`](https://github.com/casey/just) recipes:
 
-`site/` is a static showcase and searchable reference of keywords, operators, syntax and builtins (plain HTML/CSS/JS, dark theme only, no build step, no external requests). `just site` regenerates the docs, copies `editors/vscode/fox-docs.json` into `site/` (git-ignored) and serves it at `http://localhost:8000`. The language-tour snippets are `site/tour/*.fox` golden files, and the recipes page (`site/recipes.html`) shows `site/recipes/*.fox` ones; both are run by `cargo test` and embedded as static HTML by `just bless`, so the pages read fully without JavaScript. `site/llms.txt` and `site/llms-full.txt` (the whole reference as Markdown) are generated by `just docs`. `.github/workflows/pages.yml` deploys it to GitHub Pages.
+| Recipe | Effect |
+|---|---|
+| `just test` | Unit tests and golden cases. |
+| `just lint` | Clippy (`-D warnings`), format and `Cargo.toml` order checks. |
+| `just fmt` | Format code and sort `Cargo.toml`. |
+| `just bless` | Rewrite golden expectations and the snippets embedded in the site; review with `git diff`. |
+| `just docs` | Regenerate the builtin docs (spec section, `fox-docs.json`, site reference list, `llms*.txt`). |
+| `just site` | Regenerate the docs and serve the site at `http://localhost:8000`. |
+| `just bench` | Time the workloads in `bench/*.fox`. |
 
-## Tests
+### Golden tests
 
-Feature tests are golden files in `tests/cases/*.fox`: the script, then comment blocks with the
-expected result.
+Feature tests are golden files in `tests/cases/*.fox`: the script, then comment blocks with the expected result.
 
 ```
 x = 6 * 7
@@ -54,14 +70,28 @@ x.print
 # 42
 ```
 
-Blocks are `#== input` (optional, fed on stdin via `-`; without it `$$` is empty), and `#== output` and/or `#== error` (the exact
-stderr text; the process must exit with code 1). A run that succeeds but writes to stderr (`dbg`) records it in `#== stderr`; any other
-stderr output on success fails the case. Lines in a block start with `# ` (or `#` when
-empty). `just bless` (`FOX_BLESS=1 cargo test --test cases`) rewrites the output/error blocks
-after a deliberate change; review the result with `git diff`.
+| Block | Content |
+|---|---|
+| `#== input` | Optional; fed on stdin. Without it `$$` is empty. |
+| `#== output` | Expected stdout. |
+| `#== error` | Expected stderr; the process must exit with code 1. |
+| `#== stderr` | Expected stderr of a successful run (`dbg`). Any other stderr on success fails the case. |
+
+Lines in a block start with `# ` (or `#` when empty). The tour (`site/tour/*.fox`) and recipes (`site/recipes/*.fox`) are golden files too.
+
+### Benchmarks
+
+`just bench` builds with the `profiling` profile (release with symbols) and prints the best and median time per script. Options: `-Save` records a baseline that later runs compare against, `-Filter name` runs a subset, `-Runs n` sets the repetitions. For hotspots, profile `target/profiling/fox.exe` with a sampling profiler such as [samply](https://github.com/mstange/samply) (on Windows it needs admin and the Windows Performance Toolkit).
+
+### Website
+
+`site/` is plain HTML, CSS and JS: dark theme, no build step, no external requests. `just site` copies the generated `fox-docs.json` into `site/` (git-ignored). `.github/workflows/pages.yml` deploys it to GitHub Pages.
 
 ## Dependencies
 
-- `indexmap`: insertion-ordered hash map and set, which dicts and sets are specified to be.
-- `mimalloc`: global allocator; the Windows system heap took 30-45% of run time on allocation-heavy scripts.
-- `num-bigint` (with `num-integer`, `num-traits`): big integers; correct division, gcd and modular exponentiation are too costly to hand-roll.
+| Crate | Reason |
+|---|---|
+| `ctrlc` | Portable Ctrl+C handling, so `fox watch` exits 0. |
+| `indexmap` | Insertion-ordered maps and sets, as dicts and sets are specified. |
+| `mimalloc` | Global allocator; the Windows system heap took 30–45% of run time on allocation-heavy scripts. |
+| `num-bigint`, `num-integer`, `num-traits` | Big integers: correct division, gcd and modular exponentiation are too costly to hand-roll. |

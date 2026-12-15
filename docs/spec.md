@@ -10,21 +10,59 @@ s.take(3).sum.print
 
 ## Running
 
-`fox script.fox input.txt` runs `script.fox` with the content of `input.txt` bound to `$$` (CRLF line endings normalized to LF); `fox script.fox -` reads it from stdin instead. With no input argument `$$` is `""` (stdin is never read implicitly). Scripts have no file or I/O access: input in, output out.
+| Command | Effect |
+|---|---|
+| `fox script.fox input.txt` | Run with the file's content bound to `$$`. |
+| `fox script.fox -` | Read the input from stdin. |
+| `fox check script.fox` | Report syntax errors only. |
+| `fox fmt script.fox` / `fox fmt -` | Normalize layout in place / from stdin to stdout. |
+| `fox watch script.fox [input.txt]` | Re-run on every change. |
+| `fox expect [-w] script.fox input.txt expected.txt` | Compare the output to an expected answer. |
 
-`fox check script.fox` only lexes and parses: syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given) with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
+### Run
 
-`fox fmt script.fox` rewrites the file in place with normalized layout (nothing is written when it is already formatted; prints nothing, exit 0); `fox fmt -` formats stdin to stdout (for editors). Source that does not parse is left unchanged: its syntax errors are printed like `fox check`'s, exit 1. Layout only: indentation is 4 spaces per level of open `( [ {` (a line indents one level past the line that opened its innermost bracket, a line starting with closers aligns with the line that opened them; a line starting with `.` or following a trailing binary operator, `?` or ternary `:` gets one more level), runs of spaces between tokens collapse to one, trailing whitespace goes, at most one blank line in a row, one final newline, and the file's line ending style (LF or CRLF) is kept. Spaces around operators, line breaks, strings and comment text are never touched, and the gap before a trailing `#` comment is kept (alignment). *Why: layout only, so golfed code keeps its shape.* Formatting is idempotent.
+The input has CRLF line endings normalized to LF. With no input argument `$$` is `""`: stdin is never read implicitly. Scripts have no file or I/O access: input in, output out.
 
-`fox watch script.fox [input.txt]` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Errors do not stop it; `-` (stdin) is rejected. Each run is in-process with fresh state. When the script ran any `?` checks, the footer ends its status with ` · N checks` (dim), or ` · F/N checks failed` (magenta, like the check reports) when some failed (a check whose expression raises a runtime error counts as failed; later checks never run, so they are not counted); no count is shown when none ran. `fox expect` shows the same note on its status rule. A plain run prints no summary: failed checks only show their reports and exit code 1. Ctrl+C quits with exit code 0.
+### Check
 
-`fox expect [-w] script.fox input.txt expected.txt` runs the script on the input and compares its stdout to `expected.txt`. *Why: AoC gives the example's answer before the real one, and part 1's before part 2's.* Both texts are normalized (CRLF to LF, trailing whitespace at the end of the whole text trimmed), then compared line by line, by position. stderr (`dbg` lines, a runtime error's diagnostic) comes first, as in a normal run; then a `── result ──` rule and one numbered line (1-based) per output or expected line: `✓ n  line` (match), `✗ n  expected X` followed by an aligned `got` line (mismatch), `… n  X` (expected line the output has not reached yet) and `✗ n  unexpected X` (output beyond the expected lines). The last line is a rule with the status (with `-w`, the watch footer carries it instead):
+`fox check` only lexes and parses. Syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given), with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
+
+### Format
+
+`fox fmt script.fox` rewrites the file in place (nothing is written when it is already formatted; prints nothing, exit 0). `fox fmt -` formats stdin to stdout, for editors. Source that does not parse is left unchanged: its syntax errors are printed like `fox check`'s, exit 1. Formatting is idempotent and changes layout only:
+
+- Indentation is 4 spaces per level of open `( [ {`. A line indents one level past the line that opened its innermost bracket; a line starting with closers aligns with the line that opened them; a line starting with `.`, or following a trailing binary operator, `?` or ternary `:`, gets one more level.
+- Runs of spaces between tokens collapse to one, trailing whitespace is removed, at most one blank line is kept in a row, and the file ends with one newline. The file's line ending style (LF or CRLF) is kept.
+- Spaces around operators, line breaks, strings and comment text are never touched, and the gap before a trailing `#` comment is kept (alignment).
+
+*Why: layout only, so golfed code keeps its shape.*
+
+### Watch
+
+`fox watch` clears the terminal and runs the script, then re-runs it whenever the script or input file changes (polled; a change must be stable across one poll). Each run is in-process with fresh state, and errors do not stop watching. `-` (stdin) is rejected. Ctrl+C quits with exit code 0.
+
+When the script ran any `?` checks, the footer ends its status with ` · N checks` (dim), or ` · F/N checks failed` (magenta, like the check reports) when some failed. A check whose expression raises a runtime error counts as failed; later checks never run and are not counted. No count is shown when no check ran. `fox expect` shows the same note on its status rule. A plain run prints no summary: failed checks only show their reports and exit code 1.
+
+### Expect
+
+`fox expect` runs the script on the input and compares its stdout to `expected.txt`. *Why: AoC gives the example's answer before the real one, and part 1's before part 2's.*
+
+Both texts are normalized (CRLF to LF, trailing whitespace at the end of the whole text trimmed), then compared line by line, by position. stderr (`dbg` lines, a runtime error's diagnostic) comes first, as in a normal run. Then comes a `── result ──` rule and one numbered line (1-based) per output or expected line:
+
+| Line | Meaning |
+|---|---|
+| `✓ n  line` | Match. |
+| `✗ n  expected X`, then an aligned `got` line | Mismatch. |
+| `… n  X` | Expected line the output has not reached yet. |
+| `✗ n  unexpected X` | Output beyond the expected lines. |
+
+The last line is a rule with the status (with `-w`, the watch footer carries it instead):
 
 - `Passed`: every expected line matches and the line counts are equal.
-- `Partial`: every output line matches but there are fewer than expected (e.g. part 2 not implemented yet). No output at all with a non-empty expected file is Failed: nothing matched.
-- `Failed`: any mismatch, any extra output line, no output against a non-empty expected file, a runtime or syntax error (the lines printed before it are still compared), a failed `?` check and unreadable files.
+- `Partial`: every output line matches but there are fewer than expected (e.g. part 2 not implemented yet). No output at all against a non-empty expected file is Failed: nothing matched.
+- `Failed`: any mismatch, any extra output line, no output against a non-empty expected file, a runtime or syntax error (the lines printed before it are still compared), a failed `?` check, or unreadable files.
 
-Exit code 0 for Passed and Partial, 1 for Failed, 2 for usage errors. `dbg` output goes to stderr as usual. Colors (ANSI) are used only when stdout is a terminal and `NO_COLOR` is unset (green, yellow and red for Passed, Partial and Failed). With `-w` it behaves like `fox watch`, also watching `expected.txt`; `-` (stdin) is rejected, and without `-w` stdin input is allowed but the expected file must be a file.
+Exit code is 0 for Passed and Partial, 1 for Failed, 2 for usage errors. Colors (ANSI) are used only when stdout is a terminal and `NO_COLOR` is unset: green, yellow and red for Passed, Partial and Failed. With `-w` it behaves like `fox watch`, also watching `expected.txt`, and `-` (stdin) is rejected; without `-w`, stdin input is allowed but the expected file must be a file.
 
 ## Lexical structure
 
@@ -172,12 +210,16 @@ Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length
 - **Named functions** are assignments: `sq = {$*$}`.
 - **Capture**: a lambda copies the local variables it uses when it is created. Top-level names are looked up when it is called, so recursion and mutual recursion work and functions may use globals defined later. A function cannot modify its caller's variables; it returns new values.
 
-```
-n = 0
-inc = {n += 1}   # writes a local n on each call; the outer n stays 0
-```
+  Unlike a Python or JS closure, a lambda cannot keep a counter in a captured variable:
 
-A lambda cannot keep a counter in a captured variable, as a Python or JS closure would. Return the new state instead, or fold: `xs.fold(0, {acc, x: acc + (x > 2 ? 1 : 0)})`, or simply `xs.count(.>2)`.
+  ```
+  n = 0
+  inc = {n += 1}   # writes a local n on each call; the outer n stays 0
+  ```
+
+  Return the new state instead, or fold: `xs.fold(0, {acc, x: acc + (x > 2 ? 1 : 0)})`, or simply `xs.count(.>2)`.
+
+Example: a memoized recursive function.
 
 ```
 fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)})
@@ -190,7 +232,7 @@ Every builtin is a function value, so `f(x, ...)` and `x.f(...)` are the same ca
 
 **Signature notation.** `name(param: type, ...) → type`. Types: `num str bool nil list dict set range fn any`; `iter` is anything iterable (list, range, set, dict pairs, str characters). Brackets give element types: `list[num]`, `dict[str, num]`, a pair is `[any, num]` (`iter[[any, num]]`). `a | b` is a union. A function parameter shows its shape with parameter names: `x → bool`, `(acc, x) → any`. A predicate parameter is written `any | x → bool`: a function is called on each element and its result is the verdict; any other value `v` stands for `{$ == v}` (structural equality, so `xs.count("#")`, `xs.find(0)`, `"hello".filter("l") == "ll"`, and on a dict `d.filter([k, v])` compares the pair). *Why: counting and finding a given value is the common case, and `{$ == v}` is noise there.*
 
-**Lifting.** A builtin whose entry ends with "Maps over lists." is lifted: when its first argument is a list, it is applied to every element (recursively through nested lists) with the other arguments unchanged, and the results form a list of the same shape. `["1", ["2", "3"]].num == [1, [2, 3]]`, `[" a ", "b "].trim == ["a", "b"]`, `[].abs == []`. Only lists lift (not sets, ranges or dicts), and only the first parameter. A signature shows the scalar form; an error inside a lifted call points at the call and shows the offending element. *Why: parsing input is mostly a per-line, per-block map; `$$.lines.num` replaces `$$.lines.map(.num)`.* `sub` is not lifted, since a list argument means a list of elements to replace; *Why: `$$.replace(a, b).lines` replaces in the whole input before splitting, and `.map(.replace(a, b))` covers per-element use.*
+**Lifting.** A builtin whose entry ends with "Maps over lists." is lifted: when its first argument is a list, it is applied to every element (recursively through nested lists) with the other arguments unchanged, and the results form a list of the same shape. `["1", ["2", "3"]].num == [1, [2, 3]]`, `[" a ", "b "].trim == ["a", "b"]`, `[].abs == []`. Only lists lift (not sets, ranges or dicts), and only the first parameter. A signature shows the scalar form; an error inside a lifted call points at the call and shows the offending element. *Why: parsing input is mostly a per-line, per-block map; `$$.lines.num` replaces `$$.lines.map(.num)`.* `sub` is not lifted, since a list argument means a list of elements to replace. *Why: `$$.sub(a, b).lines` replaces in the whole input before splitting, and `.map(.sub(a, b))` covers per-element use.*
 
 The list below is generated from the registry in `src/builtins` (`just docs`), which is also what the editor extension shows.
 

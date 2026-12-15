@@ -36,7 +36,7 @@ run file input:
 bless:
     $env:FOX_BLESS = '1'; cargo test --test cases
 
-# Regenerate the builtin docs from the registry: editors/vscode/fox-docs.json, the docs/spec.md section and the site/reference.html list.
+# Regenerate the builtin docs from the registry: editors/vscode/fox-docs.json, the docs/spec.md section, the site/reference.html list and site/llms*.txt.
 docs:
     $env:FOX_BLESS = '1'; cargo test -q builtins::docs
 

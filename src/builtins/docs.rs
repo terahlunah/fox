@@ -1,6 +1,7 @@
 //! Editor documentation generated from the registry: `fox builtins --json` feeds the VS Code
 //! extension, and the same data renders the builtin list in `docs/spec.md` and the static entry
-//! list of `site/reference.html`. The generated files are checked by tests; `just docs` rewrites them.
+//! list of `site/reference.html`, plus `site/llms.txt` and `site/llms-full.txt` for agents. The
+//! generated files are checked by tests; `just docs` rewrites them.
 
 use std::fmt::Write as _;
 
@@ -429,6 +430,39 @@ const SUM_BEGIN: &str = "<!-- summary:begin -->";
 #[cfg(test)]
 const SUM_END: &str = "<!-- summary:end -->";
 
+/// `site/llms.txt`: the llmstxt.org index of the site, for agents.
+#[cfg(test)]
+fn llms_txt() -> String {
+    "# Fox
+
+> Fox is a small, dynamically typed, interpreted language for solving programming problems such as Advent of Code. A script reads one input string and prints results. This site has a language tour, a searchable reference of keywords, operators, syntax and builtins, and the complete reference as one Markdown file.
+
+## Docs
+
+- [Language tour](index.html): runnable examples with their output
+- [Reference](reference.html): every keyword, operator, syntax form and builtin, with signature and example
+- [Full language reference](llms-full.txt): the spec and every reference entry as one Markdown file
+- [Registry as JSON](fox-docs.json): the same entries, machine-readable
+"
+    .to_string()
+}
+
+/// `site/llms-full.txt`: the spec (which embeds the builtins) plus the keyword, operator and
+/// syntax entries, which the spec does not list, as one Markdown file.
+#[cfg(test)]
+fn llms_full(spec: &str) -> String {
+    let mut out = spec.trim_end().to_string();
+    out.push_str("\n\n## Keywords, operators and syntax\n");
+    for kind in [Kind::Keywords, Kind::Operators, Kind::Syntax] {
+        let _ = write!(out, "\n### {}\n\n", kind.name());
+        for n in NOTES.iter().filter(|n| n.kind.name() == kind.name()) {
+            let _ = writeln!(out, "- `{}`: {}", n.token, n.doc);
+            let _ = writeln!(out, "  Example: `{}`", n.example);
+        }
+    }
+    out
+}
+
 /// Anchor id of a group's heading on the reference page.
 #[cfg(test)]
 fn group_id(group: &str) -> String {
@@ -469,7 +503,7 @@ fn summary_html() -> String {
     }
     out.push_str("</nav>\n");
     out.push_str(
-        "<p class=\"count\">Machine-readable: <a href=\"fox-docs.json\">fox-docs.json</a></p>\n",
+        "<p class=\"count\">Machine-readable: <a href=\"fox-docs.json\">fox-docs.json</a>, <a href=\"llms.txt\">llms.txt</a></p>\n",
     );
     out.push_str(SUM_END);
     out
@@ -849,6 +883,12 @@ mod tests {
         let page = splice(&page, SUM_BEGIN, SUM_END, summary_html());
         let want = splice(&page, REF_BEGIN, REF_END, reference_html());
         check_generated("site/reference.html", &want);
+    }
+
+    #[test]
+    fn llms_files_are_current() {
+        check_generated("site/llms.txt", &llms_txt());
+        check_generated("site/llms-full.txt", &llms_full(&read_lf("docs/spec.md")));
     }
 
     #[test]

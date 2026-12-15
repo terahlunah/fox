@@ -1,0 +1,10 @@
+# Fox
+
+> Fox is a small, dynamically typed, interpreted language for solving programming problems such as Advent of Code. A script reads one input string and prints results. This site has a language tour, a searchable reference of keywords, operators, syntax and builtins, and the complete reference as one Markdown file.
+
+## Docs
+
+- [Language tour](index.html): runnable examples with their output
+- [Reference](reference.html): every keyword, operator, syntax form and builtin, with signature and example
+- [Full language reference](llms-full.txt): the spec and every reference entry as one Markdown file
+- [Registry as JSON](fox-docs.json): the same entries, machine-readable

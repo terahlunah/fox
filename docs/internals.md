@@ -1,6 +1,6 @@
 # Interpreter internals
 
-Pipeline: `lexer.rs` (source to tokens) -> `parser.rs` (tokens to `ast.rs`) -> `eval.rs` (tree walk).
+Pipeline: `lexer.rs` (source to tokens) -> `parser.rs` (tokens to `ast.rs`) -> `resolve.rs` (names to frame slots, run at the end of `parser::parse`) -> `eval.rs` (tree walk).
 `diag.rs` renders every error; `main.rs` wires it together and runs the interpreter on a
 thread with a 4 GiB (reserved, not committed) stack, since each Fox call nests several Rust frames.
 Fox calls deeper than 100 000 give a "recursion too deep" error instead of a crash.
@@ -32,19 +32,24 @@ with O(1) `len`, `in`, indexing and `rev` (a negative step).
 `ops.rs` holds operators and indexing. They return span-less errors (`OpErr`, `IndexErr`) that
 `eval.rs` turns into diagnostics with labels.
 
-## Scoping (`eval.rs`)
+## Scoping (`resolve.rs`, `eval.rs`)
 
 The parser interns every identifier into a `Name { id, text }` (`ast::Interner`), seeded with the builtin names in registry order, so ids below the builtin count index `Interp::builtins`. `Program::names` maps ids back to text for error messages.
 
-A function call runs in a `Frame`: one flat `Vec<(id, Value)>` with blocks as marks into it.
-Lookup is frame (innermost first), then `Interp::globals` (a `Vec<Option<Value>>` indexed by id), then builtins. Assignment rebinds a
-name found in the frame, else creates it in the current block. The script's outermost block is
-the global table itself, so top-level names are resolved at call time (recursion, later
-definitions). Inside a function a global is never written: assignment creates a frame local.
+`resolve.rs` annotates the tree in place; `eval` still walks it. Each function (a lambda, or the script) has one `Frame` of `Option<Value>` slots, `None` meaning unassigned. A scope (a lambda's root, a `for` pattern, a `{...}` block) owns a contiguous slot range for the names it declares directly (assignment targets, index-target names, parameters, captured names, loop patterns); `Block::scope` and `For::scope` are the ranges, cleared on every exit (including `break`, `continue` and errors) so a re-entered block starts unassigned. The script's outermost level is not a scope: its names are `Interp::globals` (a `Vec<Option<Value>>` indexed by id), which is how functions see top-level names at call time. Only the script's top-level blocks get slots (`Program::frame`).
 
-Creating a lambda copies the values of its `uses` that are currently frame locals into
-`Closure::captured`; a call starts its frame with those. Names that are globals or builtins are
-not captured.
+Scoping stays partly dynamic because a name may be assigned on some paths only. Every `Name`, pattern name and index target carries a `Var`: the slots of all scopes of its function that declare the name, innermost first. The rules (`eval.rs`):
+
+- Read: the first `Some` slot of the `Var`, else the global, else the builtin, else an unknown-name error (candidates are the `Some` slots, the globals and the builtins).
+- Assign: the first `Some` slot; else at the top level the global (when the `Var` is empty or the global exists); else the innermost slot (`Var[0]`). Inside a function a global is never written.
+- Declare (parameters, `for` patterns): `Var[0]` unconditionally.
+- `take_var` (compound assignment) moves the value out of the first `Some` slot, else out of the global at the top level, else clones the global; builtins are never taken. `var_slot` (index assignment) is the same, but copies a global into `Var[0]` inside a function.
+
+Creating a lambda copies values into `Closure::captured`: `LambdaDef::captures` pairs a callee root slot with the creator's `Var`, and the first `Some` source is copied (an unassigned name is not captured, so the callee reads the global). A name that is a parameter of the lambda is not captured. `uses` (every name the body or a nested lambda mentions) is what makes capture transitive: an outer lambda holds a name only so that an inner one can capture it from it. A call allocates the callee's frame (`LambdaDef::frame`) and fills the captured slots.
+
+Rule for evaluation shortcuts: inside an `eval` arm a fast path may only handle the case that cannot fail and falls back to the general path, which alone builds every diagnostic.
+
+Closure compilation (lowering the tree to Rust closures) was considered and deferred; the gate to revisit is `Interp::eval` self time above 35% and the loops/calls benchmarks above 1.5x CPython.
 
 `Func` is `User` (closure), `Builtin`, or `Memo`: the wrapped function plus a `RefCell` cache keyed by
 the argument list, living in the shared `Rc<Func>`. `Interp::call` checks the cache, calls through,

@@ -7,6 +7,7 @@ mod fmt;
 mod lexer;
 mod ops;
 mod parser;
+mod resolve;
 mod value;
 
 use std::{

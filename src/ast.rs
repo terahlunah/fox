@@ -1,6 +1,6 @@
 //! Syntax tree. Method calls and `a.{...}` are desugared to plain calls by the parser.
 
-use std::{collections::HashMap, fmt, rc::Rc};
+use std::{collections::HashMap, fmt, ops::Range, rc::Rc};
 
 use num_bigint::BigInt;
 
@@ -81,6 +81,17 @@ impl Interner {
     }
 }
 
+/// The frame slots that may hold a name at one occurrence, innermost scope first (`resolve.rs`).
+/// Empty: no slot can, so the name is a global (or builtin).
+#[derive(Debug, Default)]
+pub struct Var(pub Box<[u32]>);
+
+/// The slots of one call frame (or of the script's own frame): the name each one holds.
+#[derive(Debug, Default)]
+pub struct FrameInfo {
+    pub slot_names: Rc<[u32]>,
+}
+
 #[derive(Debug)]
 pub struct Expr {
     pub kind: ExprKind,
@@ -91,6 +102,8 @@ pub struct Expr {
 pub struct Block {
     pub stmts: Vec<Expr>,
     pub span: Span,
+    /// The slots of the names this block declares itself, cleared when it is left.
+    pub scope: Range<u32>,
 }
 
 #[derive(Debug)]
@@ -166,7 +179,7 @@ impl BinOp {
 
 #[derive(Debug)]
 pub enum Pattern {
-    Name(Name, Span),
+    Name(Name, Var, Span),
     Wild(Span),
     List(Vec<Pattern>, Span),
 }
@@ -174,7 +187,7 @@ pub enum Pattern {
 impl Pattern {
     pub fn span(&self) -> Span {
         match self {
-            Pattern::Name(_, s) | Pattern::Wild(s) | Pattern::List(_, s) => *s,
+            Pattern::Name(_, _, s) | Pattern::Wild(s) | Pattern::List(_, s) => *s,
         }
     }
 }
@@ -182,7 +195,7 @@ impl Pattern {
 impl fmt::Display for Pattern {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Pattern::Name(n, _) => write!(f, "{n}"),
+            Pattern::Name(n, ..) => write!(f, "{n}"),
             Pattern::Wild(_) => write!(f, "_"),
             Pattern::List(ps, _) => {
                 write!(f, "[")?;
@@ -204,6 +217,7 @@ pub enum Target {
     /// `name[i][j] = v`
     Index {
         name: Name,
+        var: Var,
         name_span: Span,
         indices: Vec<Expr>,
     },
@@ -219,6 +233,10 @@ pub struct LambdaDef {
     pub name: Option<Name>,
     /// Every name the body mentions (nested lambdas included): the capture candidates.
     pub uses: Vec<Name>,
+    /// The slots of a call's frame.
+    pub frame: FrameInfo,
+    /// Captured names: the callee slot, and the creator's slots to copy it from.
+    pub captures: Vec<(u32, Var)>,
     pub span: Span,
 }
 
@@ -231,7 +249,7 @@ pub enum ExprKind {
     Big(Rc<BigInt>),
     Float(f64),
     Str(Vec<StrPiece>),
-    Name(Name),
+    Name(Name, Var),
     /// `$$`
     Input,
     List(Vec<Expr>),
@@ -277,6 +295,8 @@ pub enum ExprKind {
         pat: Pattern,
         iter: Box<Expr>,
         body: Block,
+        /// The slots of the loop pattern's names, cleared after each iteration.
+        scope: Range<u32>,
     },
     Break,
     Continue,
@@ -298,4 +318,6 @@ pub struct Program {
     pub stmts: Vec<Expr>,
     /// Every name in the script and the builtins, indexed by `Name::id`.
     pub names: Rc<[Name]>,
+    /// The slots of the top-level blocks; top-level names themselves are globals.
+    pub frame: FrameInfo,
 }

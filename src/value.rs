@@ -112,7 +112,8 @@ impl Hash for MemoKey {
 
 pub struct Closure {
     pub def: Rc<LambdaDef>,
-    /// Locals of the creating function that the body mentions, copied at creation.
+    /// Locals of the creating function that the body mentions, copied at creation, with the
+    /// callee slot each fills.
     pub captured: Vec<(u32, Value)>,
 }
 

@@ -1,10 +1,10 @@
 //! Tree-walking evaluator.
 //!
-//! Scoping: a function call gets a `Frame` holding its captured locals, parameters and block
-//! locals in one flat vector (blocks are marks into it). The script's outermost block lives in
-//! `Interp::globals` instead, which is how functions see top-level names at call time.
+//! Scoping: a function call gets a `Frame` of slots, one per name a scope of that function
+//! declares (`resolve.rs`). The script's outermost block lives in `Interp::globals` instead,
+//! which is how functions see top-level names at call time.
 
-use std::{io::Write, rc::Rc};
+use std::{io::Write, ops::Range, rc::Rc};
 
 use crate::{
     ast::*,
@@ -32,37 +32,34 @@ impl From<Diag> for Flow {
 pub type R<T = Value> = Result<T, Flow>;
 
 pub struct Frame {
-    /// Bindings keyed by `Name::id`.
-    vars: Vec<(u32, Value)>,
-    marks: Vec<usize>,
-    /// The script's own frame: its outermost block is `Interp::globals`.
+    /// The slots of `FrameInfo`; `None` is unassigned.
+    slots: Vec<Option<Value>>,
+    /// The name id held by each slot, for error messages.
+    names: Rc<[u32]>,
+    /// The script's own frame: names outside its blocks are `Interp::globals`.
     main: bool,
 }
 
 impl Frame {
-    fn new(main: bool, cap: usize) -> Frame {
+    fn new(info: &FrameInfo, main: bool) -> Frame {
         Frame {
-            vars: Vec::with_capacity(cap),
-            marks: Vec::new(),
+            slots: vec![None; info.slot_names.len()],
+            names: info.slot_names.clone(),
             main,
         }
     }
 
-    pub fn main() -> Frame {
-        Frame::new(true, 0)
+    /// Unassigns the slots of a scope that is being left.
+    fn clear(&mut self, scope: &Range<u32>) {
+        self.slots[scope.start as usize..scope.end as usize].fill(None);
     }
 
-    fn find(&self, n: &Name) -> Option<usize> {
-        self.vars.iter().rposition(|(k, _)| *k == n.id)
-    }
-
-    fn enter(&mut self) {
-        self.marks.push(self.vars.len());
-    }
-
-    fn leave(&mut self) {
-        let m = self.marks.pop().unwrap();
-        self.vars.truncate(m);
+    /// The first slot of `var` that holds a value.
+    fn find(&self, var: &Var) -> Option<usize> {
+        var.0
+            .iter()
+            .map(|&s| s as usize)
+            .find(|&s| self.slots[s].is_some())
     }
 }
 
@@ -118,7 +115,7 @@ impl Interp {
     pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
         self.names = prog.names.clone();
         self.globals.resize(self.names.len(), None);
-        let mut f = Frame::main();
+        let mut f = Frame::new(&prog.frame, true);
         for s in &prog.stmts {
             match self.eval(s, &mut f) {
                 Ok(_) => {}
@@ -182,9 +179,9 @@ impl Interp {
 
     // ---- names ----
 
-    fn lookup(&self, n: &Name, span: Span, f: &Frame) -> R {
-        if let Some(i) = f.find(n) {
-            return Ok(f.vars[i].1.clone());
+    fn lookup(&self, n: &Name, var: &Var, span: Span, f: &Frame) -> R {
+        if let Some(i) = f.find(var) {
+            return Ok(f.slots[i].clone().unwrap());
         }
         if let Some(v) = &self.globals[n.id as usize] {
             return Ok(v.clone());
@@ -197,9 +194,11 @@ impl Interp {
 
     fn unknown_name(&self, n: &str, span: Span, f: &Frame) -> Diag {
         let cands = f
-            .vars
+            .slots
             .iter()
-            .map(|(k, _)| &*self.names[*k as usize])
+            .zip(f.names.iter())
+            .filter(|(v, _)| v.is_some())
+            .map(|(_, k)| &*self.names[*k as usize])
             .chain(
                 self.globals
                     .iter()
@@ -217,20 +216,22 @@ impl Interp {
     }
 
     /// Binds `n` following the scoping rules: rebind a visible name, else create one.
-    fn assign_name(&mut self, f: &mut Frame, n: &Name, v: Value) {
-        if let Some(i) = f.find(n) {
-            f.vars[i].1 = v;
-        } else if f.main && (f.marks.is_empty() || self.globals[n.id as usize].is_some()) {
+    fn assign_name(&mut self, f: &mut Frame, n: &Name, var: &Var, v: Value) {
+        if let Some(i) = f.find(var) {
+            f.slots[i] = Some(v);
+        } else if f.main && (var.0.is_empty() || self.globals[n.id as usize].is_some()) {
             self.globals[n.id as usize] = Some(v);
         } else {
-            f.vars.push((n.id, v));
+            f.slots[var.0[0] as usize] = Some(v);
         }
     }
 
     /// Moves a variable's value out (leaving nil) so in-place updates see a unique `Rc`.
-    fn take_var(&mut self, f: &mut Frame, n: &Name) -> Option<Value> {
-        if let Some(i) = f.find(n) {
-            return Some(std::mem::replace(&mut f.vars[i].1, Value::Nil));
+    fn take_var(&mut self, f: &mut Frame, n: &Name, var: &Var) -> Option<Value> {
+        if let Some(i) = f.find(var) {
+            return f.slots[i]
+                .as_mut()
+                .map(|v| std::mem::replace(v, Value::Nil));
         }
         if f.main {
             let v = self.globals[n.id as usize].as_mut()?;
@@ -240,16 +241,18 @@ impl Interp {
     }
 
     /// Mutable slot of a variable; in a function, a global is first copied into a local.
-    fn var_slot<'a>(&'a mut self, f: &'a mut Frame, n: &Name) -> Option<&'a mut Value> {
-        if let Some(i) = f.find(n) {
-            return Some(&mut f.vars[i].1);
-        }
-        if f.main {
-            return self.globals[n.id as usize].as_mut();
-        }
-        let v = self.globals[n.id as usize].clone()?;
-        f.vars.push((n.id, v));
-        f.vars.last_mut().map(|(_, v)| v)
+    fn var_slot<'a>(&'a mut self, f: &'a mut Frame, n: &Name, var: &Var) -> Option<&'a mut Value> {
+        let i = match f.find(var) {
+            Some(i) => i,
+            None if f.main => return self.globals[n.id as usize].as_mut(),
+            None => {
+                let v = self.globals[n.id as usize].clone()?;
+                let i = var.0[0] as usize;
+                f.slots[i] = Some(v);
+                i
+            }
+        };
+        f.slots[i].as_mut()
     }
 
     // ---- expressions ----
@@ -262,7 +265,7 @@ impl Interp {
             ExprKind::Big(n) => Ok(Value::Big(n.clone())),
             ExprKind::Float(n) => Ok(Value::Float(*n)),
             ExprKind::Str(pieces) => self.eval_str(pieces, f),
-            ExprKind::Name(n) => self.lookup(n, e.span, f),
+            ExprKind::Name(n, var) => self.lookup(n, var, e.span, f),
             ExprKind::Input => Ok(self.input.clone()),
             ExprKind::List(items) => {
                 let mut out = Vec::with_capacity(items.len());
@@ -306,9 +309,11 @@ impl Interp {
             }
             ExprKind::Lambda(def) => {
                 let captured = def
-                    .uses
+                    .captures
                     .iter()
-                    .filter_map(|n| f.find(n).map(|i| (n.id, f.vars[i].1.clone())))
+                    .filter_map(|(dest, src)| {
+                        f.find(src).map(|i| (*dest, f.slots[i].clone().unwrap()))
+                    })
                     .collect();
                 Ok(Value::Func(Rc::new(Func::User(Closure {
                     def: def.clone(),
@@ -335,7 +340,12 @@ impl Interp {
                 }
                 Ok(Value::Nil)
             }
-            ExprKind::For { pat, iter, body } => self.eval_for(pat, iter, body, f),
+            ExprKind::For {
+                pat,
+                iter,
+                body,
+                scope,
+            } => self.eval_for(pat, iter, body, scope, f),
             ExprKind::Break => Err(Flow::Break),
             ExprKind::Continue => Err(Flow::Continue),
             ExprKind::Print(x) => {
@@ -359,18 +369,17 @@ impl Interp {
     }
 
     fn eval_block(&mut self, b: &Block, f: &mut Frame) -> R {
-        f.enter();
         let mut last = Value::Nil;
         for s in &b.stmts {
             match self.eval(s, f) {
                 Ok(v) => last = v,
                 Err(e) => {
-                    f.leave();
+                    f.clear(&b.scope);
                     return Err(e);
                 }
             }
         }
-        f.leave();
+        f.clear(&b.scope);
         Ok(last)
     }
 
@@ -494,7 +503,14 @@ impl Interp {
         })))
     }
 
-    fn eval_for(&mut self, pat: &Pattern, iter: &Expr, body: &Block, f: &mut Frame) -> R {
+    fn eval_for(
+        &mut self,
+        pat: &Pattern,
+        iter: &Expr,
+        body: &Block,
+        scope: &Range<u32>,
+        f: &mut Frame,
+    ) -> R {
         let it = self.eval(iter, f)?;
         let Some(items) = it.iter() else {
             return Err(Diag::new(format!("cannot iterate over {}", it.type_name()), iter.span)
@@ -503,11 +519,10 @@ impl Interp {
                 .into());
         };
         for item in items {
-            f.enter();
             let r = self
                 .bind(pat, item, f, false)
                 .and_then(|_| self.eval_block(body, f));
-            f.leave();
+            f.clear(scope);
             match r {
                 Ok(_) | Err(Flow::Continue) => {}
                 Err(Flow::Break) => break,
@@ -520,11 +535,11 @@ impl Interp {
     /// Matches `v` against a pattern; `assign` rebinds visible names, otherwise names are declared.
     fn bind(&mut self, p: &Pattern, v: Value, f: &mut Frame, assign: bool) -> R<()> {
         match p {
-            Pattern::Name(n, _) => {
+            Pattern::Name(n, var, _) => {
                 if assign {
-                    self.assign_name(f, n, v);
+                    self.assign_name(f, n, var, v);
                 } else {
-                    f.vars.push((n.id, v));
+                    f.slots[var.0[0] as usize] = Some(v);
                 }
                 Ok(())
             }
@@ -637,9 +652,9 @@ impl Interp {
     ) -> R {
         let mut shown = Value::Nil;
         match (target, op) {
-            (Target::Pattern(Pattern::Name(n, _)), Some(op)) => {
+            (Target::Pattern(Pattern::Name(n, var, _)), Some(op)) => {
                 let rhs = self.eval(value, f)?;
-                let Some(cur) = self.take_var(f, n) else {
+                let Some(cur) = self.take_var(f, n, var) else {
                     return Err(self.unknown_name(n, e.span, f).into());
                 };
                 let new = ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
@@ -648,7 +663,7 @@ impl Interp {
                 if want {
                     shown = new.clone();
                 }
-                self.assign_name(f, n, new);
+                self.assign_name(f, n, var, new);
             }
             (Target::Pattern(p), _) => {
                 let v = self.eval(value, f)?;
@@ -660,6 +675,7 @@ impl Interp {
             (
                 Target::Index {
                     name,
+                    var,
                     name_span,
                     indices,
                 },
@@ -673,7 +689,7 @@ impl Interp {
                 let new = match op {
                     None => rhs,
                     Some(op) => {
-                        let mut cur = self.lookup(name, *name_span, f)?;
+                        let mut cur = self.lookup(name, var, *name_span, f)?;
                         for (n, i) in idxs.iter().enumerate() {
                             let next = ops::index(&cur, i).map_err(|er| {
                                 index_diag(er, &cur, i, *name_span, indices[n].span)
@@ -682,7 +698,7 @@ impl Interp {
                         }
                         // Drop the container's reference to the element so `cur` is
                         // unique and `d[k] |= [x]` extends it in place instead of copying.
-                        if let Some(slot) = self.var_slot(f, name) {
+                        if let Some(slot) = self.var_slot(f, name, var) {
                             let _ = ops::assign_index(slot, &idxs, Value::Nil);
                         }
                         ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
@@ -690,7 +706,7 @@ impl Interp {
                         })?
                     }
                 };
-                let Some(slot) = self.var_slot(f, name) else {
+                let Some(slot) = self.var_slot(f, name, var) else {
                     return Err(self.unknown_name(name, *name_span, f).into());
                 };
                 if want {
@@ -729,7 +745,7 @@ impl Interp {
             vals.push(self.eval(a, f)?);
         }
         let name = match &callee.kind {
-            ExprKind::Name(n) => Some(&**n),
+            ExprKind::Name(n, _) => Some(&**n),
             _ => None,
         };
         let info = CallInfo {
@@ -840,8 +856,10 @@ impl Interp {
             .hint("check that the recursion reaches a base case; loops avoid the depth limit")
             .into());
         }
-        let mut fr = Frame::new(false, c.captured.len() + args.len() + 4);
-        fr.vars.extend(c.captured.iter().cloned());
+        let mut fr = Frame::new(&def.frame, false);
+        for (dest, v) in &c.captured {
+            fr.slots[*dest as usize] = Some(v.clone());
+        }
         self.depth += 1;
         let r = self.run_body(def, args, &mut fr, info.via);
         self.depth -= 1;

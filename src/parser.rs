@@ -9,6 +9,7 @@ use crate::{
     ast::*,
     diag::{Diag, Span, line_col},
     lexer::{StrPart, Tok, Token},
+    resolve,
 };
 
 type PResult<T> = Result<T, Diag>;
@@ -36,11 +37,13 @@ pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
         names: Interner::default(),
         errors: Vec::new(),
     };
-    let stmts = p.stmts(true);
+    let mut stmts = p.stmts(true);
     if p.errors.is_empty() {
+        let frame = resolve::resolve(&mut stmts);
         Ok(Program {
             stmts,
             names: p.names.into_names(),
+            frame,
         })
     } else {
         Err(p.errors)
@@ -382,6 +385,7 @@ impl Parser<'_> {
                         pat,
                         iter: Box::new(iter),
                         body,
+                        scope: 0..0,
                     },
                     span,
                 ))
@@ -463,7 +467,7 @@ impl Parser<'_> {
                 self.skip_newlines();
                 let target = self.target(e, op.is_some(), op_span)?;
                 let mut value = self.expr()?;
-                if let (Target::Pattern(Pattern::Name(n, _)), ExprKind::Lambda(def)) =
+                if let (Target::Pattern(Pattern::Name(n, ..)), ExprKind::Lambda(def)) =
                     (&target, &mut value.kind)
                     && let Some(d) = Rc::get_mut(def)
                 {
@@ -493,14 +497,14 @@ impl Parser<'_> {
     fn target(&mut self, e: Expr, compound: bool, op_span: Span) -> PResult<Target> {
         let span = e.span;
         match e.kind {
-            ExprKind::Name(n) => {
+            ExprKind::Name(n, _) => {
                 if n.starts_with('$') {
                     return Err(Diag::new("cannot assign to an implicit parameter", span));
                 }
                 Ok(Target::Pattern(if &*n == "_" {
                     Pattern::Wild(span)
                 } else {
-                    Pattern::Name(n, span)
+                    Pattern::Name(n, Var::default(), span)
                 }))
             }
             ExprKind::List(_) => {
@@ -522,10 +526,11 @@ impl Parser<'_> {
                             indices.push(*index);
                             cur = *base;
                         }
-                        ExprKind::Name(name) => {
+                        ExprKind::Name(name, _) => {
                             indices.reverse();
                             return Ok(Target::Index {
                                 name,
+                                var: Var::default(),
                                 name_span: cur.span,
                                 indices,
                             });
@@ -546,10 +551,10 @@ impl Parser<'_> {
     fn pattern_from_expr(&mut self, e: Expr) -> PResult<Pattern> {
         let span = e.span;
         match e.kind {
-            ExprKind::Name(n) if !n.starts_with('$') => Ok(if &*n == "_" {
+            ExprKind::Name(n, _) if !n.starts_with('$') => Ok(if &*n == "_" {
                 Pattern::Wild(span)
             } else {
-                Pattern::Name(n, span)
+                Pattern::Name(n, Var::default(), span)
             }),
             ExprKind::List(items) => Ok(Pattern::List(
                 items
@@ -574,7 +579,7 @@ impl Parser<'_> {
                 Ok(if n == "_" {
                     Pattern::Wild(sp)
                 } else {
-                    Pattern::Name(self.intern(&n), sp)
+                    Pattern::Name(self.intern(&n), Var::default(), sp)
                 })
             }
             Tok::LBracket => {
@@ -793,7 +798,7 @@ impl Parser<'_> {
     fn name_expr(&mut self, s: &str, span: Span) -> Expr {
         let n = self.intern(s);
         self.record_use(&n);
-        mk(ExprKind::Name(n), span)
+        mk(ExprKind::Name(n, Var::default()), span)
     }
 
     fn primary(&mut self) -> PResult<Expr> {
@@ -838,7 +843,7 @@ impl Parser<'_> {
                     Some(f) => {
                         f.max_param = f.max_param.max(n);
                         let n = self.intern(&format!("${n}"));
-                        Ok(mk(ExprKind::Name(n), sp))
+                        Ok(mk(ExprKind::Name(n, Var::default()), sp))
                     }
                 }
             }
@@ -1121,9 +1126,15 @@ impl Parser<'_> {
         let def = LambdaDef {
             params,
             required,
-            body: Block { stmts, span },
+            body: Block {
+                stmts,
+                span,
+                scope: 0..0,
+            },
             name: None,
             uses: frame.uses,
+            frame: FrameInfo::default(),
+            captures: Vec::new(),
             span,
         };
         mk(ExprKind::Lambda(Rc::new(def)), span)
@@ -1131,7 +1142,7 @@ impl Parser<'_> {
 
     fn implicit_params(&mut self, n: u32, span: Span) -> Vec<Pattern> {
         (1..=n)
-            .map(|i| Pattern::Name(self.intern(&format!("${i}")), span))
+            .map(|i| Pattern::Name(self.intern(&format!("${i}")), Var::default(), span))
             .collect()
     }
 
@@ -1223,7 +1234,7 @@ impl Parser<'_> {
 
     fn dot_lambda_body(&mut self, dot_idx: usize, dot_span: Span) -> PResult<(Expr, Span)> {
         let arg = self.intern("$1");
-        let mut left = mk(ExprKind::Name(arg), dot_span);
+        let mut left = mk(ExprKind::Name(arg, Var::default()), dot_span);
         let after = self.toks.get(dot_idx + 1).map(|t| t.kind.clone());
         match after {
             Some(Tok::Ident(_) | Tok::LBrace) => self.pos = dot_idx,
@@ -1248,7 +1259,7 @@ impl Parser<'_> {
             let op_span = self.next().span;
             self.frames.last_mut().unwrap().max_param = 2;
             let n2 = self.intern("$2");
-            let rhs = mk(ExprKind::Name(n2), op_span);
+            let rhs = mk(ExprKind::Name(n2, Var::default()), op_span);
             let span = dot_span.to(op_span);
             left = mk(
                 ExprKind::Binary {
@@ -1331,6 +1342,7 @@ impl Parser<'_> {
         Ok(Block {
             stmts,
             span: open.to(close),
+            scope: 0..0,
         })
     }
 }

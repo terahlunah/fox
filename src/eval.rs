@@ -554,8 +554,8 @@ impl Interp {
                 Ok(())
             }
             Pattern::Wild(_) => Ok(()),
-            Pattern::List(ps, span) => match &v {
-                Value::List(l) if l.len() == ps.len() => {
+            Pattern::List(ps, span) => match v.as_list() {
+                Some(l) if l.len() == ps.len() => {
                     for (p, x) in ps.iter().zip(l.iter()) {
                         self.bind(p, x.clone(), f, assign)?;
                     }
@@ -817,9 +817,8 @@ impl Interp {
     /// message shows the offending element.
     fn call_builtin(&mut self, b: &Builtin, args: Vec<Value>, argc: usize, info: &CallInfo) -> R {
         if b.lift
-            && let Value::List(xs) = &args[0]
+            && let Some(xs) = args[0].as_list()
         {
-            let xs = xs.clone();
             let mut out = Vec::with_capacity(xs.len());
             for x in xs.iter() {
                 let mut a = Vec::with_capacity(args.len());
@@ -845,8 +844,11 @@ impl Interp {
         if args.len() < required || args.len() > max {
             // One list for several parameters: spread it, so pairs flow into `{k, v: ...}`.
             let spread = match args.as_slice() {
-                [Value::List(l)] if required >= 2 && (required..=max).contains(&l.len()) => {
-                    Some(l.to_vec())
+                [l] if required >= 2
+                    && l.as_list()
+                        .is_some_and(|l| (required..=max).contains(&l.len())) =>
+                {
+                    Some(l.as_list().unwrap().to_vec())
                 }
                 _ => None,
             };
@@ -916,7 +918,8 @@ impl Interp {
         )
         .primary_text(format!("called with {}", args.len()))
         .hint(format!("parameters: ({})", params.join(", ")));
-        if let [Value::List(l)] = args
+        if let [l] = args
+            && let Some(l) = l.as_list()
             && required >= 2
         {
             d = d.hint(format!(

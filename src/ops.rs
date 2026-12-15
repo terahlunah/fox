@@ -28,7 +28,7 @@ const MAX_POW_BITS: u64 = 1 << 25;
 fn types(op: BinOp, a: &Value, b: &Value) -> OpErr {
     use Value::*;
     let hint = match (op, a, b) {
-        (BinOp::Add, List(_), Str(_)) | (BinOp::Add, Str(_), List(_)) => {
+        (BinOp::Add, l, Str(_)) | (BinOp::Add, Str(_), l) if l.is_list() => {
             Some("`|` concatenates; `+` is element-wise on lists")
         }
         (BinOp::Add, Str(_), Str(_)) => Some("`|` concatenates strings"),
@@ -38,7 +38,7 @@ fn types(op: BinOp, a: &Value, b: &Value) -> OpErr {
         (BinOp::Sub | BinOp::Add, Set(_), Set(_)) => {
             Some("sets use `|` (union), `&`, `^` and `-` (difference)")
         }
-        (BinOp::BitOr, List(_), _) | (BinOp::BitOr, _, List(_)) => {
+        (BinOp::BitOr, l, _) | (BinOp::BitOr, _, l) if l.is_list() => {
             Some("`|` concatenates two lists; wrap a single item as `[x]`")
         }
         (BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge, ..) => {
@@ -118,35 +118,114 @@ fn arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
             })?;
             Ok(Value::str(s.repeat(n)))
         }
-        (List(x), List(y)) => {
-            if x.len() != y.len() {
-                return Err(OpErr::Other(
-                    format!("lists have different lengths ({} and {})", x.len(), y.len()),
-                    Some("element-wise operators need equal lengths".into()),
-                ));
+        (Point2(x), Point2(y)) => {
+            if let Some(p) = point_arith(op, x, y) {
+                return Ok(p);
             }
-            let out = x
-                .iter()
-                .zip(y.iter())
-                .map(|(p, q)| arith(op, p, q))
-                .collect::<Result<_, _>>()?;
-            Ok(Value::list(out))
+            list_arith(op, a, b)
         }
-        (List(x), Int(_) | Big(_) | Float(_)) => Ok(Value::list(
-            x.iter()
-                .map(|p| arith(op, p, b))
-                .collect::<Result<_, _>>()?,
-        )),
-        (Int(_) | Big(_) | Float(_), List(y)) => Ok(Value::list(
-            y.iter()
-                .map(|q| arith(op, a, q))
-                .collect::<Result<_, _>>()?,
-        )),
+        (Point3(x), Point3(y)) => {
+            if let Some(p) = point_arith(op, x, y) {
+                return Ok(p);
+            }
+            list_arith(op, a, b)
+        }
+        (Point2(x), Int(n)) | (Int(n), Point2(x)) if scalar_ok(op, a, b) => {
+            match point_scalar(op, x, *n, matches!(a, Int(_))) {
+                Some(p) => Ok(p),
+                None => scalar_arith(op, a, b),
+            }
+        }
+        (Point3(x), Int(n)) | (Int(n), Point3(x)) if scalar_ok(op, a, b) => {
+            match point_scalar(op, x, *n, matches!(a, Int(_))) {
+                Some(p) => Ok(p),
+                None => scalar_arith(op, a, b),
+            }
+        }
+        (l, m) if l.is_list() && m.is_list() => list_arith(op, a, b),
+        (l, Int(_) | Big(_) | Float(_)) | (Int(_) | Big(_) | Float(_), l) if l.is_list() => {
+            scalar_arith(op, a, b)
+        }
         (Set(x), Set(y)) if op == BinOp::Sub => Ok(Set(Rc::new(
             x.iter().filter(|v| !y.contains(*v)).cloned().collect(),
         ))),
         _ => Err(types(op, a, b)),
     }
+}
+
+/// Element-wise `+ - *` on equal-length points; `None` when a result leaves i32 or the
+/// operator is another one, so the general path decides (big integers, errors).
+fn point_arith<const N: usize>(op: BinOp, x: &[i32; N], y: &[i32; N]) -> Option<Value> {
+    let f = match op {
+        BinOp::Add => i32::checked_add,
+        BinOp::Sub => i32::checked_sub,
+        BinOp::Mul => i32::checked_mul,
+        _ => return None,
+    };
+    let mut out = [0; N];
+    for i in 0..N {
+        out[i] = f(x[i], y[i])?;
+    }
+    Some(Value::from_coords(&out))
+}
+
+fn scalar_ok(op: BinOp, _a: &Value, _b: &Value) -> bool {
+    matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul)
+}
+
+/// Point op scalar (or scalar op point when `scalar_left`), on i32 coordinates.
+fn point_scalar<const N: usize>(
+    op: BinOp,
+    x: &[i32; N],
+    n: i64,
+    scalar_left: bool,
+) -> Option<Value> {
+    let n = i32::try_from(n).ok()?;
+    let f = match op {
+        BinOp::Add => i32::checked_add,
+        BinOp::Sub => i32::checked_sub,
+        _ => i32::checked_mul,
+    };
+    let mut out = [0; N];
+    for i in 0..N {
+        out[i] = if scalar_left {
+            f(n, x[i])?
+        } else {
+            f(x[i], n)?
+        };
+    }
+    Some(Value::from_coords(&out))
+}
+
+fn list_arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
+    let (x, y) = (a.as_list().unwrap(), b.as_list().unwrap());
+    if x.len() != y.len() {
+        return Err(OpErr::Other(
+            format!("lists have different lengths ({} and {})", x.len(), y.len()),
+            Some("element-wise operators need equal lengths".into()),
+        ));
+    }
+    let out = x
+        .iter()
+        .zip(y.iter())
+        .map(|(p, q)| arith(op, p, q))
+        .collect::<Result<_, _>>()?;
+    Ok(Value::list(out))
+}
+
+/// List op scalar or scalar op list, one of the two being a list in either representation.
+fn scalar_arith(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
+    Ok(Value::list(match (a.as_list(), b.as_list()) {
+        (Some(x), _) => x
+            .iter()
+            .map(|p| arith(op, p, b))
+            .collect::<Result<_, _>>()?,
+        (_, Some(y)) => y
+            .iter()
+            .map(|q| arith(op, a, q))
+            .collect::<Result<_, _>>()?,
+        _ => unreachable!("caller matched a list"),
+    }))
 }
 
 /// The i64 fast path; an overflowing result is recomputed exactly on the slow path.
@@ -324,7 +403,8 @@ fn bitwise(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
                 _ => x ^ y,
             }))
         }
-        (BinOp::BitOr, List(x), List(y)) => {
+        (BinOp::BitOr, x, y) if x.is_list() && y.is_list() => {
+            let (x, y) = (x.as_list().unwrap(), y.as_list().unwrap());
             let mut v = Vec::with_capacity(x.len() + y.len());
             v.extend(x.iter().cloned());
             v.extend(y.iter().cloned());
@@ -372,9 +452,10 @@ fn bitwise(op: BinOp, a: &Value, b: &Value) -> Result<Value, OpErr> {
 pub fn binary_owned(op: BinOp, a: Value, b: &Value) -> Result<Value, (Value, OpErr)> {
     if op == BinOp::BitOr {
         match (a, b) {
-            (Value::List(mut l), Value::List(r)) => {
-                Rc::make_mut(&mut l).extend(r.iter().cloned());
-                return Ok(Value::List(l));
+            (mut a, b) if a.is_list() && b.is_list() => {
+                let r = b.as_list().unwrap();
+                a.make_list_mut().unwrap().extend(r.iter().cloned());
+                return Ok(a);
             }
             (Value::Set(mut s), Value::Set(r)) => {
                 Rc::make_mut(&mut s).extend(r.iter().cloned());
@@ -396,7 +477,7 @@ pub fn binary_owned(op: BinOp, a: Value, b: &Value) -> Result<Value, (Value, OpE
 pub fn contains(needle: &Value, hay: &Value) -> Result<bool, OpErr> {
     use Value::*;
     Ok(match (needle, hay) {
-        (_, List(l)) => l.iter().any(|v| v == needle),
+        (_, l) if l.is_list() => l.as_list().unwrap().iter().any(|v| v == needle),
         (_, Set(s)) => s.contains(needle),
         (_, Dict(d)) => d.map.contains_key(needle),
         (Int(n), Range(r)) => r.contains(*n),
@@ -423,7 +504,13 @@ pub fn negate(a: &Value) -> Result<Value, OpErr> {
             .map_or_else(|| Value::big(-BigInt::from(*n)), Value::Int)),
         Value::Big(b) => Ok(Value::big(-&**b)),
         Value::Float(f) => Ok(Value::Float(-f)),
-        Value::List(l) => Ok(Value::list(l.iter().map(negate).collect::<Result<_, _>>()?)),
+        l if l.is_list() => Ok(Value::list(
+            l.as_list()
+                .unwrap()
+                .iter()
+                .map(negate)
+                .collect::<Result<_, _>>()?,
+        )),
         _ => Err(OpErr::Types {
             ta: a.type_name(),
             tb: "",
@@ -497,7 +584,8 @@ fn slice_range(r: &RangeVal, idx: &RangeVal) -> Result<RangeVal, IndexErr> {
 
 pub fn index(base: &Value, idx: &Value) -> Result<Value, IndexErr> {
     match (base, idx) {
-        (Value::List(l), Value::Int(i)) => {
+        (l, Value::Int(i)) if l.is_list() => {
+            let l = l.as_list().unwrap();
             resolve_index(*i, l.len())
                 .map(|i| l[i].clone())
                 .ok_or(IndexErr::OutOfBounds {
@@ -505,7 +593,8 @@ pub fn index(base: &Value, idx: &Value) -> Result<Value, IndexErr> {
                     len: l.len(),
                 })
         }
-        (Value::List(l), Value::Range(r)) => {
+        (l, Value::Range(r)) if l.is_list() => {
+            let l = l.as_list().unwrap();
             let (a, b) = slice_bounds(r, l.len())?;
             Ok(Value::list(l[a..b].to_vec()))
         }
@@ -545,7 +634,8 @@ pub fn index(base: &Value, idx: &Value) -> Result<Value, IndexErr> {
                 })
         }
         (Value::Range(r), Value::Range(i)) => slice_range(r, i).map(|r| Value::Range(Rc::new(r))),
-        (Value::List(_) | Value::Str(_) | Value::Range(_), _) => Err(IndexErr::BadIndexType),
+        (l, _) if l.is_list() => Err(IndexErr::BadIndexType),
+        (Value::Str(_) | Value::Range(_), _) => Err(IndexErr::BadIndexType),
         _ => Err(IndexErr::NotIndexable),
     }
 }
@@ -554,7 +644,8 @@ pub fn index(base: &Value, idx: &Value) -> Result<Value, IndexErr> {
 /// created from the default.
 fn child_mut<'a>(slot: &'a mut Value, idx: &Value) -> Result<&'a mut Value, IndexErr> {
     match (slot, idx) {
-        (Value::List(l), Value::Int(i)) => {
+        (l, Value::Int(i)) if l.is_list() => {
+            let l = l.make_list_mut().unwrap();
             let len = l.len();
             let i = resolve_index(*i, len).ok_or(IndexErr::OutOfBounds {
                 index: match idx {
@@ -563,7 +654,7 @@ fn child_mut<'a>(slot: &'a mut Value, idx: &Value) -> Result<&'a mut Value, Inde
                 },
                 len,
             })?;
-            Ok(&mut Rc::make_mut(l)[i])
+            Ok(&mut l[i])
         }
         (Value::Dict(d), k) => {
             let d = Rc::make_mut(d);
@@ -573,7 +664,7 @@ fn child_mut<'a>(slot: &'a mut Value, idx: &Value) -> Result<&'a mut Value, Inde
             }
             Ok(d.map.get_mut(k).unwrap())
         }
-        (Value::List(_), _) => Err(IndexErr::BadIndexType),
+        (l, _) if l.is_list() => Err(IndexErr::BadIndexType),
         (Value::Str(_), _) => Err(IndexErr::Immutable),
         _ => Err(IndexErr::NotIndexable),
     }
@@ -589,18 +680,19 @@ pub fn assign_index(slot: &mut Value, idxs: &[Value], new: Value) -> Result<(), 
     let idx = &idxs[last];
     let fail = |e| (last, e);
     match (cur, idx) {
-        (Value::List(l), Value::Int(i)) => {
+        (l, Value::Int(i)) if l.is_list() => {
+            let l = l.make_list_mut().unwrap();
             let len = l.len();
             let at = resolve_index(*i, len)
                 .ok_or_else(|| fail(IndexErr::OutOfBounds { index: *i, len }))?;
-            Rc::make_mut(l)[at] = new;
+            l[at] = new;
             Ok(())
         }
         (Value::Dict(d), k) => {
             Rc::make_mut(d).map.insert(k.clone(), new);
             Ok(())
         }
-        (Value::List(_), _) => Err(fail(IndexErr::BadIndexType)),
+        (l, _) if l.is_list() => Err(fail(IndexErr::BadIndexType)),
         (Value::Str(_), _) => Err(fail(IndexErr::Immutable)),
         _ => Err(fail(IndexErr::NotIndexable)),
     }

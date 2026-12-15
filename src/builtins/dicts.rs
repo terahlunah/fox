@@ -61,9 +61,12 @@ fn vals(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 fn get(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     match (&a[0], &a[1]) {
         (Value::Dict(d), k) => Ok(d.map.get(k).cloned().unwrap_or(Value::Nil)),
-        (Value::List(l), Value::Int(i)) => Ok(resolve_index(*i, l.len())
-            .map(|i| l[i].clone())
-            .unwrap_or(Value::Nil)),
+        (l, Value::Int(i)) if l.is_list() => {
+            let l = l.as_list().unwrap();
+            Ok(resolve_index(*i, l.len())
+                .map(|i| l[i].clone())
+                .unwrap_or(Value::Nil))
+        }
         (Value::Str(s), Value::Int(i)) => Ok(resolve_index(*i, s.chars().count())
             .and_then(|i| s.chars().nth(i))
             .map(|ch| Value::str(ch.to_string()))

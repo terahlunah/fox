@@ -61,10 +61,32 @@ pub enum Value {
     Float(f64),
     Str(Rc<str>),
     List(Rc<Vec<Value>>),
+    /// A list of 2 or 3 `Int`s that fit in i32, stored inline (see `Value::list`). Still a list
+    /// to scripts; `as_list` is the read access, `make_list_mut` promotes it for mutation.
+    Point2([i32; 2]),
+    Point3([i32; 3]),
     Dict(Rc<Dict>),
     Set(Rc<VSet>),
     Range(Rc<RangeVal>),
     Func(Rc<Func>),
+}
+
+const _: () = assert!(std::mem::size_of::<Value>() == 24);
+
+/// Borrowed view of a list's elements, whichever representation holds them.
+pub enum ListRef<'a> {
+    Heap(&'a [Value]),
+    Inline([Value; 3], usize),
+}
+
+impl std::ops::Deref for ListRef<'_> {
+    type Target = [Value];
+    fn deref(&self) -> &[Value] {
+        match self {
+            ListRef::Heap(s) => s,
+            ListRef::Inline(a, n) => &a[..*n],
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -213,6 +235,8 @@ impl RangeVal {
 
 pub enum ValIter {
     List(Rc<Vec<Value>>, usize),
+    /// Inline point: coordinates, length, next index.
+    Point([i32; 3], usize, usize),
     Set(Rc<VSet>, usize),
     Dict(Rc<Dict>, usize),
     Str(Rc<str>, usize),
@@ -226,6 +250,11 @@ impl Iterator for ValIter {
         match self {
             ValIter::List(l, i) => {
                 let v = l.get(*i)?.clone();
+                *i += 1;
+                Some(v)
+            }
+            ValIter::Point(c, n, i) => {
+                let v = Value::Int(i64::from(*c.get(*i).filter(|_| *i < *n)?));
                 *i += 1;
                 Some(v)
             }
@@ -285,8 +314,74 @@ impl Value {
         }
     }
 
+    /// Canonical list: 2 or 3 `Int`s that fit in i32 become an inline point, so `==` and
+    /// hashing treat both representations as the same element sequence.
     pub fn list(v: Vec<Value>) -> Value {
+        let i32_at = |x: &Value| match x {
+            Value::Int(n) => i32::try_from(*n).ok(),
+            _ => None,
+        };
+        match v.as_slice() {
+            [a, b] => {
+                if let (Some(a), Some(b)) = (i32_at(a), i32_at(b)) {
+                    return Value::Point2([a, b]);
+                }
+            }
+            [a, b, c] => {
+                if let (Some(a), Some(b), Some(c)) = (i32_at(a), i32_at(b), i32_at(c)) {
+                    return Value::Point3([a, b, c]);
+                }
+            }
+            _ => {}
+        }
         Value::List(Rc::new(v))
+    }
+
+    /// A point from already-checked coordinates (2 or 3).
+    pub fn from_coords(c: &[i32]) -> Value {
+        match *c {
+            [a, b] => Value::Point2([a, b]),
+            [a, b, c] => Value::Point3([a, b, c]),
+            _ => unreachable!("points have 2 or 3 coordinates"),
+        }
+    }
+
+    /// A list of integers, inline when it is a canonical point.
+    pub fn from_ints(v: &[i64]) -> Value {
+        let c = |n: &i64| i32::try_from(*n).ok();
+        match v {
+            [a, b] if let (Some(a), Some(b)) = (c(a), c(b)) => Value::Point2([a, b]),
+            [a, b, d] if let (Some(a), Some(b), Some(d)) = (c(a), c(b), c(d)) => {
+                Value::Point3([a, b, d])
+            }
+            _ => Value::List(Rc::new(v.iter().map(|n| Value::Int(*n)).collect())),
+        }
+    }
+
+    /// The elements of a list in either representation.
+    pub fn as_list(&self) -> Option<ListRef<'_>> {
+        let int = |n: &i32| Value::Int(i64::from(*n));
+        match self {
+            Value::List(l) => Some(ListRef::Heap(l)),
+            Value::Point2([a, b]) => Some(ListRef::Inline([int(a), int(b), Value::Nil], 2)),
+            Value::Point3([a, b, c]) => Some(ListRef::Inline([int(a), int(b), int(c)], 3)),
+            _ => None,
+        }
+    }
+
+    /// Mutable elements of a list; an inline point is first promoted to a heap list.
+    pub fn make_list_mut(&mut self) -> Option<&mut Vec<Value>> {
+        if let Some(ListRef::Inline(a, n)) = self.as_list() {
+            *self = Value::List(Rc::new(a[..n].to_vec()));
+        }
+        match self {
+            Value::List(l) => Some(Rc::make_mut(l)),
+            _ => None,
+        }
+    }
+
+    pub fn is_list(&self) -> bool {
+        matches!(self, Value::List(_) | Value::Point2(_) | Value::Point3(_))
     }
 
     pub fn builtin(b: &'static Builtin) -> Value {
@@ -299,7 +394,7 @@ impl Value {
             Value::Bool(_) => "bool",
             Value::Int(_) | Value::Big(_) | Value::Float(_) => "num",
             Value::Str(_) => "str",
-            Value::List(_) => "list",
+            Value::List(_) | Value::Point2(_) | Value::Point3(_) => "list",
             Value::Dict(_) => "dict",
             Value::Set(_) => "set",
             Value::Range(_) => "range",
@@ -317,6 +412,7 @@ impl Value {
             Value::Float(n) => *n != 0.0,
             Value::Str(s) => !s.is_empty(),
             Value::List(l) => !l.is_empty(),
+            Value::Point2(_) | Value::Point3(_) => true,
             Value::Dict(d) => !d.map.is_empty(),
             Value::Set(s) => !s.is_empty(),
             Value::Range(r) => !r.is_empty(),
@@ -328,6 +424,8 @@ impl Value {
     pub fn iter(&self) -> Option<ValIter> {
         Some(match self {
             Value::List(l) => ValIter::List(l.clone(), 0),
+            Value::Point2([a, b]) => ValIter::Point([*a, *b, 0], 2, 0),
+            Value::Point3(c) => ValIter::Point(*c, 3, 0),
             Value::Set(s) => ValIter::Set(s.clone(), 0),
             Value::Dict(d) => ValIter::Dict(d.clone(), 0),
             Value::Str(s) => ValIter::Str(s.clone(), 0),
@@ -340,6 +438,8 @@ impl Value {
     pub fn count(&self) -> Option<usize> {
         match self {
             Value::List(l) => Some(l.len()),
+            Value::Point2(_) => Some(2),
+            Value::Point3(_) => Some(3),
             Value::Set(s) => Some(s.len()),
             Value::Dict(d) => Some(d.map.len()),
             Value::Str(s) => Some(s.chars().count()),
@@ -382,7 +482,9 @@ impl Value {
             }
             Value::Float(f) => out.push_str(&fmt_float(*f)),
             Value::Str(s) => write_quoted(out, s),
-            Value::List(l) => write_seq(out, "[", l.iter(), "]"),
+            Value::List(_) | Value::Point2(_) | Value::Point3(_) => {
+                write_seq(out, "[", self.as_list().unwrap().iter(), "]")
+            }
             Value::Set(s) => write_seq(out, "&[", s.iter(), "]"),
             Value::Dict(d) => {
                 if d.map.is_empty() {
@@ -424,7 +526,11 @@ impl Value {
     pub fn describe(&self) -> String {
         match self {
             Value::Nil => "nil".into(),
-            Value::List(_) | Value::Set(_) | Value::Dict(_) => {
+            Value::List(_)
+            | Value::Point2(_)
+            | Value::Point3(_)
+            | Value::Set(_)
+            | Value::Dict(_) => {
                 let p = self.preview();
                 if p.ends_with(')') {
                     p
@@ -451,7 +557,11 @@ impl Value {
                 }
                 return out;
             }
-            Value::List(l) => ("[", "]", take_previews(l.iter(), BUDGET)),
+            Value::List(_) | Value::Point2(_) | Value::Point3(_) => (
+                "[",
+                "]",
+                take_previews(self.as_list().unwrap().iter(), BUDGET),
+            ),
             Value::Set(s) => ("&[", "]", take_previews(s.iter(), BUDGET)),
             Value::Dict(d) => {
                 if d.map.is_empty() {
@@ -493,7 +603,7 @@ impl Value {
     /// Element rendering inside a preview: nested collections collapse.
     fn short(&self) -> String {
         match self {
-            Value::List(_) => "[…]".into(),
+            Value::List(_) | Value::Point2(_) | Value::Point3(_) => "[…]".into(),
             Value::Set(_) => "&[…]".into(),
             Value::Dict(_) => "[…: …]".into(),
             v => v.preview(),
@@ -519,7 +629,8 @@ impl Value {
             (Value::Float(a), Value::Float(b)) => a.partial_cmp(b),
             (Value::Str(a), Value::Str(b)) => Some(a.cmp(b)),
             (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
-            (Value::List(a), Value::List(b)) => {
+            (a, b) if a.is_list() && b.is_list() => {
+                let (a, b) = (a.as_list()?, b.as_list()?);
                 for (x, y) in a.iter().zip(b.iter()) {
                     match x.compare(y)? {
                         Ordering::Equal => {}
@@ -663,7 +774,11 @@ impl PartialEq for Value {
                 f.is_finite() && f.fract() == 0.0 && BigInt::from_f64(*f).as_ref() == Some(&**a)
             }
             (Value::Str(a), Value::Str(b)) => a == b,
+            (Value::Point2(a), Value::Point2(b)) => a == b,
+            (Value::Point3(a), Value::Point3(b)) => a == b,
             (Value::List(a), Value::List(b)) => Rc::ptr_eq(a, b) || a == b,
+            // A point equals a heap list with the same elements (built by mutation).
+            (a, b) if a.is_list() && b.is_list() => *a.as_list().unwrap() == *b.as_list().unwrap(),
             (Value::Set(a), Value::Set(b)) => a.len() == b.len() && a.iter().all(|x| b.contains(x)),
             (Value::Dict(a), Value::Dict(b)) => {
                 a.map.len() == b.map.len()
@@ -701,7 +816,8 @@ impl Hash for Value {
                 None => f.to_bits().hash(state),
             },
             Value::Str(s) => s.hash(state),
-            Value::List(l) => {
+            Value::List(_) | Value::Point2(_) | Value::Point3(_) => {
+                let l = self.as_list().unwrap();
                 l.len().hash(state);
                 for v in l.iter() {
                     v.hash(state);
@@ -777,6 +893,45 @@ mod tests {
         let b = set_of(vec![Value::Int(2), Value::Float(1.0)]);
         assert_eq!(a, b);
         assert_eq!(hash_one(&a), hash_one(&b));
+    }
+
+    #[test]
+    fn size_is_24_and_lists_canonicalize() {
+        assert_eq!(std::mem::size_of::<Value>(), 24);
+        let l = |v: Vec<Value>| Value::list(v);
+        assert!(matches!(
+            l(vec![Value::Int(1), Value::Int(2)]),
+            Value::Point2(_)
+        ));
+        assert!(matches!(
+            l(vec![Value::Int(1), Value::Int(-2), Value::Int(3)]),
+            Value::Point3(_)
+        ));
+        for v in [
+            vec![Value::Int(1), Value::Float(2.0)],
+            vec![Value::Int(1), Value::str("a")],
+            vec![Value::Int(1 << 40), Value::Int(1)],
+            vec![Value::Int(1); 4],
+            vec![Value::Int(1)],
+        ] {
+            assert!(matches!(l(v), Value::List(_)));
+        }
+    }
+
+    #[test]
+    fn point_equals_heap_list() {
+        let point = Value::list(vec![Value::Int(1), Value::Int(2)]);
+        let mut heap = Value::List(Rc::new(vec![Value::str("a"), Value::Int(2)]));
+        heap.make_list_mut().unwrap()[0] = Value::Int(1);
+        assert!(matches!(point, Value::Point2(_)) && matches!(heap, Value::List(_)));
+        assert_eq!(point, heap);
+        assert_eq!(heap, point);
+        assert_eq!(hash_one(&point), hash_one(&heap));
+        assert_eq!(point.compare(&heap), Some(Ordering::Equal));
+        let mut p = point.clone();
+        p.make_list_mut().unwrap().push(Value::Int(3));
+        assert_eq!(p.repr(), "[1, 2, 3]");
+        assert_eq!(point.repr(), "[1, 2]");
     }
 
     #[test]

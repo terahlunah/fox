@@ -142,7 +142,8 @@ fn sub(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
                 s.replace(&**from, to)
             }
         })),
-        Value::List(l) => {
+        l if l.is_list() => {
+            let l = l.as_list().unwrap();
             let mut out = Vec::with_capacity(l.len());
             for x in l.iter() {
                 out.push(match subs {

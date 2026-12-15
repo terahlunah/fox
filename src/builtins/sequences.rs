@@ -355,9 +355,9 @@ fn reject(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 fn flat(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let mut out = Vec::new();
     for x in finite_arg(c, &a, 0)? {
-        match x {
-            Value::List(l) => out.extend(l.iter().cloned()),
-            x => out.push(x),
+        match x.as_list() {
+            Some(l) => out.extend(l.iter().cloned()),
+            None => out.push(x),
         }
     }
     Ok(Value::list(out))
@@ -564,7 +564,7 @@ fn sort(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     for x in finite_arg(c, &a, 0)? {
         let key = match (f, &x) {
             (Some(f), _) => it.call_cb(f, vec![x.clone()], c)?,
-            (None, Value::List(p)) if is_dict => p[0].clone(),
+            (None, p) if is_dict && p.is_list() => p.as_list().unwrap()[0].clone(),
             (None, _) => x.clone(),
         };
         keyed.push((key, x));
@@ -603,8 +603,8 @@ fn rot(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             v.rotate_left(n);
             Ok(Value::str(v.into_iter().collect::<String>()))
         }
-        Value::List(l) => {
-            let mut v: Vec<Value> = l.iter().cloned().collect();
+        l if l.is_list() => {
+            let mut v: Vec<Value> = l.as_list().unwrap().to_vec();
             let n = k(v.len())?;
             v.rotate_left(n);
             Ok(Value::list(v))
@@ -721,7 +721,8 @@ fn transpose(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let mut width = None;
     for (i, row) in rows.iter().enumerate() {
         let cells: Vec<Value> = match (row, strs) {
-            (Value::Str(_), true) | (Value::List(_), false) => row.iter().unwrap().collect(),
+            (Value::Str(_), true) => row.iter().unwrap().collect(),
+            (r, false) if r.is_list() => row.iter().unwrap().collect(),
             _ => return Err(bad()),
         };
         match width {
@@ -824,20 +825,21 @@ fn index_err(c: &Ctx, n: i64, len: usize, hint: &str) -> Flow {
 fn del(_: &mut Interp, c: &Ctx, mut a: Vec<Value>) -> R {
     let k = a.pop().expect("arity 2");
     match a.pop().expect("arity 2") {
-        Value::List(mut l) => {
+        mut l if l.is_list() => {
             let Value::Int(i) = k else {
                 return Err(c.arg_err(1, "an integer index", &k));
             };
-            let at = ops::resolve_index(i, l.len()).ok_or_else(|| {
+            let len = l.count().unwrap_or(0);
+            let at = ops::resolve_index(i, len).ok_or_else(|| {
                 index_err(
                     c,
                     i,
-                    l.len(),
+                    len,
                     "negative indices count from the end: `-1` is the last element",
                 )
             })?;
-            Rc::make_mut(&mut l).remove(at);
-            Ok(Value::List(l))
+            l.make_list_mut().unwrap().remove(at);
+            Ok(l)
         }
         Value::Dict(mut d) => {
             if d.map.contains_key(&k) {
@@ -857,7 +859,7 @@ fn del(_: &mut Interp, c: &Ctx, mut a: Vec<Value>) -> R {
 
 fn ins(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let i = int_arg(c, &a, 1)?;
-    let Value::List(l) = &a[0] else {
+    let Some(l) = a[0].as_list() else {
         return Err(c.arg_err(0, "a list", &a[0]));
     };
     let len = l.len();
@@ -871,7 +873,7 @@ fn ins(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             "valid positions run from `-len` to `len`; `len` appends",
         ));
     }
-    let mut out = (**l).clone();
+    let mut out = l.to_vec();
     out.insert(at as usize, a[2].clone());
     Ok(Value::list(out))
 }

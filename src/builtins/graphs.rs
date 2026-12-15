@@ -156,8 +156,8 @@ fn dijkstra(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             "return pairs such as `{p: p.ortho.map({q: [q, 1]})}`",
         )?;
         for edge in pairs {
-            let (to, w) = match &edge {
-                Value::List(l) if l.len() == 2 => (l[0].clone(), l[1].clone()),
+            let (to, w) = match edge.as_list() {
+                Some(l) if l.len() == 2 => (l[0].clone(), l[1].clone()),
                 _ => {
                     return Err(next_err(
                         c,

@@ -171,8 +171,8 @@ pub fn rebuilt(src: &Value, items: Vec<Value>) -> Value {
         Value::Dict(d) => {
             let map = items
                 .into_iter()
-                .filter_map(|p| match p {
-                    Value::List(kv) if kv.len() == 2 => Some((kv[0].clone(), kv[1].clone())),
+                .filter_map(|p| match p.as_list() {
+                    Some(kv) if kv.len() == 2 => Some((kv[0].clone(), kv[1].clone())),
                     _ => None,
                 })
                 .collect();

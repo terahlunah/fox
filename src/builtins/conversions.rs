@@ -178,7 +178,7 @@ fn to_float(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn to_list(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    if let Value::List(_) = &a[0] {
+    if a[0].is_list() {
         return Ok(a[0].clone());
     }
     Ok(Value::list(finite_arg(c, &a, 0)?.collect()))
@@ -190,8 +190,8 @@ fn to_dict(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     }
     let mut map = VMap::default();
     for (i, x) in finite_arg(c, &a, 0)?.enumerate() {
-        match &x {
-            Value::List(kv) if kv.len() == 2 => {
+        match x.as_list() {
+            Some(kv) if kv.len() == 2 => {
                 map.insert(kv[0].clone(), kv[1].clone());
             }
             _ => {

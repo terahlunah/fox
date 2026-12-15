@@ -21,13 +21,15 @@ Fox calls deeper than 100 000 give a "recursion too deep" error instead of a cra
 
 ## Values (`value.rs`)
 
-`Value` is a 16-byte enum. Ints, big integers and floats are separate variants (one `num` type to users). `Big` (`Rc<BigInt>`) holds only integers outside i64: `Value::big` demotes to `Int` whenever the value fits, so `Eq`/`Hash` need no Int-vs-Big case. The i64 arithmetic in `ops.rs` is the fast path; an overflowing result is recomputed exactly in `big_arith`.
+`Value` is a 24-byte enum (`Rc<str>` is a fat pointer). Ints, big integers and floats are separate variants (one `num` type to users). `Big` (`Rc<BigInt>`) holds only integers outside i64: `Value::big` demotes to `Int` whenever the value fits, so `Eq`/`Hash` need no Int-vs-Big case. The i64 arithmetic in `ops.rs` is the fast path; an overflowing result is recomputed exactly in `big_arith`.
 Strings, lists, dicts (`IndexMap` + optional default), sets (`IndexSet`) and ranges are behind `Rc`
 and mutated with `Rc::make_mut`: assignment is a refcount bump and the first write to a shared
 value copies it. Assignment targets are therefore moved out of their slot before in-place updates
 (`x |= [..]` extends without copying). Hashing uses FxHash (`value::FxHasher`): scripts are trusted, so SipHash's flooding resistance buys nothing. `Eq`/`Hash` are structural; `1 == 1.0` (also for floats beyond i64 against `Big`) and equal hashes,
 and dicts/sets compare and hash independent of order. Ranges are `(start, end?, inclusive, step)`
 with O(1) `len`, `in`, indexing and `rev` (a negative step).
+
+Lists of 2 or 3 integers that fit in i32 (grid points) are stored inline as `Point2`/`Point3`, without an `Rc<Vec>`. `Value::list` canonicalizes (like `Value::big`), and `Eq`/`Hash`/`compare` treat a point as the list of `Int`s it represents, so a point equals a heap list built by mutation. Read lists through `Value::as_list` (a `ListRef` derefing to `[Value]`) and test with `is_list`, never match `Value::List` alone; mutation goes through `make_list_mut`, which promotes a point to a heap list (it is not re-packed). `ops.rs` adds i32 fast paths for element-wise `+ - *` on points.
 
 `ops.rs` holds operators and indexing. They return span-less errors (`OpErr`, `IndexErr`) that
 `eval.rs` turns into diagnostics with labels.

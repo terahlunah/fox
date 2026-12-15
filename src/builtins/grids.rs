@@ -77,7 +77,7 @@ const RING_2D: [[i64; 2]; 8] = [
 ];
 
 fn point_arg(c: &Ctx, a: &[Value]) -> Result<Vec<i64>, Flow> {
-    let Value::List(l) = &a[0] else {
+    let Some(l) = a[0].as_list() else {
         return Err(c.arg_err(0, "a list of integers", &a[0]));
     };
     l.iter()
@@ -89,15 +89,18 @@ fn point_arg(c: &Ctx, a: &[Value]) -> Result<Vec<i64>, Flow> {
         .collect()
 }
 
-fn shifted(c: &Ctx, p: &[i64], offsets: impl Iterator<Item = Vec<i64>>) -> R {
+fn shifted(c: &Ctx, p: &[i64], offsets: impl Iterator<Item = impl AsRef<[i64]>>) -> R {
     let mut out = Vec::new();
+    let mut q = Vec::with_capacity(p.len());
     for d in offsets {
-        let q: Option<Vec<Value>> = p
-            .iter()
-            .zip(&d)
-            .map(|(x, dx)| x.checked_add(*dx).map(Value::Int))
-            .collect();
-        out.push(Value::list(q.ok_or_else(|| c.err("integer overflow"))?));
+        q.clear();
+        for (x, dx) in p.iter().zip(d.as_ref()) {
+            q.push(
+                x.checked_add(*dx)
+                    .ok_or_else(|| c.err("integer overflow"))?,
+            );
+        }
+        out.push(Value::from_ints(&q));
     }
     Ok(Value::list(out))
 }
@@ -107,7 +110,7 @@ fn ortho(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let p = point_arg(c, &a)?;
     let n = p.len();
     if n == 2 {
-        return shifted(c, &p, ORTHO_2D.iter().map(|d| d.to_vec()));
+        return shifted(c, &p, ORTHO_2D.iter());
     }
     let offsets = (0..n).flat_map(|axis| {
         [-1, 1].map(|s| {
@@ -125,7 +128,7 @@ fn ring(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let p = point_arg(c, &a)?;
     let n = p.len();
     if n == 2 {
-        return shifted(c, &p, RING_2D.iter().map(|d| d.to_vec()));
+        return shifted(c, &p, RING_2D.iter());
     }
     let n_u32 = u32::try_from(n).map_err(|_| c.err("too many dimensions"))?;
     let total = 3usize
@@ -154,11 +157,12 @@ fn points_arg(c: &Ctx, a: &[Value]) -> Result<Vec<Cell>, Flow> {
     let mut cells = Vec::new();
     for (i, x) in finite_arg(c, a, 0)?.enumerate() {
         // A dict yields `[k, v]` pairs; its point is the key.
-        let (p, v) = match (dict, &x) {
-            (true, Value::List(kv)) => (&kv[0], Some(kv[1].clone())),
-            _ => (&x, None),
+        let kv = x.as_list().filter(|_| dict);
+        let (p, v) = match &kv {
+            Some(kv) => (&kv[0], Some(kv[1].clone())),
+            None => (&x, None),
         };
-        if let Value::List(xy) = p
+        if let Some(xy) = p.as_list()
             && let [Value::Int(px), Value::Int(py)] = xy[..]
         {
             cells.push(([px, py], v));
@@ -205,7 +209,7 @@ fn dims(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 fn cells(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let expected = "a size `[w, h]` of integers of at least 0";
-    let Value::List(l) = &a[0] else {
+    let Some(l) = a[0].as_list() else {
         return Err(c.arg_err(0, expected, &a[0]));
     };
     let [Value::Int(w), Value::Int(h)] = l[..] else {

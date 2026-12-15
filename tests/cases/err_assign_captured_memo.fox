@@ -1,0 +1,12 @@
+if true {
+    calls = 0
+    sq = memo({k: calls += 1; k * k})
+    sq(3)
+}
+#== error
+# error: cannot assign captured variable `calls`
+#  --> err_assign_captured_memo.fox:3:19
+#   |
+# 3 |     sq = memo({k: calls += 1; k * k})
+#   |                   ^^^^^ belongs to the enclosing block
+#   = hint: a named function gets copies of the variables it captures; use an inline lambda, return the new value, or use a top-level variable

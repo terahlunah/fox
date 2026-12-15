@@ -293,7 +293,7 @@ pub const NOTES: &[Note] = &[
     n(
         S,
         "{x: ...}",
-        "Lambda: `{x: x*2}`, `{a, b: a+b}`, `{[x, y]: x+y}` (parameters are patterns). A trailing `name?` is optional and is nil when omitted (`{x, n?: x * (n ?? 2)}`). Without a header and without `$` it takes no parameters (`{42}`). A function of two or more parameters called with one list of that length spreads it: `[[1, 2]].map({a, b: a + b})`. A lambda copies the locals of its creator when created, but reads and writes top-level variables directly.",
+        "Lambda: `{x: x*2}`, `{a, b: a+b}`, `{[x, y]: x+y}` (parameters are patterns). A trailing `name?` is optional and is nil when omitted (`{x, n?: x * (n ?? 2)}`). Without a header and without `$` it takes no parameters (`{42}`). A function of two or more parameters called with one list of that length spreads it: `[[1, 2]].map({a, b: a + b})`. A named lambda (assigned, or `memo`'s argument) copies the enclosing locals it uses when created; an inline one shares them. Both read and write top-level variables directly.",
         "f = {x, n?: x * (n ?? 2)}; [f(5), f(5, 3)]  # [10, 15]",
     ),
     n(

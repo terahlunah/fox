@@ -35,7 +35,7 @@ The parser interns every identifier into a `Name { id, text }` (`ast::Interner`)
 
 `resolve.rs` annotates the tree in place; `compile.rs` lowers the annotated tree.
 
-- Each function (a lambda, or the script) has one `Frame` of `Option<Value>` slots, `None` meaning unassigned.
+- Each function (a lambda, or the script) has one `Frame` of `Option<Value>` slots, `None` meaning unassigned. A slot that an anonymous lambda may share (`FrameInfo::shared`) can instead hold its variable in `Frame::cells` (see Capture).
 - A scope (a lambda's root, a `for` pattern, a `{...}` block) owns a contiguous slot range for the names it declares directly: assignment targets, index-target names, parameters, captured names, loop patterns. `Block::scope` and `For::scope` are these ranges, cleared on every exit (including `break`, `continue`, `ret` and errors), so a re-entered block starts unassigned.
 - The script's outermost level is not a scope: its names are `Interp::globals` (a `Vec<Option<Value>>` indexed by id), which is how functions see top-level names at call time. Only the script's top-level blocks get slots (`Program::frame`).
 
@@ -43,13 +43,16 @@ Scoping stays partly dynamic because a name may be assigned on some paths only. 
 
 | Operation | Rule |
 |---|---|
-| Read | The first `Some` slot of the `Var`, else the global, else the builtin, else an unknown-name error (candidates: the `Some` slots, the globals and the builtins). |
-| Assign | The first `Some` slot; else the global (when the `Var` is empty or the global exists), in a function too; else the innermost slot (`Var[0]`). |
-| Declare (parameters, `for` patterns) | `Var[0]`, unconditionally. |
-| `take_var` (compound assignment) | Moves the value out of the first `Some` slot, else out of the global. Builtins are never taken. |
-| `var_slot` (index assignment) | The first `Some` slot, else the global, borrowed in place. |
+| Read | The first set slot of the `Var`, else the global, else the builtin, else an unknown-name error (candidates: the set slots, the globals and the builtins). |
+| Assign | The first set slot; else the global (when the `Var` is empty or the global exists), in a function too; else the innermost slot (`Var[0]`). A cell is written through. |
+| Declare (parameters, `for` patterns) | `Var[0]`, unconditionally, dropping its cell (a loop pattern does not share the previous iteration's). |
+| `take_var` (compound assignment) | Moves the value out of the first set slot, else out of the global. Builtins are never taken. |
+| `var_slot` (index assignment) | The first set slot, else the global, borrowed in place (`VarMut`). |
 
-**Capture.** Creating a lambda copies values into `Closure::captured`: `LambdaDef::captures` pairs a callee root slot with the creator's `Var`, and the first `Some` source is copied (an unassigned name is not captured, so the callee reads the global). A parameter of the lambda is never captured. Globals are never captured, which is why a lambda writes them directly; a name a lambda captured from its creator's locals (a lambda's, or a top-level block's) is a copy, so `resolve.rs` rejects assigning it (`Func::captured`). `uses` (every name the body or a nested lambda mentions) makes capture transitive: an outer lambda holds a name so that an inner one can capture it from it. A call allocates the callee's frame (`LambdaDef::frame`) and fills the captured slots.
+**Capture.** Creating a lambda fills `Closure::captured` from the creator's frame: each `LambdaDef::captures` entry pairs a callee root slot with the creator's `Var`. A parameter of the lambda is never captured, and globals never are (a lambda writes them directly). `uses` (every name the body or a nested lambda mentions) makes capture transitive: an outer lambda holds a name so that an inner one can capture it from it. A call allocates the callee's frame (`LambdaDef::frame`) and fills the captured slots.
+
+- A **named** lambda (the direct right side of an assignment, or `memo`'s direct argument; `Resolver::value`) copies the first set source slot (an unassigned name is not captured, so the callee reads the global). `resolve.rs` rejects assigning such a copy, also from an anonymous lambda sharing it (`check_assign` walks out through the shared captures).
+- An **anonymous** lambda shares (`Capture::shared`) a name that is assigned anywhere in the region of its owning named lambda (`Func::assigned`, precomputed per named lambda and for the script). `Frame::share` moves the creator's variable into a `Cell` (`Rc<RefCell<Option<Value>>>`, unassigned if it has no value yet) in `Frame::cells`, and the callee's frame holds the same cell; nested anonymous lambdas share it too. A shared name that is never assigned is copied, which cannot be told apart. The slots involved are marked in `FrameInfo::shared`; `compile.rs` gives every other `Var` the fast paths and the name helpers instantiated with `CELLS = false`, so plain variables never check for cells, and a function that shares nothing has no `cells` at all. Leaving a scope empties its slots and cells, so a re-entered block or the next loop iteration starts a new variable while escaped lambdas keep the old cell.
 
 ## Execution (`compile.rs`, `eval.rs`)
 
@@ -62,7 +65,7 @@ Scoping stays partly dynamic because a name may be assigned on some paths only. 
 Specializations handle only the case that cannot fail and fall back to the shared helper, which alone builds diagnostics; the frame, global, builtin lookup order is always kept:
 
 - Name reads by `Var` length (none, one slot, several).
-- In a lambda, a one-slot assignment target whose slot is assigned writes that slot; the first assignment of a call goes through `assign_name` to check for a global.
+- In a lambda, a one-slot assignment target whose slot holds a value writes that slot; the first assignment of a call (or a variable in a cell) goes through `assign_name`, which checks for a global.
 - One closure per integer operator (`+ - *` and comparisons) with the `i64` case inline; a constant integer right operand skips its closure call. Overflow and every other operand type go to `ops::binary`.
 - Conditions (`if`, `while`, `?:`, and `and`/`or`/`not` inside them) are `Cond` closures returning a `bool`; an integer comparison skips building a `Value::Bool`.
 

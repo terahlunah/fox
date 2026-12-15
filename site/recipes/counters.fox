@@ -1,9 +1,11 @@
 # Counters
-# A lambda that assigns a name already defined at the top level updates that variable, so a global counter works inside `map`, `fold` or a recursive function. Often `count`, `freq` or `fold` is shorter.
+# An inline lambda shares the variables around it, so a counter works inside `map` or `fold`, at the top level or in a function. Often `count`, `freq` or `fold` is shorter.
 xs = $$.nums
 bumps = 0
 xs.map({x: bumps += 1})
 @ bumps
+above = {limit: n = 0; xs.map({x: if x > limit {n += 1}}); n}
+@ above(2)
 @ xs.count(.> 2)
 @ xs.freq
 @ xs.fold([0, 0], {[even, odd], x: x % 2 == 0 ? [even + 1, odd] : [even, odd + 1]})
@@ -17,6 +19,7 @@ for x in xs {
 # 1 2 3 4 3 2 3
 #== output
 # 7
+# 4
 # 4
 # [1: 1, 2: 2, 3: 3, 4: 1]
 # [3, 4]

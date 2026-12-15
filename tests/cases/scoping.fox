@@ -30,13 +30,6 @@ late = 21
 use_later().print
 late = 50
 use_later().print
-# Locals of a creating function are captured when the lambda is created.
-make_adder = {k: {x: x + k}}
-add3 = make_adder(3)
-add10 = make_adder(10)
-[add3(1), add10(1)].print
-make_counter = {start: c = start; nxt = {c}; c = c + 100; nxt}
-make_counter(1)().print
 # A function assigning a name that exists as a global writes the global.
 counter = 0
 bump_counter = {counter += 1; counter}
@@ -47,10 +40,6 @@ shadow = {late: late + 1}
 shared = [1, 2]
 poke = {shared[0] = 9; shared}
 [poke(), shared].print
-# A name assigned in a loop body at top level is a block-local; a lambda made there captures it.
-fs = []
-for i in 0..3 { fs |= [{i * 10}] }
-fs.map({f: f()}).print
 # Reading a global and then assigning it in a function reads and writes the global.
 base = 1
 read_then_write = {before = base; base = 5; [before, base]}
@@ -66,10 +55,6 @@ reenter().print
 g = {n: 100}
 late_local = {g = {n: n < 1 ? 0 : g(n - 1) + 1}; g(2)}
 late_local().print
-# Parameters shadow captured names; captures chain through nested lambdas.
-shadowed = {k: {k: k * 2}}
-chain = {a: {b: {c: a + b + c}}}
-[shadowed(3)(10), chain(1)(2)(3), [[1, 2], [3]].map({$.map({$ + 1})})].print
 # A name bound twice by one pattern keeps the last value.
 [dup, dup] = [1, 2]
 dup_fn = {x, x: x}
@@ -88,16 +73,12 @@ count_in = {tally["a"] += 1; tally["a"] += 1; tally}
 # [true, true]
 # 42
 # 100
-# [4, 11]
-# 1
 # [1, 2, 2]
 # [2, 50]
 # [[9, 2], [9, 2]]
-# [0, 10, 20]
 # [[1, 5], 5]
 # 2
 # [7, 0, 1, 2]
 # 2
-# [20, 6, [[2, 3], [4]]]
 # [2, 2, 4]
 # [["a": 2], ["a": 2]]

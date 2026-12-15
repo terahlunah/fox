@@ -1,5 +1,5 @@
 # Recursive DFS with a shared set
-# A lambda that assigns a top-level variable updates it, so every recursive call shares one `seen` set. Here: the size of each connected group in an undirected graph.
+# A function that assigns a top-level variable updates it, so every recursive call shares one `seen` set. Keep `seen` top-level: a recursive function is named, and a named function only gets copies of the locals around it. Here: the size of each connected group in an undirected graph.
 edges = $$.lines.map(.nums)
 adj = [:[]]
 for [a, b] in edges {

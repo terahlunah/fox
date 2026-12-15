@@ -21,6 +21,20 @@ use crate::{
 };
 
 pub type Code = Box<dyn Fn(&mut Interp, &mut Frame) -> R>;
+
+/// `$code` with the const `$c` set to whether the variable may be in a cell (not `$plain`), so a
+/// plain variable gets the name helpers without cell checks (`eval::Frame`).
+macro_rules! by_cells {
+    ($plain:expr, $c:ident => $code:expr) => {
+        if $plain {
+            const $c: bool = false;
+            $code
+        } else {
+            const $c: bool = true;
+            $code
+        }
+    };
+}
 /// A condition: its truth value, with the "not a truth value" error already built.
 type Cond = Box<dyn Fn(&mut Interp, &mut Frame) -> Result<bool, Flow>>;
 type Check = Box<dyn Fn(&mut Interp, &mut Frame) -> R<()>>;
@@ -42,14 +56,20 @@ impl fmt::Debug for CodeCell {
 }
 
 /// The statements of the script; names outside its blocks are globals.
-pub fn program(stmts: &[Expr]) -> Vec<Code> {
-    let c = Compiler { main: true };
-    stmts.iter().map(|s| c.expr(s)).collect()
+pub fn program(prog: &Program) -> Vec<Code> {
+    let c = Compiler {
+        main: true,
+        shared: &prog.frame.shared,
+    };
+    prog.stmts.iter().map(|s| c.expr(s)).collect()
 }
 
 /// A lambda's body: its last statement's value. Its root scope is not cleared (the frame is dropped).
 fn body(def: &LambdaDef) -> Code {
-    let c = Compiler { main: false };
+    let c = Compiler {
+        main: false,
+        shared: &def.frame.shared,
+    };
     let stmts: Vec<Code> = def.body.stmts.iter().map(|s| c.expr(s)).collect();
     Box::new(move |it, f| {
         let mut last = Value::Nil;
@@ -60,12 +80,27 @@ fn body(def: &LambdaDef) -> Code {
     })
 }
 
-struct Compiler {
+struct Compiler<'a> {
     /// Compiling the script itself, not a lambda.
     main: bool,
+    /// `FrameInfo::shared` of the function being compiled.
+    shared: &'a [bool],
 }
 
-impl Compiler {
+impl Compiler<'_> {
+    /// No slot of `var` may be shared with an anonymous lambda.
+    fn plain(&self, var: &Var) -> bool {
+        self.shared.is_empty() || var.0.iter().all(|&s| !self.shared[s as usize])
+    }
+
+    fn plain_pattern(&self, p: &Pattern) -> bool {
+        match p {
+            Pattern::Name(_, var, _) => self.plain(var),
+            Pattern::Wild(_) => true,
+            Pattern::List(ps, _) => ps.iter().all(|p| self.plain_pattern(p)),
+        }
+    }
+
     fn expr(&self, e: &Expr) -> Code {
         let span = e.span;
         match &e.kind {
@@ -87,7 +122,7 @@ impl Compiler {
                 Box::new(move |_, _| Ok(Value::Float(n)))
             }
             ExprKind::Str(pieces) => self.string(pieces),
-            ExprKind::Name(n, var) => name(n, var, span),
+            ExprKind::Name(n, var) => name(n, var, span, self.plain(var)),
             ExprKind::Input => Box::new(|it, _| Ok(it.input.clone())),
             // Points (2-3 small ints) are built on the stack: no heap `Vec` unless it is a list.
             ExprKind::List(items) if matches!(items.len(), 2 | 3) => {
@@ -249,7 +284,9 @@ impl Compiler {
                 Box::new(move |it, f| {
                     let v = iter(it, f)?;
                     for item in iter_items(&v, is)? {
-                        let r = it.bind(&pat, item, f, false).and_then(|_| body(it, f));
+                        let r = it
+                            .bind::<false>(&pat, item, f, false)
+                            .and_then(|_| body(it, f));
                         f.clear(&scope);
                         match r {
                             Ok(_) | Err(Flow::Continue) => {}
@@ -546,35 +583,36 @@ impl Compiler {
             (Target::Pattern(Pattern::Name(n, var, name_span)), Some(op)) => {
                 let (n, var) = (n.clone(), var.clone());
                 let spans = [site, *name_span, value_span];
-                Box::new(move |it, f| {
+                by_cells!(self.plain(&var), C => Box::new(move |it, f| {
                     let rhs = rhs(it, f)?;
-                    it.assign_compound(f, (&n, &var), op, rhs, spans, want)
-                })
+                    it.assign_compound::<C>(f, (&n, &var), op, rhs, spans, want)
+                }))
             }
             // In a lambda a one-slot name rebinds its slot; only the first assignment of a call
-            // (slot still unassigned) checks for a global to write instead.
+            // (slot still unassigned, or the variable is in a cell) checks for a global to write
+            // instead.
             (Target::Pattern(Pattern::Name(n, var, _)), None) if !self.main && var.0.len() == 1 => {
                 let (n, var) = (n.clone(), var.clone());
                 let slot = var.0[0] as usize;
-                Box::new(move |it, f| {
+                by_cells!(self.plain(&var), C => Box::new(move |it, f| {
                     let v = rhs(it, f)?;
                     let shown = if want { v.clone() } else { Value::Nil };
                     if f.slots[slot].is_some() {
                         f.slots[slot] = Some(v);
                     } else {
-                        it.assign_name(f, &n, &var, v);
+                        it.assign_name::<C>(f, &n, &var, v);
                     }
                     Ok(shown)
-                })
+                }))
             }
             (Target::Pattern(p), _) => {
                 let p = p.clone();
-                Box::new(move |it, f| {
+                by_cells!(self.plain_pattern(&p), C => Box::new(move |it, f| {
                     let v = rhs(it, f)?;
                     let shown = if want { v.clone() } else { Value::Nil };
-                    it.bind(&p, v, f, true)?;
+                    it.bind::<C>(&p, v, f, true)?;
                     Ok(shown)
-                })
+                }))
             }
             (
                 Target::Index {
@@ -588,7 +626,7 @@ impl Compiler {
                 let (name, var, name_span) = (name.clone(), var.clone(), *name_span);
                 let idx_spans: Box<[Span]> = indices.iter().map(|i| i.span).collect();
                 let indices = self.exprs(indices);
-                Box::new(move |it, f| {
+                by_cells!(self.plain(&var), C => Box::new(move |it, f| {
                     let rhs = rhs(it, f)?;
                     let mut idxs = Vec::with_capacity(indices.len());
                     for i in &indices {
@@ -603,19 +641,20 @@ impl Compiler {
                         value_span,
                         site,
                     };
-                    it.assign_index(f, &at, idxs, rhs, want)
-                })
+                    it.assign_index::<C>(f, &at, idxs, rhs, want)
+                }))
             }
         }
     }
 }
 
 /// A name read, by how many frame slots may hold it; the order is always frame, global, builtin.
-fn name(n: &Name, var: &Var, span: Span) -> Code {
+/// A variable shared with an anonymous lambda (not `plain`) may be in a cell instead of its slot.
+fn name(n: &Name, var: &Var, span: Span, plain: bool) -> Code {
     let n = n.clone();
     match var.0.len() {
         0 => Box::new(move |it, f| it.lookup_outer(&n, span, f)),
-        1 => {
+        1 if plain => {
             let slot = var.0[0] as usize;
             Box::new(move |it, f| match &f.slots[slot] {
                 Some(v) => Ok(v.clone()),
@@ -624,7 +663,7 @@ fn name(n: &Name, var: &Var, span: Span) -> Code {
         }
         _ => {
             let var = var.clone();
-            Box::new(move |it, f| it.lookup(&n, &var, span, f))
+            by_cells!(plain, C => Box::new(move |it, f| it.lookup::<C>(&n, &var, span, f)))
         }
     }
 }

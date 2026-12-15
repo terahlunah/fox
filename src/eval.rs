@@ -3,8 +3,14 @@
 //! Scoping: a function call gets a `Frame` of slots, one per name a scope of that function
 //! declares (`resolve.rs`). The script's outermost block lives in `Interp::globals` instead,
 //! which is how functions see (and write) top-level names at call time.
+//! Anonymous lambdas share their enclosing function's variables through `Frame::cells`.
 
-use std::{io::Write, ops::Range, rc::Rc};
+use std::{
+    cell::{RefCell, RefMut},
+    io::Write,
+    ops::{Deref, DerefMut, Range},
+    rc::Rc,
+};
 
 use crate::{
     ast::*,
@@ -35,34 +41,142 @@ impl From<Diag> for Flow {
 
 pub type R<T = Value> = Result<T, Flow>;
 
+/// A variable shared between a function and the anonymous lambdas it creates; `None` while
+/// unassigned.
+pub type Cell = Rc<RefCell<Option<Value>>>;
+
+/// A captured variable as a closure holds it: a copy, or the shared cell.
+#[derive(Clone)]
+pub enum Captured {
+    Copy(Value),
+    Shared(Cell),
+}
+
+/// A variable borrowed for an in-place update.
+pub(crate) enum VarMut<'a> {
+    Plain(&'a mut Value),
+    Cell(RefMut<'a, Value>),
+}
+
+impl Deref for VarMut<'_> {
+    type Target = Value;
+    fn deref(&self) -> &Value {
+        match self {
+            VarMut::Plain(v) => v,
+            VarMut::Cell(v) => v,
+        }
+    }
+}
+
+impl DerefMut for VarMut<'_> {
+    fn deref_mut(&mut self) -> &mut Value {
+        match self {
+            VarMut::Plain(v) => v,
+            VarMut::Cell(v) => v,
+        }
+    }
+}
+
 pub struct Frame {
-    /// The slots of `FrameInfo`; `None` is unassigned.
+    /// The slots of `FrameInfo`; `None` is unassigned (or held in `cells`).
     pub(crate) slots: Vec<Option<Value>>,
+    /// Per slot, the cell of a variable shared with anonymous lambdas, which then holds the
+    /// value instead of the slot. Empty when the function shares nothing, so that its frames
+    /// skip every cell check.
+    cells: Vec<Option<Cell>>,
     /// The name id held by each slot, for error messages.
     names: Rc<[u32]>,
 }
 
 impl Frame {
-    /// A frame over `slots`, which it resizes to the scope's slot count.
-    fn new(info: &FrameInfo, mut slots: Vec<Option<Value>>) -> Frame {
+    /// A frame over the pooled vectors `slots` and `cells`, resized to the function's slots.
+    fn new(info: &FrameInfo, mut slots: Vec<Option<Value>>, mut cells: Vec<Option<Cell>>) -> Frame {
         slots.resize(info.slot_names.len(), None);
+        if !info.shared.is_empty() {
+            cells.resize(info.slot_names.len(), None);
+        }
         Frame {
             slots,
+            cells,
             names: info.slot_names.clone(),
         }
     }
 
     /// Unassigns the slots of a scope that is being left.
     pub(crate) fn clear(&mut self, scope: &Range<u32>) {
-        self.slots[scope.start as usize..scope.end as usize].fill(None);
+        let r = scope.start as usize..scope.end as usize;
+        self.slots[r.clone()].fill(None);
+        if !self.cells.is_empty() {
+            self.cells[r].fill(None);
+        }
+    }
+
+    #[inline]
+    fn cell(&self, i: usize) -> Option<&Cell> {
+        self.cells.get(i)?.as_ref()
+    }
+
+    // The methods below take `CELLS`: whether the slots may be in cells. A variable that no
+    // anonymous lambda shares (known when compiling) passes false and skips every cell check.
+
+    #[inline]
+    fn is_set<const CELLS: bool>(&self, i: usize) -> bool {
+        self.slots[i].is_some() || CELLS && self.cell(i).is_some_and(|c| c.borrow().is_some())
     }
 
     /// The first slot of `var` that holds a value.
-    pub(crate) fn find(&self, var: &Var) -> Option<usize> {
+    #[inline]
+    pub(crate) fn find<const CELLS: bool>(&self, var: &Var) -> Option<usize> {
         var.0
             .iter()
             .map(|&s| s as usize)
-            .find(|&s| self.slots[s].is_some())
+            .find(|&s| self.is_set::<CELLS>(s))
+    }
+
+    #[inline]
+    fn get<const CELLS: bool>(&self, i: usize) -> Option<Value> {
+        match &self.slots[i] {
+            Some(v) => Some(v.clone()),
+            None if CELLS => self.cell(i)?.borrow().clone(),
+            None => None,
+        }
+    }
+
+    /// Rebinds slot `i`; a cell is written through, so every lambda sharing it sees the value.
+    #[inline]
+    fn set<const CELLS: bool>(&mut self, i: usize, v: Value) {
+        if CELLS && let Some(c) = self.cell(i) {
+            *c.borrow_mut() = Some(v);
+        } else {
+            self.slots[i] = Some(v);
+        }
+    }
+
+    /// Binds a new variable in slot `i` (a parameter, a loop pattern), not shared with anyone.
+    fn declare(&mut self, i: usize, v: Value) {
+        self.slots[i] = Some(v);
+        if !self.cells.is_empty() {
+            self.cells[i] = None;
+        }
+    }
+
+    fn var_mut<const CELLS: bool>(&mut self, i: usize) -> Option<VarMut<'_>> {
+        match &mut self.slots[i] {
+            Some(v) => Some(VarMut::Plain(v)),
+            None if !CELLS => None,
+            None => RefMut::filter_map(self.cells.get(i)?.as_ref()?.borrow_mut(), Option::as_mut)
+                .ok()
+                .map(VarMut::Cell),
+        }
+    }
+
+    /// The cell of slot `i` for an anonymous lambda: the variable moves into a new cell
+    /// (unassigned if it has no value yet) unless it already has one.
+    fn share(&mut self, i: usize) -> Cell {
+        let v = self.slots[i].take();
+        self.cells[i]
+            .get_or_insert_with(|| Rc::new(RefCell::new(v)))
+            .clone()
     }
 }
 
@@ -91,6 +205,8 @@ pub struct Interp {
     depth: usize,
     /// Emptied slot vectors of finished calls, reused so a call does not allocate its frame.
     frame_pool: Vec<Vec<Option<Value>>>,
+    /// The same for the cell vectors of functions that share variables.
+    cell_pool: Vec<Vec<Option<Cell>>>,
 }
 
 /// How many `?` checks ran and how many of them failed.
@@ -114,6 +230,7 @@ impl Interp {
             checks: Checks::default(),
             depth: 0,
             frame_pool: Vec::new(),
+            cell_pool: Vec::new(),
         }
     }
 
@@ -121,8 +238,8 @@ impl Interp {
     pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
         self.names = prog.names.clone();
         self.globals.resize(self.names.len(), None);
-        let mut f = Frame::new(&prog.frame, Vec::new());
-        for s in &compile::program(&prog.stmts) {
+        let mut f = Frame::new(&prog.frame, Vec::new(), Vec::new());
+        for s in &compile::program(prog) {
             match s(self, &mut f) {
                 Ok(_) => {}
                 Err(Flow::Err(d)) => return Err(d),
@@ -192,9 +309,15 @@ impl Interp {
 
     // ---- names ----
 
-    pub(crate) fn lookup(&self, n: &Name, var: &Var, span: Span, f: &Frame) -> R {
-        if let Some(i) = f.find(var) {
-            return Ok(f.slots[i].clone().unwrap());
+    pub(crate) fn lookup<const CELLS: bool>(
+        &self,
+        n: &Name,
+        var: &Var,
+        span: Span,
+        f: &Frame,
+    ) -> R {
+        if let Some(i) = f.find::<CELLS>(var) {
+            return Ok(f.get::<CELLS>(i).unwrap());
         }
         self.lookup_outer(n, span, f)
     }
@@ -212,10 +335,10 @@ impl Interp {
 
     fn unknown_name(&self, n: &str, span: Span, f: &Frame) -> Diag {
         let cands = f
-            .slots
+            .names
             .iter()
-            .zip(f.names.iter())
-            .filter(|(v, _)| v.is_some())
+            .enumerate()
+            .filter(|&(i, _)| f.is_set::<true>(i))
             .map(|(_, k)| &*self.names[*k as usize])
             .chain(
                 self.globals
@@ -235,43 +358,55 @@ impl Interp {
 
     /// Binds `n` following the scoping rules: rebind a visible name, else write the global (a
     /// function too), else create a local.
-    pub(crate) fn assign_name(&mut self, f: &mut Frame, n: &Name, var: &Var, v: Value) {
-        if let Some(i) = f.find(var) {
-            f.slots[i] = Some(v);
+    pub(crate) fn assign_name<const CELLS: bool>(
+        &mut self,
+        f: &mut Frame,
+        n: &Name,
+        var: &Var,
+        v: Value,
+    ) {
+        if let Some(i) = f.find::<CELLS>(var) {
+            f.set::<CELLS>(i, v);
         } else if var.0.is_empty() || self.globals[n.id as usize].is_some() {
             self.globals[n.id as usize] = Some(v);
         } else {
-            f.slots[var.0[0] as usize] = Some(v);
+            f.set::<CELLS>(var.0[0] as usize, v);
         }
     }
 
     /// Moves a variable's value out (leaving nil) so in-place updates see a unique `Rc`.
-    fn take_var(&mut self, f: &mut Frame, n: &Name, var: &Var) -> Option<Value> {
-        if let Some(i) = f.find(var) {
-            return f.slots[i]
-                .as_mut()
-                .map(|v| std::mem::replace(v, Value::Nil));
-        }
-        let v = self.globals[n.id as usize].as_mut()?;
-        Some(std::mem::replace(v, Value::Nil))
+    fn take_var<const CELLS: bool>(&mut self, f: &mut Frame, n: &Name, var: &Var) -> Option<Value> {
+        let mut v = self.var_slot::<CELLS>(f, n, var)?;
+        Some(std::mem::replace(&mut *v, Value::Nil))
     }
 
     /// Mutable slot of a variable: the first assigned frame slot, else the global.
-    fn var_slot<'a>(&'a mut self, f: &'a mut Frame, n: &Name, var: &Var) -> Option<&'a mut Value> {
-        match f.find(var) {
-            Some(i) => f.slots[i].as_mut(),
-            None => self.globals[n.id as usize].as_mut(),
+    fn var_slot<'a, const CELLS: bool>(
+        &'a mut self,
+        f: &'a mut Frame,
+        n: &Name,
+        var: &Var,
+    ) -> Option<VarMut<'a>> {
+        match f.find::<CELLS>(var) {
+            Some(i) => f.var_mut::<CELLS>(i),
+            None => self.globals[n.id as usize].as_mut().map(VarMut::Plain),
         }
     }
 
     /// Matches `v` against a pattern; `assign` rebinds visible names, otherwise names are declared.
-    pub(crate) fn bind(&mut self, p: &Pattern, v: Value, f: &mut Frame, assign: bool) -> R<()> {
+    pub(crate) fn bind<const CELLS: bool>(
+        &mut self,
+        p: &Pattern,
+        v: Value,
+        f: &mut Frame,
+        assign: bool,
+    ) -> R<()> {
         match p {
             Pattern::Name(n, var, _) => {
                 if assign {
-                    self.assign_name(f, n, var, v);
+                    self.assign_name::<CELLS>(f, n, var, v);
                 } else {
-                    f.slots[var.0[0] as usize] = Some(v);
+                    f.declare(var.0[0] as usize, v);
                 }
                 Ok(())
             }
@@ -279,7 +414,7 @@ impl Interp {
             Pattern::List(ps, span) => match v.as_list() {
                 Some(l) if l.len() == ps.len() => {
                     for (p, x) in ps.iter().zip(l.iter()) {
-                        self.bind(p, x.clone(), f, assign)?;
+                        self.bind::<CELLS>(p, x.clone(), f, assign)?;
                     }
                     Ok(())
                 }
@@ -332,7 +467,7 @@ impl Interp {
 
     /// `name op= rhs`; `spans` are the statement, the target and the right side. Gives the stored
     /// value when `want`, else nil.
-    pub(crate) fn assign_compound(
+    pub(crate) fn assign_compound<const CELLS: bool>(
         &mut self,
         f: &mut Frame,
         (n, var): (&Name, &Var),
@@ -342,18 +477,18 @@ impl Interp {
         want: bool,
     ) -> R {
         let [site, target, value] = spans;
-        let Some(cur) = self.take_var(f, n, var) else {
+        let Some(cur) = self.take_var::<CELLS>(f, n, var) else {
             return Err(self.unknown_name(n, site, f).into());
         };
         let new = ops::binary_owned(op, cur, &rhs)
             .map_err(|(l, er)| op_diag(op, er, &l, &rhs, target, value, site))?;
         let shown = if want { new.clone() } else { Value::Nil };
-        self.assign_name(f, n, var, new);
+        self.assign_name::<CELLS>(f, n, var, new);
         Ok(shown)
     }
 
     /// `name[i][j]... = rhs` or `op=`. Gives the stored value when `want`, else nil.
-    pub(crate) fn assign_index(
+    pub(crate) fn assign_index<const CELLS: bool>(
         &mut self,
         f: &mut Frame,
         at: &IndexAssign,
@@ -373,7 +508,7 @@ impl Interp {
         let new = match op {
             None => rhs,
             Some(op) => {
-                let mut cur = self.lookup(name, var, name_span, f)?;
+                let mut cur = self.lookup::<CELLS>(name, var, name_span, f)?;
                 for (n, i) in idxs.iter().enumerate() {
                     let next = ops::index(&cur, i)
                         .map_err(|er| index_diag(er, &cur, i, name_span, idx_spans[n]))?;
@@ -381,18 +516,18 @@ impl Interp {
                 }
                 // Drop the container's reference to the element so `cur` is
                 // unique and `d[k] |= [x]` extends it in place instead of copying.
-                if let Some(slot) = self.var_slot(f, name, var) {
-                    let _ = ops::assign_index(slot, &idxs, Value::Nil);
+                if let Some(mut slot) = self.var_slot::<CELLS>(f, name, var) {
+                    let _ = ops::assign_index(&mut slot, &idxs, Value::Nil);
                 }
                 ops::binary_owned(op, cur, &rhs)
                     .map_err(|(l, er)| op_diag(op, er, &l, &rhs, name_span, value_span, site))?
             }
         };
-        let Some(slot) = self.var_slot(f, name, var) else {
+        let Some(mut slot) = self.var_slot::<CELLS>(f, name, var) else {
             return Err(self.unknown_name(name, name_span, f).into());
         };
         let shown = if want { new.clone() } else { Value::Nil };
-        if let Err((at, er)) = ops::assign_index(slot, &idxs, new) {
+        if let Err((at, er)) = ops::assign_index(&mut slot, &idxs, new) {
             // Rebuild the container that rejected the index, for the message.
             let mut base = slot.clone();
             for i in &idxs[..at] {
@@ -530,15 +665,26 @@ impl Interp {
             .hint("check that the recursion reaches a base case; loops avoid the depth limit")
             .into());
         }
-        let mut fr = Frame::new(&def.frame, self.frame_pool.pop().unwrap_or_default());
+        let cells = match def.frame.shared.is_empty() {
+            true => Vec::new(),
+            false => self.cell_pool.pop().unwrap_or_default(),
+        };
+        let mut fr = Frame::new(&def.frame, self.frame_pool.pop().unwrap_or_default(), cells);
         for (dest, v) in &c.captured {
-            fr.slots[*dest as usize] = Some(v.clone());
+            match v {
+                Captured::Copy(v) => fr.slots[*dest as usize] = Some(v.clone()),
+                Captured::Shared(c) => fr.cells[*dest as usize] = Some(c.clone()),
+            }
         }
         self.depth += 1;
         let r = self.run_body(def, args, &mut fr, info.via);
         self.depth -= 1;
         fr.slots.clear();
         self.frame_pool.push(fr.slots);
+        if !fr.cells.is_empty() {
+            fr.cells.clear();
+            self.cell_pool.push(fr.cells);
+        }
         r.or_else(|fl| match fl {
             Flow::Ret(v) => Ok(*v),
             Flow::Err(mut d) => {
@@ -608,7 +754,7 @@ impl Interp {
         let mut args = args.into_iter();
         for p in &def.params {
             // Only the parameters' own mismatch gets the shape hint, not errors in the body.
-            self.bind(p, args.next().unwrap_or(Value::Nil), fr, false)
+            self.bind::<false>(p, args.next().unwrap_or(Value::Nil), fr, false)
                 .map_err(|fl| match fl {
                     Flow::Err(d) => Flow::Err(Box::new(with_callback_shape(*d, via))),
                     other => other,
@@ -691,12 +837,22 @@ pub(crate) fn index_value(b: &Value, i: &Value, base: Span, index: Span) -> R {
     ops::index(b, i).map_err(|er| index_diag(er, b, i, base, index))
 }
 
-/// A function value for a lambda expression, with the captured names copied from the creator.
-pub(crate) fn make_closure(def: &Rc<LambdaDef>, f: &Frame) -> Value {
+/// A function value for a lambda expression: copies of the creator's captured variables, or the
+/// variables themselves (as cells) for a shared capture.
+pub(crate) fn make_closure(def: &Rc<LambdaDef>, f: &mut Frame) -> Value {
     let captured = def
         .captures
         .iter()
-        .filter_map(|(dest, src)| f.find(src).map(|i| (*dest, f.slots[i].clone().unwrap())))
+        .filter_map(|c| {
+            let found = f.find::<true>(&c.src);
+            let v = if c.shared {
+                // An unassigned variable is shared too, in the slot an assignment would bind.
+                Captured::Shared(f.share(found.unwrap_or(c.src.0[0] as usize)))
+            } else {
+                Captured::Copy(f.get::<true>(found?)?)
+            };
+            Some((c.dest, v))
+        })
         .collect();
     Value::Func(Rc::new(Func::User(Closure {
         def: def.clone(),

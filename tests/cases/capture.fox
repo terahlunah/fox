@@ -1,0 +1,48 @@
+# A lambda uses the locals of the functions and top-level blocks around it. A named one (assigned,
+# or memo's argument) copies them when it is created; an anonymous one shares the variables.
+make_adder = {k: {x: x + k}}
+[make_adder(3)(1), make_adder(10)(1)].print
+snapshot = {c = 1; peek = {c}; c += 100; peek()}
+live = {c = 1; peek = [{c}]; c += 100; peek[0]()}
+[snapshot(), live()].print
+# An anonymous lambda's assignments update the shared variables: plain, compound, pattern and
+# index targets.
+size = {xs: c = 0; xs.map({x: c += 1}); c}
+size([5, 6, 7]).print
+swaps = {lo = 0; hi = 0; d = [:0]; [1, 2].map({x: [lo, hi] = [hi + x, lo + 10]; d[x] += 1}); [lo, hi, d]}
+swaps().print
+# Top-level block locals are shared the same way.
+for i in 0..2 { n = 0; [1, 2, 3].map({x: n += 1}); @ n }
+# Nested anonymous lambdas reach the variable of the named function that owns it.
+reach = {rows: seen = &[]; rows.map({row: row.map({p: seen |= &[p]})}); seen.len}
+reach([[1, 2], [2, 3]]).print
+# An escaping anonymous lambda keeps the variables it shares alive; each call of the maker
+# makes new ones.
+mk = {c = 0; {c += 1; c}}
+k = mk()
+[k(), k(), mk()()].print
+# Variables are shared, values are not: a copy taken before the update keeps its value.
+grow = {xs = [1]; ys = xs; [2].map({x: xs |= [x]}); [xs, ys]}
+grow().print
+# A `for` pattern is fresh in each iteration, also when the body assigns it.
+fs = []
+for i in 0..3 { fs |= [{i}] }
+gs = []
+for i in 0..3 { i *= 10; gs |= [{i}] }
+[fs.map({f: f()}), gs.map({g: g()})].print
+# Parameters shadow shared names; sharing chains through nested lambdas.
+shadowed = {k: {k: k * 2}}
+chain = {a: {b: {c: a + b + c}}}
+[shadowed(3)(10), chain(1)(2)(3), [[1, 2], [3]].map({$.map({$ + 1})})].print
+#== output
+# [4, 11]
+# [1, 101]
+# 3
+# [12, 11, [1: 1, 2: 1]]
+# 3
+# 3
+# 3
+# [1, 2, 1]
+# [[1, 2], [1]]
+# [[0, 1, 2], [0, 10, 20]]
+# [20, 6, [[2, 3], [4]]]

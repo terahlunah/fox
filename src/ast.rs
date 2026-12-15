@@ -90,6 +90,9 @@ pub struct Var(pub Box<[u32]>);
 #[derive(Debug, Default)]
 pub struct FrameInfo {
     pub slot_names: Rc<[u32]>,
+    /// Per slot, whether an anonymous lambda may share it (see `eval::Frame::cells`); empty
+    /// when none is.
+    pub shared: Box<[bool]>,
 }
 
 #[derive(Debug)]
@@ -235,11 +238,22 @@ pub struct LambdaDef {
     pub uses: Vec<Name>,
     /// The slots of a call's frame.
     pub frame: FrameInfo,
-    /// Captured names: the callee slot, and the creator's slots to copy it from.
-    pub captures: Vec<(u32, Var)>,
+    /// Captured names, filled when the lambda is created.
+    pub captures: Vec<Capture>,
     pub span: Span,
     /// The compiled body, built on the first call.
     pub code: CodeCell,
+}
+
+/// A name a lambda captures from its creator (`resolve.rs`).
+#[derive(Debug)]
+pub struct Capture {
+    /// The callee's slot.
+    pub dest: u32,
+    /// The creator's slots that may hold the variable.
+    pub src: Var,
+    /// Shared with an anonymous lambda (a cell) rather than copied.
+    pub shared: bool,
 }
 
 #[derive(Debug)]

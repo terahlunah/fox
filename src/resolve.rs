@@ -10,17 +10,31 @@
 //! name, innermost first. Slots are `Option`s at run time and assignment is dynamic (a name
 //! assigned only on some paths is unassigned elsewhere), so the evaluator takes the first slot
 //! that holds a value and otherwise falls back to the global and builtin tables.
+//!
+//! A lambda that uses a local of its creator captures it. A named lambda (assigned, or `memo`'s
+//! argument) copies it; an anonymous one shares the variable through a cell when the variable is
+//! assigned anywhere in the region of the owning named lambda (a never-assigned one is copied:
+//! the copy cannot differ).
 
-use std::{ops::Range, rc::Rc};
+use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use crate::{ast::*, diag::Diag};
 
 /// Resolves the whole script in place and returns the slots of its own frame.
 pub fn resolve(stmts: &mut [Expr]) -> Result<FrameInfo, Vec<Diag>> {
+    let mut assigned = HashSet::new();
+    stmts.iter().for_each(|s| assigned_names(s, &mut assigned));
     let mut r = Resolver {
-        funcs: vec![Func::default()],
+        funcs: vec![Func {
+            named: true,
+            assigned: Rc::new(assigned),
+            ..Func::default()
+        }],
         errors: Vec::new(),
         builtins: crate::builtins::all().count() as u32,
+        memo: crate::builtins::all()
+            .position(|b| b.name == "memo")
+            .unwrap() as u32,
     };
     for s in stmts {
         r.expr(s);
@@ -43,8 +57,14 @@ struct Scope {
 struct Func {
     scopes: Vec<Scope>,
     slot_names: Vec<u32>,
-    /// Names copied in from the creating function (always empty for the script).
+    /// Names captured from the creating function (always empty for the script).
     captured: Vec<u32>,
+    /// A named lambda or the script: it owns its variables, anonymous lambdas share them.
+    named: bool,
+    /// The names assigned anywhere in the owning named lambda, nested lambdas included.
+    assigned: Rc<HashSet<u32>>,
+    /// The slots that an anonymous lambda may share.
+    shared: HashSet<u32>,
 }
 
 impl Func {
@@ -81,8 +101,15 @@ impl Func {
     }
 
     fn info(self) -> FrameInfo {
+        let shared = match self.shared.is_empty() {
+            true => Box::default(),
+            false => (0..self.slot_names.len() as u32)
+                .map(|s| self.shared.contains(&s))
+                .collect(),
+        };
         FrameInfo {
             slot_names: self.slot_names.into(),
+            shared,
         }
     }
 }
@@ -92,6 +119,8 @@ struct Resolver {
     errors: Vec<Diag>,
     /// Ids below this are builtin names (see `ast::Interner`).
     builtins: u32,
+    /// The id of `memo`, whose lambda argument is named.
+    memo: u32,
 }
 
 impl Resolver {
@@ -99,16 +128,27 @@ impl Resolver {
         self.funcs.last_mut().unwrap()
     }
 
-    /// A lambda holds a copy of a name captured from its creator, so writing it would be lost
-    /// (a global is never captured and is written directly).
+    /// A named lambda holds a copy of a name captured from its creator, so writing it (also from
+    /// an anonymous lambda sharing it) would be lost. A global is never captured.
     fn check_assign(&mut self, n: &Name, span: crate::diag::Span) {
         self.check_binding(n, span);
-        if self.funcs.last().unwrap().captured.contains(&n.id) {
-            self.errors.push(
-                Diag::new(format!("cannot assign captured variable `{n}`"), span)
-                    .primary_text("a copy from the enclosing function")
-                    .hint("a lambda gets copies of its creator's local variables; return the new value, or use a top-level variable"),
-            );
+        let mut funcs = self.funcs.iter().rev();
+        while let Some(f) = funcs.next()
+            && f.captured.contains(&n.id)
+        {
+            if f.named {
+                // The first enclosing function that does not capture the name owns it.
+                let owner = funcs
+                    .find(|f| !f.captured.contains(&n.id))
+                    .is_some_and(|o| !std::ptr::eq(o, &self.funcs[0]));
+                let owner = if owner { "function" } else { "block" };
+                self.errors.push(
+                    Diag::new(format!("cannot assign captured variable `{n}`"), span)
+                        .primary_text(format!("belongs to the enclosing {owner}"))
+                        .hint("a named function gets copies of the variables it captures; use an inline lambda, return the new value, or use a top-level variable"),
+                );
+                return;
+            }
         }
     }
 
@@ -159,7 +199,7 @@ impl Resolver {
         }
     }
 
-    fn lambda(&mut self, def: &mut LambdaDef) {
+    fn lambda(&mut self, def: &mut LambdaDef, named: bool) {
         let mut ids = Vec::new();
         for p in &def.params {
             pattern_names(p, &mut ids);
@@ -167,6 +207,16 @@ impl Resolver {
         // A used name the creator may hold is captured, unless a parameter takes the slot.
         let params = ids.len();
         let creator = self.funcs.last().unwrap();
+        let assigned = if named {
+            let mut set = HashSet::new();
+            def.body
+                .stmts
+                .iter()
+                .for_each(|s| assigned_names(s, &mut set));
+            Rc::new(set)
+        } else {
+            creator.assigned.clone()
+        };
         let mut sources = Vec::new();
         for n in &def.uses {
             let src = creator.var(n.id);
@@ -178,15 +228,33 @@ impl Resolver {
         for s in &def.body.stmts {
             collect(s, &mut ids);
         }
+        let shared = |id| !named && creator.assigned.contains(&id);
+        let creator_shared: Vec<u32> = sources
+            .iter()
+            .filter(|(id, _)| shared(*id))
+            .flat_map(|(_, src)| src.0.iter().copied())
+            .collect();
+        def.captures = sources
+            .iter()
+            .map(|(id, src)| Capture {
+                dest: 0,
+                src: src.clone(),
+                shared: shared(*id),
+            })
+            .collect();
         self.funcs.push(Func {
             captured: sources.iter().map(|&(id, _)| id).collect(),
+            named,
+            assigned,
             ..Func::default()
         });
         self.func().enter(&ids);
-        def.captures = sources
-            .into_iter()
-            .map(|(id, src)| (self.func().var(id).0[0], src))
-            .collect();
+        for (c, (id, _)) in def.captures.iter_mut().zip(&sources) {
+            c.dest = self.func().var(*id).0[0];
+            if c.shared {
+                self.func().shared.insert(c.dest);
+            }
+        }
         for p in &mut def.params {
             self.check_declared_pattern(p);
             self.pattern(p);
@@ -195,6 +263,7 @@ impl Resolver {
             self.expr(s);
         }
         def.frame = self.funcs.pop().unwrap().info();
+        self.func().shared.extend(creator_shared);
     }
 
     fn expr(&mut self, e: &mut Expr) {
@@ -249,17 +318,17 @@ impl Resolver {
                 }
             }
             ExprKind::Call { callee, args } => {
+                let memo = matches!(&callee.kind, ExprKind::Name(n, _) if n.id == self.memo);
                 self.expr(callee);
-                args.iter_mut().for_each(|a| self.expr(a));
+                for a in args {
+                    self.value(a, memo);
+                }
             }
             ExprKind::Index { base, index } => {
                 self.expr(base);
                 self.expr(index);
             }
-            ExprKind::Lambda(def) => {
-                // The parser shares a lambda only after resolution.
-                self.lambda(Rc::get_mut(def).expect("lambda is not shared before resolution"));
-            }
+            ExprKind::Lambda(def) => self.lambda(def_mut(def), false),
             ExprKind::If { cond, then, els } => {
                 self.expr(cond);
                 self.block(then);
@@ -304,9 +373,126 @@ impl Resolver {
                         indices.iter_mut().for_each(|i| self.expr(i));
                     }
                 }
-                self.expr(value);
+                self.value(value, true);
             }
         }
+    }
+
+    /// `e`, where a lambda literal is named when `named`.
+    fn value(&mut self, e: &mut Expr, named: bool) {
+        match &mut e.kind {
+            ExprKind::Lambda(def) if named => self.lambda(def_mut(def), true),
+            _ => self.expr(e),
+        }
+    }
+}
+
+fn def_mut(def: &mut Rc<LambdaDef>) -> &mut LambdaDef {
+    // The parser shares a lambda only after resolution.
+    Rc::get_mut(def).expect("lambda is not shared before resolution")
+}
+
+/// Every name `e` assigns (by any target), nested blocks and lambdas included.
+fn assigned_names(e: &Expr, out: &mut HashSet<u32>) {
+    match &e.kind {
+        ExprKind::Assign { target, .. } => match target {
+            Target::Pattern(p) => {
+                let mut ids = Vec::new();
+                pattern_names(p, &mut ids);
+                out.extend(ids);
+            }
+            Target::Index { name, .. } => {
+                out.insert(name.id);
+            }
+        },
+        ExprKind::Lambda(def) => def.body.stmts.iter().for_each(|s| assigned_names(s, out)),
+        _ => {}
+    }
+    children(e, &mut |c| assigned_names(c, out));
+}
+
+/// The direct subexpressions of `e`, block statements included; a lambda's body is not visited.
+fn children(e: &Expr, f: &mut impl FnMut(&Expr)) {
+    let block = |b: &Block, f: &mut dyn FnMut(&Expr)| b.stmts.iter().for_each(&mut *f);
+    match &e.kind {
+        ExprKind::Str(pieces) => {
+            for p in pieces {
+                if let StrPiece::Expr(x) = p {
+                    f(x);
+                }
+            }
+        }
+        ExprKind::List(xs) | ExprKind::Set(xs) => xs.iter().for_each(f),
+        ExprKind::Dict { entries, default } => {
+            for (k, v) in entries {
+                f(k);
+                f(v);
+            }
+            if let Some(d) = default {
+                f(d);
+            }
+        }
+        ExprKind::Unary(_, x) | ExprKind::Print(x) | ExprKind::Dbg(x) | ExprKind::Check(x) => f(x),
+        ExprKind::Ret(x) => {
+            if let Some(x) = x {
+                f(x);
+            }
+        }
+        ExprKind::Binary { lhs, rhs, .. } => {
+            f(lhs);
+            f(rhs);
+        }
+        ExprKind::Ternary(a, b, c) => {
+            f(a);
+            f(b);
+            f(c);
+        }
+        ExprKind::Range { start, end, .. } => {
+            f(start);
+            if let Some(x) = end {
+                f(x);
+            }
+        }
+        ExprKind::Call { callee, args } => {
+            f(callee);
+            args.iter().for_each(f);
+        }
+        ExprKind::Index { base, index } => {
+            f(base);
+            f(index);
+        }
+        ExprKind::If { cond, then, els } => {
+            f(cond);
+            block(then, f);
+            if let Some(x) = els {
+                f(x);
+            }
+        }
+        ExprKind::Block(b) => block(b, f),
+        ExprKind::While { cond, body } => {
+            f(cond);
+            block(body, f);
+        }
+        ExprKind::For { iter, body, .. } => {
+            f(iter);
+            block(body, f);
+        }
+        ExprKind::Assign { target, value, .. } => {
+            if let Target::Index { indices, .. } = target {
+                indices.iter().for_each(&mut *f);
+            }
+            f(value);
+        }
+        ExprKind::Nil
+        | ExprKind::Bool(_)
+        | ExprKind::Int(_)
+        | ExprKind::Big(_)
+        | ExprKind::Float(_)
+        | ExprKind::Name(..)
+        | ExprKind::Input
+        | ExprKind::Lambda(_)
+        | ExprKind::Break
+        | ExprKind::Continue => {}
     }
 }
 
@@ -506,7 +692,11 @@ mod tests {
             panic!()
         };
         // `z` is not held by `f`'s frame, so it is not captured.
-        let caps: Vec<_> = inner.captures.iter().map(|(d, s)| (*d, slots(s))).collect();
+        let caps: Vec<_> = inner
+            .captures
+            .iter()
+            .map(|c| (c.dest, slots(&c.src)))
+            .collect();
         assert_eq!(caps, [(0, vec![0]), (1, vec![1])]);
         assert_eq!(inner.frame.slot_names.len(), 2);
     }
@@ -534,7 +724,7 @@ mod tests {
         };
         // The middle lambda holds `a` only so that the inner one can capture it.
         assert_eq!(mid.captures.len(), 1);
-        assert_eq!(slots(&inner.captures[0].1), [1]);
-        assert_eq!(slots(&inner.captures[1].1), [0]);
+        assert_eq!(slots(&inner.captures[0].src), [1]);
+        assert_eq!(slots(&inner.captures[1].src), [0]);
     }
 }

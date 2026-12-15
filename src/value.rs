@@ -14,7 +14,7 @@ use indexmap::{IndexMap, IndexSet};
 use num_bigint::{BigInt, Sign};
 use num_traits::{FromPrimitive, ToPrimitive};
 
-use crate::{ast::LambdaDef, builtins::Builtin};
+use crate::{ast::LambdaDef, builtins::Builtin, eval::Captured};
 
 /// FxHash (rustc's hasher): far cheaper than SipHash for small keys; Fox has no untrusted input.
 #[derive(Default, Clone, Copy)]
@@ -134,9 +134,9 @@ impl Hash for MemoKey {
 
 pub struct Closure {
     pub def: Rc<LambdaDef>,
-    /// Locals of the creating function that the body mentions, copied at creation, with the
-    /// callee slot each fills.
-    pub captured: Vec<(u32, Value)>,
+    /// Variables of the creating function that the body mentions, with the callee slot each
+    /// fills: a copy made at creation, or the shared cell.
+    pub captured: Vec<(u32, Captured)>,
 }
 
 /// `start`, then `start + step`, ... up to `end` (excluded unless `inclusive`).

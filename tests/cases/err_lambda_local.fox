@@ -1,0 +1,10 @@
+latest_of = {xs: xs.map({x: latest = x}); latest}
+latest_of([1, 2])
+#== error
+# error: unknown name `latest`
+#  --> err_lambda_local.fox:1:43
+#   |
+# 1 | latest_of = {xs: xs.map({x: latest = x}); latest}
+#   |                                           ^^^^^^ not defined
+#   = hint: names must be assigned before use; names created inside a `{...}` block or function stay local to it
+#   = in latest_of, called at 2:1

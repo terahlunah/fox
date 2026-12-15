@@ -220,6 +220,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].reduce(.+)  # 6`
 - `fold(xs: iter, init: any, f: (acc, x) → any) → any`: Folds with `f(acc, x)` from `init`; works on empty sequences.
   Example: `[1, 2, 3].fold(10, .+)  # 16`
+- `acc(xs: iter, init: any, f: (acc, x) → any) → list`: Like `fold`, but returns every intermediate accumulator, starting with `init`: `len(xs) + 1` elements, `[init]` for an empty sequence. Prefix sums: `p = xs.acc(0, .+)`, then `sum(xs[a..b]) == p[b] - p[a]`. Walks: `moves.acc([0, 0], .+)` gives every position, the start included. Needs a finite sequence.
+  Example: `[3, 1, 4].acc(0, .+)  # [0, 3, 4, 8]`
 - `sum(xs: iter[num | list], f?: x → num | list) → num | list`: Adds the elements with `+` (element-wise for lists); with `f`, adds `f(x)` instead. An empty sequence gives 0.
   Example: `["ab", "cde"].sum(len)  # 5`
 - `mean(xs: iter[num | list], f?: x → num | list) → num | list`: The sum divided by the count with `//`, so always a float (element-wise for lists); with `f`, the mean of `f(x)`. An empty sequence is an error.

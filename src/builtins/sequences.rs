@@ -1,4 +1,4 @@
-//! `map filter reduce fold sum mean prod min max count any all find sort rev rot take drop flat
+//! `map filter reduce fold acc sum mean prod min max count any all find sort rev rot take drop flat
 //! len enum zip step transpose windows chunks idx del ins`
 
 use std::{cmp::Ordering, rc::Rc};
@@ -62,6 +62,16 @@ pub const BUILTINS: &[Builtin] = &[
         doc: r#"Folds with `f(acc, x)` from `init`; works on empty sequences."#,
         example: r#"[1, 2, 3].fold(10, .+)  # 16"#,
         f: fold,
+    },
+    Builtin {
+        name: "acc",
+        params: "xs, init, f",
+        arity: 3,
+        lift: false,
+        sig: r#"acc(xs: iter, init: any, f: (acc, x) → any) → list"#,
+        doc: r#"Like `fold`, but returns every intermediate accumulator, starting with `init`: `len(xs) + 1` elements, `[init]` for an empty sequence. Prefix sums: `p = xs.acc(0, .+)`, then `sum(xs[a..b]) == p[b] - p[a]`. Walks: `moves.acc([0, 0], .+)` gives every position, the start included. Needs a finite sequence."#,
+        example: r#"[3, 1, 4].acc(0, .+)  # [0, 3, 4, 8]"#,
+        f: acc,
     },
     Builtin {
         name: "sum",
@@ -384,6 +394,18 @@ fn fold(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
         acc = it.call_cb(f, vec![acc, x], c)?;
     }
     Ok(acc)
+}
+
+fn acc(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let f = func_arg(c, &a, 2)?;
+    let xs = finite_arg(c, &a, 0)?;
+    let mut out = Vec::with_capacity(xs.size_hint().0 + 1);
+    out.push(a[1].clone());
+    for x in xs {
+        let next = it.call_cb(f, vec![out[out.len() - 1].clone(), x], c)?;
+        out.push(next);
+    }
+    Ok(Value::list(out))
 }
 
 /// Folds the elements (or `f(x)` when argument 1 is a function) with `op`; also gives the count.

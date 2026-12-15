@@ -79,7 +79,7 @@ h2 { font-size: clamp(1.7rem, 3.5vw, 2.3rem); margin-bottom: 2rem; }
 
 /* hero */
 .hero { padding: 5rem 0 3rem; }
-.hero .grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 3rem; align-items: center; }
+.hero .grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 3rem; align-items: start; }
 .hero h1 { margin: 0; }
 .hero h1 .logo { display: block; width: min(100%, 400px); height: auto; margin-left: -0.6rem; }
 .hero p { color: var(--muted); font-size: 1.15rem; max-width: 34ch; margin: 1.1rem 0 1.8rem; }

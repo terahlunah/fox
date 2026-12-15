@@ -324,6 +324,31 @@ async function setupPlayground() {
     }
   });
 
+  const share = document.getElementById("pg-share");
+  share.addEventListener("click", () => {
+    const url = new URL(location.href);
+    url.hash = shareHash(code.value, input.value);
+    navigator.clipboard.writeText(url.href).then(() => {
+      share.textContent = "Link copied";
+      setTimeout(() => (share.textContent = "Share"), 1400);
+    });
+  });
+  // A shared link is imported once: it replaces the saved state and leaves the address bar, so
+  // reloading after an edit keeps the edit.
+  const fromHash = () => {
+    const shared = parseShareHash(location.hash);
+    if (!shared) return false;
+    code.value = shared.code;
+    input.value = shared.input;
+    history.replaceState(null, "", location.pathname + location.search);
+    paint();
+    run();
+    return true;
+  };
+  window.addEventListener("hashchange", fromHash);
+
+  startWorker();
+  if (fromHash()) return;
   let saved = null;
   try {
     saved = JSON.parse(localStorage.getItem(PG_KEY));
@@ -332,8 +357,20 @@ async function setupPlayground() {
   code.value = start.code;
   input.value = start.input || "";
   paint();
-  startWorker();
   run();
+}
+
+// `#code=...&input=...`, plain URL-encoded text rather than compressed, so a person or an agent
+// can write a link by hand.
+function shareHash(code, input) {
+  const p = new URLSearchParams({ code });
+  if (input) p.set("input", input);
+  return p.toString();
+}
+
+function parseShareHash(hash) {
+  const p = new URLSearchParams(hash.slice(1));
+  return p.has("code") ? { code: p.get("code"), input: p.get("input") || "" } : null;
 }
 
 // ---- reference ----

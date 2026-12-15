@@ -442,6 +442,7 @@ fn llms_txt() -> String {
 - [Language tour](index.html): runnable examples with their output
 - [Recipes](recipes.html): runnable snippets for common patterns (parsing, grid search, shortest paths, dynamic programming), with input and output
 - [Reference](reference.html): every keyword, operator, syntax form and builtin, with signature and example
+- [Playground](playground.html): runs Fox in the browser; `playground.html#code=...&input=...` (URL-encoded text, `input` optional) opens a script and its input, for sharing a runnable example
 - [Full language reference](llms-full.txt): the spec, every reference entry and the recipes as one Markdown file
 - [Registry as JSON](fox-docs.json): the same entries, machine-readable
 "

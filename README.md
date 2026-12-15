@@ -88,7 +88,7 @@ Lines in a block start with `# ` (or `#` when empty). The tour (`site/tour/*.fox
 
 `site/` is plain HTML, CSS and JS: dark theme, no build step, no external requests. `just site` copies the generated `fox-docs.json` and the playground's `fox.wasm` (`just wasm`, needs `rustup target add wasm32-unknown-unknown`) into `site/` (both git-ignored). `.github/workflows/pages.yml` builds both and deploys the site to GitHub Pages.
 
-The playground (`playground.html`) runs scripts in a Web Worker (`worker.js`) that instantiates `fox.wasm` afresh for each run; editing during a run terminates the worker, which is how a script that never ends is stopped. Browsers limit the call stack, so Fox recursion stops at about a thousand nested calls there.
+The playground (`playground.html`) runs scripts in a Web Worker (`worker.js`) that instantiates `fox.wasm` afresh for each run; editing during a run terminates the worker, which is how a script that never ends is stopped. The script and input are kept in `localStorage`; Share copies a `playground.html#code=...&input=...` link (plain URL-encoded text), which the page imports once and then drops from the address bar. Browsers limit the call stack, so Fox recursion stops at about a thousand nested calls there.
 
 ## Dependencies
 

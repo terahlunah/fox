@@ -3,7 +3,7 @@
 //! Newlines arrive as tokens. Inside `()`/`[]` the parser skips them transparently (`nl_depth`),
 //! and a `{}` block resets that, so lambdas inside list literals see newlines again.
 
-use std::{collections::HashMap, rc::Rc};
+use std::rc::Rc;
 
 use crate::{
     ast::*,
@@ -33,12 +33,15 @@ pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
         nl_depth: 0,
         loop_depth: 0,
         frames: Vec::new(),
-        names: HashMap::new(),
+        names: Interner::default(),
         errors: Vec::new(),
     };
     let stmts = p.stmts(true);
     if p.errors.is_empty() {
-        Ok(Program { stmts })
+        Ok(Program {
+            stmts,
+            names: p.names.into_names(),
+        })
     } else {
         Err(p.errors)
     }
@@ -59,7 +62,7 @@ struct Parser<'a> {
     nl_depth: u32,
     loop_depth: u32,
     frames: Vec<LFrame>,
-    names: HashMap<String, Name>,
+    names: Interner,
     errors: Vec<Diag>,
 }
 
@@ -165,12 +168,7 @@ impl Parser<'_> {
     }
 
     fn intern(&mut self, s: &str) -> Name {
-        if let Some(n) = self.names.get(s) {
-            return n.clone();
-        }
-        let n: Name = Rc::from(s);
-        self.names.insert(s.to_string(), n.clone());
-        n
+        self.names.intern(s)
     }
 
     fn record_use(&mut self, n: &Name) {

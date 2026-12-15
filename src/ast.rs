@@ -1,13 +1,85 @@
 //! Syntax tree. Method calls and `a.{...}` are desugared to plain calls by the parser.
 
-use std::{fmt, rc::Rc};
+use std::{collections::HashMap, fmt, rc::Rc};
 
 use num_bigint::BigInt;
 
 use crate::diag::Span;
 
-/// Interned by the parser so equal names share one allocation.
-pub type Name = Rc<str>;
+/// An identifier interned by the parser: equal names share one `id`, which the evaluator uses as
+/// a variable slot. Ids below the builtin count are the builtins, in registry order.
+#[derive(Clone)]
+pub struct Name {
+    pub id: u32,
+    text: Rc<str>,
+}
+
+impl std::ops::Deref for Name {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl fmt::Display for Name {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl fmt::Debug for Name {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:?}", &*self.text)
+    }
+}
+
+impl PartialEq for Name {
+    fn eq(&self, o: &Name) -> bool {
+        self.id == o.id
+    }
+}
+
+impl Eq for Name {}
+
+/// Maps identifier text to `Name`s, seeded with the builtin names.
+pub struct Interner {
+    ids: HashMap<Rc<str>, Name>,
+    names: Vec<Name>,
+}
+
+impl Default for Interner {
+    fn default() -> Interner {
+        let mut i = Interner {
+            ids: HashMap::new(),
+            names: Vec::new(),
+        };
+        for b in crate::builtins::all() {
+            i.intern(b.name);
+        }
+        i
+    }
+}
+
+impl Interner {
+    pub fn intern(&mut self, s: &str) -> Name {
+        if let Some(n) = self.ids.get(s) {
+            return n.clone();
+        }
+        let text: Rc<str> = Rc::from(s);
+        let n = Name {
+            id: self.names.len() as u32,
+            text: text.clone(),
+        };
+        self.ids.insert(text, n.clone());
+        self.names.push(n.clone());
+        n
+    }
+
+    /// Every interned name, indexed by id.
+    pub fn into_names(self) -> Rc<[Name]> {
+        self.names.into()
+    }
+}
 
 #[derive(Debug)]
 pub struct Expr {
@@ -224,4 +296,6 @@ pub enum ExprKind {
 #[derive(Debug)]
 pub struct Program {
     pub stmts: Vec<Expr>,
+    /// Every name in the script and the builtins, indexed by `Name::id`.
+    pub names: Rc<[Name]>,
 }

@@ -25,7 +25,7 @@ Fox calls deeper than 100 000 give a "recursion too deep" error instead of a cra
 Strings, lists, dicts (`IndexMap` + optional default), sets (`IndexSet`) and ranges are behind `Rc`
 and mutated with `Rc::make_mut`: assignment is a refcount bump and the first write to a shared
 value copies it. Assignment targets are therefore moved out of their slot before in-place updates
-(`x |= [..]` extends without copying). Hashing uses FxHash (`value::FxHasher`, also for globals and the builtin table): scripts are trusted, so SipHash's flooding resistance buys nothing. `Eq`/`Hash` are structural; `1 == 1.0` (also for floats beyond i64 against `Big`) and equal hashes,
+(`x |= [..]` extends without copying). Hashing uses FxHash (`value::FxHasher`): scripts are trusted, so SipHash's flooding resistance buys nothing. `Eq`/`Hash` are structural; `1 == 1.0` (also for floats beyond i64 against `Big`) and equal hashes,
 and dicts/sets compare and hash independent of order. Ranges are `(start, end?, inclusive, step)`
 with O(1) `len`, `in`, indexing and `rev` (a negative step).
 
@@ -34,8 +34,10 @@ with O(1) `len`, `in`, indexing and `rev` (a negative step).
 
 ## Scoping (`eval.rs`)
 
-A function call runs in a `Frame`: one flat `Vec<(Name, Value)>` with blocks as marks into it.
-Lookup is frame (innermost first), then `Interp::globals`, then builtins. Assignment rebinds a
+The parser interns every identifier into a `Name { id, text }` (`ast::Interner`), seeded with the builtin names in registry order, so ids below the builtin count index `Interp::builtins`. `Program::names` maps ids back to text for error messages.
+
+A function call runs in a `Frame`: one flat `Vec<(id, Value)>` with blocks as marks into it.
+Lookup is frame (innermost first), then `Interp::globals` (a `Vec<Option<Value>>` indexed by id), then builtins. Assignment rebinds a
 name found in the frame, else creates it in the current block. The script's outermost block is
 the global table itself, so top-level names are resolved at call time (recursion, later
 definitions). Inside a function a global is never written: assignment creates a frame local.

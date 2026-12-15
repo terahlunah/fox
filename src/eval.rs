@@ -4,7 +4,7 @@
 //! locals in one flat vector (blocks are marks into it). The script's outermost block lives in
 //! `Interp::globals` instead, which is how functions see top-level names at call time.
 
-use std::{collections::HashMap, io::Write, rc::Rc};
+use std::{io::Write, rc::Rc};
 
 use crate::{
     ast::*,
@@ -32,7 +32,8 @@ impl From<Diag> for Flow {
 pub type R<T = Value> = Result<T, Flow>;
 
 pub struct Frame {
-    vars: Vec<(Name, Value)>,
+    /// Bindings keyed by `Name::id`.
+    vars: Vec<(u32, Value)>,
     marks: Vec<usize>,
     /// The script's own frame: its outermost block is `Interp::globals`.
     main: bool,
@@ -52,9 +53,7 @@ impl Frame {
     }
 
     fn find(&self, n: &Name) -> Option<usize> {
-        self.vars
-            .iter()
-            .rposition(|(k, _)| Rc::ptr_eq(k, n) || **k == **n)
+        self.vars.iter().rposition(|(k, _)| *k == n.id)
     }
 
     fn enter(&mut self) {
@@ -77,8 +76,12 @@ pub struct CallInfo<'a> {
 }
 
 pub struct Interp {
-    globals: HashMap<Name, Value, crate::value::Fx>,
-    builtins: HashMap<&'static str, Value, crate::value::Fx>,
+    /// Top-level variables by `Name::id`; `None` is unassigned.
+    globals: Vec<Option<Value>>,
+    /// The builtins in registry order: the values of the ids below `builtins.len()`.
+    builtins: Vec<Value>,
+    /// Name text by id, for error messages.
+    names: Rc<[Name]>,
     input: Value,
     out: Box<dyn Write>,
     src: String,
@@ -97,12 +100,11 @@ pub struct Checks {
 
 impl Interp {
     pub fn new(input: String, out: Box<dyn Write>) -> Interp {
-        let builtins = builtins::all()
-            .map(|b| (b.name, Value::builtin(b)))
-            .collect();
+        let builtins = builtins::all().map(Value::builtin).collect();
         Interp {
-            globals: HashMap::default(),
+            globals: Vec::new(),
             builtins,
+            names: Rc::from([]),
             input: Value::str(input),
             out,
             src: String::new(),
@@ -114,6 +116,8 @@ impl Interp {
 
     /// Runs the script; output happens only through `print`.
     pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
+        self.names = prog.names.clone();
+        self.globals.resize(self.names.len(), None);
         let mut f = Frame::main();
         for s in &prog.stmts {
             match self.eval(s, &mut f) {
@@ -182,10 +186,10 @@ impl Interp {
         if let Some(i) = f.find(n) {
             return Ok(f.vars[i].1.clone());
         }
-        if let Some(v) = self.globals.get(n) {
+        if let Some(v) = &self.globals[n.id as usize] {
             return Ok(v.clone());
         }
-        if let Some(v) = self.builtins.get(&**n) {
+        if let Some(v) = self.builtins.get(n.id as usize) {
             return Ok(v.clone());
         }
         Err(self.unknown_name(n, span, f).into())
@@ -195,9 +199,15 @@ impl Interp {
         let cands = f
             .vars
             .iter()
-            .map(|(k, _)| &**k)
-            .chain(self.globals.keys().map(|k| &**k))
-            .chain(self.builtins.keys().copied());
+            .map(|(k, _)| &*self.names[*k as usize])
+            .chain(
+                self.globals
+                    .iter()
+                    .zip(self.names.iter())
+                    .filter(|(g, _)| g.is_some())
+                    .map(|(_, n)| &**n),
+            )
+            .chain(self.names[..self.builtins.len()].iter().map(|n| &**n));
         let mut d = Diag::new(format!("unknown name `{n}`"), span).primary_text("not defined");
         match closest(n, cands) {
             Some(c) => d = d.hint(format!("did you mean `{c}`?")),
@@ -210,10 +220,10 @@ impl Interp {
     fn assign_name(&mut self, f: &mut Frame, n: &Name, v: Value) {
         if let Some(i) = f.find(n) {
             f.vars[i].1 = v;
-        } else if f.main && (f.marks.is_empty() || self.globals.contains_key(n)) {
-            self.globals.insert(n.clone(), v);
+        } else if f.main && (f.marks.is_empty() || self.globals[n.id as usize].is_some()) {
+            self.globals[n.id as usize] = Some(v);
         } else {
-            f.vars.push((n.clone(), v));
+            f.vars.push((n.id, v));
         }
     }
 
@@ -223,12 +233,10 @@ impl Interp {
             return Some(std::mem::replace(&mut f.vars[i].1, Value::Nil));
         }
         if f.main {
-            if let Some(v) = self.globals.get_mut(n) {
-                return Some(std::mem::replace(v, Value::Nil));
-            }
-            return None;
+            let v = self.globals[n.id as usize].as_mut()?;
+            return Some(std::mem::replace(v, Value::Nil));
         }
-        self.globals.get(n).cloned()
+        self.globals[n.id as usize].clone()
     }
 
     /// Mutable slot of a variable; in a function, a global is first copied into a local.
@@ -237,10 +245,10 @@ impl Interp {
             return Some(&mut f.vars[i].1);
         }
         if f.main {
-            return self.globals.get_mut(n);
+            return self.globals[n.id as usize].as_mut();
         }
-        let v = self.globals.get(n).cloned()?;
-        f.vars.push((n.clone(), v));
+        let v = self.globals[n.id as usize].clone()?;
+        f.vars.push((n.id, v));
         f.vars.last_mut().map(|(_, v)| v)
     }
 
@@ -300,7 +308,7 @@ impl Interp {
                 let captured = def
                     .uses
                     .iter()
-                    .filter_map(|n| f.find(n).map(|i| (n.clone(), f.vars[i].1.clone())))
+                    .filter_map(|n| f.find(n).map(|i| (n.id, f.vars[i].1.clone())))
                     .collect();
                 Ok(Value::Func(Rc::new(Func::User(Closure {
                     def: def.clone(),
@@ -516,7 +524,7 @@ impl Interp {
                 if assign {
                     self.assign_name(f, n, v);
                 } else {
-                    f.vars.push((n.clone(), v));
+                    f.vars.push((n.id, v));
                 }
                 Ok(())
             }

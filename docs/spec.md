@@ -172,6 +172,13 @@ Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length
 - **Capture**: a lambda copies the local variables it uses when it is created. Top-level names are looked up when it is called, so recursion and mutual recursion work and functions may use globals defined later. A function cannot modify its caller's variables; it returns new values.
 
 ```
+n = 0
+inc = {n += 1}   # writes a local n on each call; the outer n stays 0
+```
+
+A lambda cannot keep a counter in a captured variable, as a Python or JS closure would. Return the new state instead, or fold: `xs.fold(0, {acc, x: acc + (x > 2 ? 1 : 0)})`, or simply `xs.count(.>2)`.
+
+```
 fib = memo({n: n < 2 ? n : fib(n-1) + fib(n-2)})
 fib(90).print
 ```

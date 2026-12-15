@@ -17,7 +17,7 @@ Minimalist, code-golf-friendly interpreted language for Advent of Code, written 
 ## Architecture
 
 - Single crate, modules per stage. No workspace split until needed.
-- Pipeline: source → lex → parse → AST → evaluate (tree-walking interpreter).
+- Pipeline: source → lex → parse → AST → compile to Rust closures → run.
 - Hand-written lexer and recursive-descent (Pratt) parser.
 - Error messages are a feature, not an afterthought: every error carries a source span, states what/where/why with a hint when possible (format in `docs/spec.md` § Errors). Each error kind has a golden test of its full rendered message.
 - Platform: Windows first, nothing non-portable.

@@ -1,5 +1,6 @@
 mod ast;
 mod builtins;
+mod compile;
 mod diag;
 mod eval;
 mod expect;

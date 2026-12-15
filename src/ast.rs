@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, ops::Range, rc::Rc};
 
 use num_bigint::BigInt;
 
-use crate::diag::Span;
+use crate::{compile::CodeCell, diag::Span};
 
 /// An identifier interned by the parser: equal names share one `id`, which the evaluator uses as
 /// a variable slot. Ids below the builtin count are the builtins, in registry order.
@@ -83,7 +83,7 @@ impl Interner {
 
 /// The frame slots that may hold a name at one occurrence, innermost scope first (`resolve.rs`).
 /// Empty: no slot can, so the name is a global (or builtin).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Var(pub Box<[u32]>);
 
 /// The slots of one call frame (or of the script's own frame): the name each one holds.
@@ -177,7 +177,7 @@ impl BinOp {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Pattern {
     Name(Name, Var, Span),
     Wild(Span),
@@ -238,6 +238,8 @@ pub struct LambdaDef {
     /// Captured names: the callee slot, and the creator's slots to copy it from.
     pub captures: Vec<(u32, Var)>,
     pub span: Span,
+    /// The compiled body, built on the first call.
+    pub code: CodeCell,
 }
 
 #[derive(Debug)]

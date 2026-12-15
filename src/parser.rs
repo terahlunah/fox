@@ -1136,6 +1136,7 @@ impl Parser<'_> {
             frame: FrameInfo::default(),
             captures: Vec::new(),
             span,
+            code: Default::default(),
         };
         mk(ExprKind::Lambda(Rc::new(def)), span)
     }

@@ -202,7 +202,7 @@ def</code></pre>
 <div class="codebox"><div class="bar"><b>intervals.fox</b></div>
 <pre data-fox><code>merged = iv.fold([], {m, [a, b]:
     if m.len &gt; 0 and a &lt;= m[-1][1] {
-        m[-1][1] = [m[-1][1], b].max
+        m[-1][1] = m[-1][1].max(b)
         m
     } else {
         m | [[a, b]]

@@ -108,8 +108,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f?",
         arity: 2,
         lift: false,
-        sig: r#"min(xs: iter, f?: x → any) → any"#,
-        doc: r#"The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error."#,
+        sig: r#"min(xs: iter | any, f?: x → any | any) → any"#,
+        doc: r#"The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error. With a second argument that is not a function, the smaller of the two values: `a.min(b)`."#,
         example: r#"["bb", "a", "ccc"].min(len)  # "a""#,
         f: min,
     },
@@ -118,8 +118,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, f?",
         arity: 2,
         lift: false,
-        sig: r#"max(xs: iter, f?: x → any) → any"#,
-        doc: r#"The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error."#,
+        sig: r#"max(xs: iter | any, f?: x → any | any) → any"#,
+        doc: r#"The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error. With a second argument that is not a function, the larger of the two values: `a.max(b)`."#,
         example: r#"["b", "c", "a"].max  # "c""#,
         f: max,
     },
@@ -467,6 +467,14 @@ fn incomparable(c: &Ctx, x: &Value, y: &Value) -> Flow {
 
 /// The element with the extreme key (the element itself without `f`); the first one on ties.
 fn extreme(it: &mut Interp, c: &Ctx, a: &[Value], want: Ordering) -> R {
+    // A second argument that is not a function is a value to compare with, not a key.
+    if c.argc == 2 && !matches!(a[1], Value::Func(_)) {
+        return match a[1].compare(&a[0]) {
+            Some(o) if o == want => Ok(a[1].clone()),
+            Some(_) => Ok(a[0].clone()),
+            None => Err(incomparable(c, &a[0], &a[1])),
+        };
+    }
     let f = optional_fn(c, a, 1)?;
     let mut best: Option<(Value, Value)> = None;
     for x in finite_arg(c, a, 0)? {

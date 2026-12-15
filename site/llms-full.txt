@@ -285,9 +285,9 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3, 4].mean  # 2.5`
 - `prod(xs: iter[num], f?: x → num) → num`: Multiplies the elements with `*`; with `f`, multiplies `f(x)` instead. An empty sequence gives 1.
   Example: `(1..=5).prod  # 120`
-- `min(xs: iter, f?: x → any) → any`: The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error.
+- `min(xs: iter | any, f?: x → any | any) → any`: The smallest element (numbers, strings and lists of those compare); with `f`, the element with the smallest `f(x)`, the first on ties. An empty sequence is an error. With a second argument that is not a function, the smaller of the two values: `a.min(b)`.
   Example: `["bb", "a", "ccc"].min(len)  # "a"`
-- `max(xs: iter, f?: x → any) → any`: The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error.
+- `max(xs: iter | any, f?: x → any | any) → any`: The largest element; with `f`, the element with the largest `f(x)`, the first on ties. An empty sequence is an error. With a second argument that is not a function, the larger of the two values: `a.max(b)`.
   Example: `["b", "c", "a"].max  # "c"`
 - `count(xs: iter, f: any | x → bool) → num`: How many elements satisfy `f`; a non-function `f` counts the elements equal to it.
   Example: `[1, 5, 2, 7].count(.>2)  # 2`
@@ -799,7 +799,7 @@ Sort by start, then fold: an interval that starts inside the last merged one ext
 iv = $$.lines.nums.sort
 merged = iv.fold([], {m, [a, b]:
     if m.len > 0 and a <= m[-1][1] {
-        m[-1][1] = [m[-1][1], b].max
+        m[-1][1] = m[-1][1].max(b)
         m
     } else {
         m | [[a, b]]

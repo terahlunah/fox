@@ -84,6 +84,8 @@ d = ["a": 1, "b": 2]
 [[1, 2, 3, 4, 5].rot(2), [1, 2, 3, 4, 5].rot(-1), [1, 2, 3].rot(7), [1, 2, 3].rot(-4), "hello".rot(2), [].rot(3)].print
 # `min` and `max` take an optional key; the first element wins ties.
 [["bb", "a", "cc"].min(.len), ["bb", "a", "cc"].max(.len), [3, 1, 2].min, [[1, 2], [0, 5]].max(.[1])].print
+# With a second value instead of a function they pick the larger or smaller of the two.
+[3.max(5), 3.min(5), "b".max("a"), [1, 2].max([1, 3]), max(2, 2.0)].print
 # A non-function predicate is `{$ == v}`; a dict's elements are its pairs.
 [[1, 0, 1].count(1), "#.#".find("."), [1, 2].any(2), [1, 1].all(1), [].all(1), "hello".filter("l"), ["a": 1, "b": 2].filter(["b", 2]), [[1, 2], [3]].find([3]), [1].find(5)].print
 # `reject` is the complement of `filter`, with the same kinds and value-as-predicate.
@@ -152,5 +154,6 @@ d = ["a": 1, "b": 2]
 # [[3, 4], [1, 2], (1..=3).rev, 2..4]
 # [[3, 4, 5, 1, 2], [5, 1, 2, 3, 4], [2, 3, 1], [3, 1, 2], "llohe", []]
 # ["a", "bb", 1, [0, 5]]
+# [5, 3, "b", [1, 3], 2]
 # [2, ".", true, true, true, "ll", ["b": 2], [3], nil]
 # [[1, 2], [1, 2], "heo", &[1, 3], ["b": 2], ["x"]]

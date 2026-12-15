@@ -459,14 +459,11 @@ const EMBEDS: [Embed; 2] = [
 /// A recipe starts with comment lines: the title, then a description (one line, backticks mark
 /// code). The rest is the snippet shown on the page.
 fn recipe_html(name: &str, case: &Case) -> String {
-    let mut lines = case.script.lines();
+    let mut lines = case.script.lines().peekable();
     let mut header = Vec::new();
     let mut body = String::new();
-    for line in lines.by_ref() {
-        match line.strip_prefix("# ") {
-            Some(text) => header.push(text),
-            None => break,
-        }
+    while let Some(text) = lines.next_if(|l| l.starts_with("# ")) {
+        header.push(&text[2..]);
     }
     for line in lines {
         body.push_str(line);

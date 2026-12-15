@@ -63,7 +63,8 @@
 <h3>Parse lines with scan</h3>
 <p><code>scan</code> matches a line against a pattern where each <code>_</code> captures a number or a string, and gives <code>nil</code> on a mismatch. <code>nums</code> is enough when only the integers matter.</p>
 <div class="codebox"><div class="bar"><b>parse.fox</b></div>
-<pre data-fox><code>@ moves
+<pre data-fox><code>moves = $$.lines.scan(&quot;move _ from _ to _&quot;)
+@ moves
 @ moves.map(.[0]).sum
 @ $$.lines.nums</code></pre>
 <div class="label">input</div><pre class="out"><code>move 3 from 1 to 2
@@ -79,7 +80,8 @@ move 10 from 2 to 1</code></pre>
 <h3>Shortest distance on a grid</h3>
 <p><code>grid</code> maps each <code>[x, y]</code> to its character. Neighbors are the <code>ortho</code> points that exist and are not walls; <code>bfs</code> gives the distance of every reachable cell.</p>
 <div class="codebox"><div class="bar"><b>grid_bfs.fox</b></div>
-<pre data-fox><code>start = g.idx(&quot;S&quot;)
+<pre data-fox><code>g = $$.grid
+start = g.idx(&quot;S&quot;)
 goal = g.idx(&quot;E&quot;)
 next = {p: p.ortho.filter({(g.get($) ?? &quot;#&quot;) != &quot;#&quot;})}
 dist = bfs(start, next)
@@ -98,7 +100,8 @@ dist = bfs(start, next)
 <h3>Path from distances</h3>
 <p><code>bfs</code> keeps no parents. Walk back from the goal, each time stepping to a neighbor whose distance is one less.</p>
 <div class="codebox"><div class="bar"><b>path.fox</b></div>
-<pre data-fox><code>start = g.idx(&quot;S&quot;)
+<pre data-fox><code>g = $$.grid
+start = g.idx(&quot;S&quot;)
 goal = g.idx(&quot;E&quot;)
 next = {p: p.ortho.filter({(g.get($) ?? &quot;#&quot;) != &quot;#&quot;})}
 dist = bfs(start, next)
@@ -122,7 +125,8 @@ while path[-1] != start {
 <h3>Connected regions</h3>
 <p>Run <code>bfs</code> from a cell that no earlier region has reached. The reached cells form one region; keep going until every cell is seen.</p>
 <div class="codebox"><div class="bar"><b>regions.fox</b></div>
-<pre data-fox><code>inside = pts.set
+<pre data-fox><code>pts = $$.grid.filter({_, c: c == &quot;#&quot;}).keys
+inside = pts.set
 next = {p: p.ortho.filter({$ in inside})}
 seen = &amp;[]
 sizes = []
@@ -148,7 +152,8 @@ for c in pts {
 <h3>Weighted shortest path</h3>
 <p>Build an adjacency dict with a defaulted dict <code>[:[]]</code>, then <code>dijkstra</code> from a start node. <code>next</code> returns <code>[node, cost]</code> pairs.</p>
 <div class="codebox"><div class="bar"><b>dijkstra.fox</b></div>
-<pre data-fox><code>for [a, b, w] in $$.lines.scan(&quot;_-_: _&quot;) {
+<pre data-fox><code>adj = [:[]]
+for [a, b, w] in $$.lines.scan(&quot;_-_: _&quot;) {
     adj[a] |= [[b, w]]
     adj[b] |= [[a, w]]
 }
@@ -170,7 +175,8 @@ c-d: 8</code></pre>
 <h3>Rotate and flip a grid</h3>
 <p><code>transpose</code> swaps rows and columns; add a <code>rev</code> of every row for a clockwise turn, or of the row order for a counter-clockwise one. Rows are strings here, and <code>rev</code> works on strings.</p>
 <div class="codebox"><div class="bar"><b>rotate.fox</b></div>
-<pre data-fox><code>@ rows.transpose.map(.rev)
+<pre data-fox><code>rows = $$.lines
+@ rows.transpose.map(.rev)
 @ rows.transpose.rev
 @ rows.map(.rev)
 @ rows.rev</code></pre>
@@ -188,7 +194,8 @@ def</code></pre>
 <h3>Counting ways with memo</h3>
 <p><code>memo</code> caches a function by its arguments, and recursion through the global name hits the cache. Here: the ways to pay an amount with the given coins.</p>
 <div class="codebox"><div class="bar"><b>memo.fox</b></div>
-<pre data-fox><code>ways = memo({n, i:
+<pre data-fox><code>coins = [1, 2, 5]
+ways = memo({n, i:
     n == 0 ? 1
     : (n &lt; 0 or i == coins.len) ? 0
     : ways(n - coins[i], i) + ways(n, i + 1)
@@ -204,7 +211,8 @@ def</code></pre>
 <h3>Merge intervals</h3>
 <p>Sort by start, then fold: an interval that starts inside the last merged one extends it, any other one is appended.</p>
 <div class="codebox"><div class="bar"><b>intervals.fox</b></div>
-<pre data-fox><code>merged = iv.fold([], {m, [a, b]:
+<pre data-fox><code>iv = $$.lines.nums.sort
+merged = iv.fold([], {m, [a, b]:
     if m.len &gt; 0 and a &lt;= m[-1][1] {
         m[-1][1] = m[-1][1].max(b)
         m
@@ -229,7 +237,8 @@ def</code></pre>
 <h3>Prefix sums and walks</h3>
 <p><code>acc</code> is <code>fold</code> that keeps every step. With <code>.+</code> it gives prefix sums, where a range sum is <code>p[b] - p[a]</code>; with a start point it gives every position of a walk.</p>
 <div class="codebox"><div class="bar"><b>prefix.fox</b></div>
-<pre data-fox><code>xs = line.nums
+<pre data-fox><code>[line, moves] = $$.lines
+xs = line.nums
 p = xs.acc(0, .+)
 @ p
 @ p[5] - p[2]
@@ -251,7 +260,8 @@ R U U L D D</code></pre>
 <h3>Guard clauses with ret</h3>
 <p><code>ret</code> leaves the lambda early, also from inside a loop, so the main path needs no nesting.</p>
 <div class="codebox"><div class="bar"><b>guard.fox</b></div>
-<pre data-fox><code>    p = s.scan(&quot;_/_&quot;)
+<pre data-fox><code>calc = {s:
+    p = s.scan(&quot;_/_&quot;)
     if p == nil {ret &quot;bad&quot;}
     [a, b] = p
     if b == 0 {ret &quot;div0&quot;}
@@ -280,7 +290,8 @@ oops
 <h3>Counters</h3>
 <p>An inline lambda shares the variables around it, so a counter works inside <code>map</code> or <code>fold</code>, at the top level or in a function. Often <code>count</code>, <code>freq</code> or <code>fold</code> is shorter.</p>
 <div class="codebox"><div class="bar"><b>counters.fox</b></div>
-<pre data-fox><code>bumps = 0
+<pre data-fox><code>xs = $$.nums
+bumps = 0
 xs.map({x: bumps += 1})
 @ bumps
 above = {limit: n = 0; xs.map({x: if x &gt; limit {n += 1}}); n}
@@ -309,7 +320,8 @@ for x in xs {
 <h3>Recursive DFS with a shared set</h3>
 <p>A function that assigns a top-level variable updates it, so every recursive call shares one <code>seen</code> set. Keep <code>seen</code> top-level: a recursive function is named, and a named function only gets copies of the locals around it. Here: the size of each connected group in an undirected graph.</p>
 <div class="codebox"><div class="bar"><b>dfs.fox</b></div>
-<pre data-fox><code>adj = [:[]]
+<pre data-fox><code>edges = $$.lines.map(.nums)
+adj = [:[]]
 for [a, b] in edges {
     adj[a] |= [b]
     adj[b] |= [a]

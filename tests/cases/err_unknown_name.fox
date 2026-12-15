@@ -1,9 +1,11 @@
 items = [1, 2, 3]
-items.sumn.print
+total_len = {first_item: first_itm + items.len}
+total_len(1)
 #== error
-# error: unknown name `sumn`
-#  --> err_unknown_name.fox:2:7
+# error: unknown name `first_itm`
+#  --> err_unknown_name.fox:2:26
 #   |
-# 2 | items.sumn.print
-#   |       ^^^^ not defined
-#   = hint: did you mean `sum`?
+# 2 | total_len = {first_item: first_itm + items.len}
+#   |                          ^^^^^^^^^ not defined
+#   = hint: did you mean `first_item`?
+#   = in total_len, called at 3:1

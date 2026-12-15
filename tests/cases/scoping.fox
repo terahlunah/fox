@@ -51,6 +51,38 @@ poke = {shared[0] = 9; shared}
 fs = []
 for i in 0..3 { fs |= [{i * 10}] }
 fs.map({f: f()}).print
+# A function reads a global until its own assignment of that name runs.
+base = 1
+read_then_own = {before = base; base = 5; [before, base]}
+[read_then_own(), base].print
+# A name assigned in a nested block dies with it; the later root assignment is the visible one.
+inner_dies = {if true { v = 1 }; v = 2; v}
+inner_dies().print
+# A block's locals start unassigned on every entry, also after `continue` and `break`.
+t = 7
+reenter = {acc = []; for i in 0..6 { acc |= [t]; t = i; if i == 1 { continue }; if i == 3 { break } }; acc}
+reenter().print
+# A lambda defined inside a function sees a global that the function assigns only afterwards.
+g = {n: 100}
+late_local = {g = {n: n < 1 ? 0 : g(n - 1) + 1}; g(2)}
+late_local().print
+# A captured name assigned in the body rebinds the captured copy on every call.
+bumper = {k: {k = k + 1; k}}
+bump = bumper(5)
+[bump(), bump()].print
+# Parameters shadow captured names; captures chain through nested lambdas.
+shadowed = {k: {k: k * 2}}
+chain = {a: {b: {c: a + b + c}}}
+[shadowed(3)(10), chain(1)(2)(3), [[1, 2], [3]].map({$.map({$ + 1})})].print
+# A name bound twice by one pattern keeps the last value.
+[dup, dup] = [1, 2]
+dup_fn = {x, x: x}
+dup_pat = {[a, a] = [3, 4]; a}
+[dup, dup_fn(1, 2), dup_pat()].print
+# `d[k] += 1` on a global dict inside a function updates a local copy.
+tally = [:0]
+count_in = {tally["a"] += 1; tally["a"] += 1; tally}
+[count_in(), tally].print
 #== output
 # 6
 # 5
@@ -66,3 +98,11 @@ fs.map({f: f()}).print
 # [2, 50]
 # [[9, 2], [1, 2]]
 # [0, 10, 20]
+# [[1, 5], 1]
+# 2
+# [7, 7, 7, 7]
+# 101
+# [6, 6]
+# [20, 6, [[2, 3], [4]]]
+# [2, 2, 4]
+# [["a": 2], [:0]]

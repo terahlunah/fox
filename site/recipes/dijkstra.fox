@@ -1,0 +1,19 @@
+# Weighted shortest path
+# Build an adjacency dict with a defaulted dict `[:[]]`, then `dijkstra` from a start node. `next` returns `[node, cost]` pairs.
+adj = [:[]]
+for [a, b, w] in $$.lines.scan("_-_: _") {
+    adj[a] |= [[b, w]]
+    adj[b] |= [[a, w]]
+}
+d = dijkstra("a", {adj[$]})
+@ d
+@ d["d"]
+#== input
+# a-b: 4
+# a-c: 1
+# c-b: 2
+# b-d: 5
+# c-d: 8
+#== output
+# ["a": 0, "c": 1, "b": 3, "d": 8]
+# 8

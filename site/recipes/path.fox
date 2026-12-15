@@ -1,0 +1,21 @@
+# Path from distances
+# `bfs` keeps no parents. Walk back from the goal, each time stepping to a neighbor whose distance is one less.
+g = $$.grid
+start = g.idx("S")
+goal = g.idx("E")
+next = {p: p.ortho.filter({(g.get($) ?? "#") != "#"})}
+dist = bfs(start, next)
+path = [goal]
+while path[-1] != start {
+    p = path[-1]
+    path |= [next(p).find({dist.get($) == dist[p] - 1})]
+}
+@ path.rev
+@ path.len - 1
+#== input
+# S..#
+# .#..
+# ...E
+#== output
+# [[0, 0], [1, 0], [2, 0], [2, 1], [3, 1], [3, 2]]
+# 5

@@ -1,0 +1,26 @@
+# Guard clauses with ret
+# `ret` leaves the lambda early, also from inside a loop, so the main path needs no nesting.
+calc = {s:
+    p = s.scan("_/_")
+    if p == nil {ret "bad"}
+    [a, b] = p
+    if b == 0 {ret "div0"}
+    a / b
+}
+@ $$.lines.map(calc)
+first_dup = {xs:
+    seen = &[]
+    for x in xs {
+        if x in seen {ret x}
+        seen |= &[x]
+    }
+}
+@ first_dup([3, 1, 4, 1, 5])
+#== input
+# 7/2
+# 5/0
+# oops
+# 9/3
+#== output
+# [3, "div0", "bad", 3]
+# 1

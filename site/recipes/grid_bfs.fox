@@ -1,0 +1,16 @@
+# Shortest distance on a grid
+# `grid` maps each `[x, y]` to its character. Neighbors are the `ortho` points that exist and are not walls; `bfs` gives the distance of every reachable cell.
+g = $$.grid
+start = g.idx("S")
+goal = g.idx("E")
+next = {p: p.ortho.filter({(g.get($) ?? "#") != "#"})}
+dist = bfs(start, next)
+@ dist[goal]
+@ dist.len
+#== input
+# S..#
+# .#..
+# ...E
+#== output
+# 5
+# 10

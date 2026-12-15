@@ -435,22 +435,59 @@ const SUM_END: &str = "<!-- summary:end -->";
 fn llms_txt() -> String {
     "# Fox
 
-> Fox is a small, dynamically typed, interpreted language for solving programming problems such as Advent of Code. A script reads one input string and prints results. This site has a language tour, a searchable reference of keywords, operators, syntax and builtins, and the complete reference as one Markdown file.
+> Fox is a small, dynamically typed, interpreted language for solving programming problems such as Advent of Code. A script reads one input string and prints results. This site has a language tour, recipes for common patterns, a searchable reference of keywords, operators, syntax and builtins, and the complete reference as one Markdown file.
 
 ## Docs
 
 - [Language tour](index.html): runnable examples with their output
+- [Recipes](recipes.html): runnable snippets for common patterns (parsing, grid search, shortest paths, dynamic programming), with input and output
 - [Reference](reference.html): every keyword, operator, syntax form and builtin, with signature and example
-- [Full language reference](llms-full.txt): the spec and every reference entry as one Markdown file
+- [Full language reference](llms-full.txt): the spec, every reference entry and the recipes as one Markdown file
 - [Registry as JSON](fox-docs.json): the same entries, machine-readable
 "
     .to_string()
 }
 
-/// `site/llms-full.txt`: the spec (which embeds the builtins) plus the keyword, operator and
-/// syntax entries, which the spec does not list, as one Markdown file.
+/// The recipes of `site/recipes.html` as Markdown, in page order: title, description, the script,
+/// then its input and output.
 #[cfg(test)]
-fn llms_full(spec: &str) -> String {
+fn recipes_markdown(read_lf: fn(&str) -> String) -> String {
+    let page = read_lf("site/recipes.html");
+    let mut out = String::new();
+    for name in page.split("<!-- recipe:").skip(1) {
+        let name = &name[..name.find(" -->").unwrap()];
+        let text = read_lf(&format!("site/recipes/{name}.fox"));
+        // The script, then `#== input` / `#== output` blocks whose lines carry a `# ` prefix.
+        let (script, blocks) = text.split_once("#== ").unwrap_or((&text, ""));
+        let header: Vec<_> = script.lines().map_while(|l| l.strip_prefix("# ")).collect();
+        let code = script
+            .lines()
+            .skip(header.len())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut lines = header.into_iter();
+        let _ = writeln!(out, "\n### {}\n", lines.next().unwrap());
+        let desc: Vec<_> = lines.collect();
+        if !desc.is_empty() {
+            let _ = writeln!(out, "{}\n", desc.join(" "));
+        }
+        let _ = writeln!(out, "```fox\n{}\n```", code.trim());
+        for block in blocks.split("#== ").filter(|b| !b.is_empty()) {
+            let (label, body) = block.split_once('\n').unwrap();
+            let body: Vec<_> = body
+                .lines()
+                .map(|l| l.strip_prefix("# ").or(l.strip_prefix('#')).unwrap())
+                .collect();
+            let _ = writeln!(out, "\n{}:\n\n```\n{}\n```", label.trim(), body.join("\n"));
+        }
+    }
+    out
+}
+
+/// `site/llms-full.txt`: the spec (which embeds the builtins), the keyword, operator and syntax
+/// entries, which the spec does not list, and the recipes, as one Markdown file.
+#[cfg(test)]
+fn llms_full(spec: &str, read_lf: fn(&str) -> String) -> String {
     let mut out = spec.trim_end().to_string();
     out.push_str("\n\n## Keywords, operators and syntax\n");
     for kind in [Kind::Keywords, Kind::Operators, Kind::Syntax] {
@@ -460,6 +497,8 @@ fn llms_full(spec: &str) -> String {
             let _ = writeln!(out, "  Example: `{}`", n.example);
         }
     }
+    out.push_str("\n## Recipes\n\nRunnable patterns; copy and adapt.\n");
+    out.push_str(&recipes_markdown(read_lf));
     out
 }
 
@@ -888,7 +927,10 @@ mod tests {
     #[test]
     fn llms_files_are_current() {
         check_generated("site/llms.txt", &llms_txt());
-        check_generated("site/llms-full.txt", &llms_full(&read_lf("docs/spec.md")));
+        check_generated(
+            "site/llms-full.txt",
+            &llms_full(&read_lf("docs/spec.md"), read_lf),
+        );
     }
 
     #[test]

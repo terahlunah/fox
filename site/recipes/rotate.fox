@@ -1,0 +1,15 @@
+# Rotate and flip a grid
+# `transpose` swaps rows and columns; add a `rev` of every row for a clockwise turn, or of the row order for a counter-clockwise one. Rows are strings here, and `rev` works on strings.
+rows = $$.lines
+@ rows.transpose.map(.rev)
+@ rows.transpose.rev
+@ rows.map(.rev)
+@ rows.rev
+#== input
+# abc
+# def
+#== output
+# ["da", "eb", "fc"]
+# ["cf", "be", "ad"]
+# ["cba", "fed"]
+# ["def", "abc"]

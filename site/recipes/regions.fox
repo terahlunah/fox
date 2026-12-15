@@ -1,0 +1,23 @@
+# Connected regions
+# Run `bfs` from a cell that no earlier region has reached. The reached cells form one region; keep going until every cell is seen.
+cells = $$.grid.filter({_, c: c == "#"}).keys
+inside = cells.set
+next = {p: p.ortho.filter({$ in inside})}
+seen = &[]
+sizes = []
+for c in cells {
+    if c in seen {continue}
+    r = bfs(c, next)
+    seen |= r.keys.set
+    sizes |= [r.len]
+}
+@ sizes.len
+@ sizes
+#== input
+# ##..#
+# #...#
+# ..#..
+# .##.#
+#== output
+# 4
+# [3, 2, 3, 1]

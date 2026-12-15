@@ -32,7 +32,7 @@ install:
 run file input:
     cargo run -q -- {{file}} {{input}}
 
-# Rewrite the expectation blocks of tests/cases and site/tour, and the tour snippets embedded in site/index.html; review with git diff.
+# Rewrite the expectation blocks of tests/cases, site/tour and site/recipes, and the snippets embedded in site/index.html and site/recipes.html; review with git diff.
 bless:
     $env:FOX_BLESS = '1'; cargo test --test cases
 

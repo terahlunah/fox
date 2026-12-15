@@ -1,0 +1,19 @@
+# Prefix sums and walks
+# `acc` is `fold` that keeps every step. With `.+` it gives prefix sums, where a range sum is `p[b] - p[a]`; with a start point it gives every position of a walk.
+[line, moves] = $$.lines
+xs = line.nums
+p = xs.acc(0, .+)
+@ p
+@ p[5] - p[2]
+dirs = ["U": [0, -1], "D": [0, 1], "L": [-1, 0], "R": [1, 0]]
+path = moves.words.map({dirs[$]}).acc([0, 0], .+)
+@ path
+@ path.uniq.len
+#== input
+# 3 1 4 1 5 9 2 6
+# R U U L D D
+#== output
+# [0, 3, 4, 8, 9, 14, 23, 25, 31]
+# 10
+# [[0, 0], [1, 0], [1, -1], [1, -2], [0, -2], [0, -1], [0, 0]]
+# 6

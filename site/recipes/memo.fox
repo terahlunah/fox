@@ -1,0 +1,13 @@
+# Counting ways with memo
+# `memo` caches a function by its arguments, and recursion through the global name hits the cache. Here: the ways to pay an amount with the given coins.
+coins = [1, 2, 5]
+ways = memo({n, i:
+    n == 0 ? 1
+    : (n < 0 or i == coins.len) ? 0
+    : ways(n - coins[i], i) + ways(n, i + 1)
+})
+@ $$.nums.map({ways($, 0)})
+#== input
+# 11 20
+#== output
+# [11, 29]

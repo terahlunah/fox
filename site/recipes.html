@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox recipes</title>
+<meta name="description" content="Short, runnable Fox snippets for common Advent of Code patterns: parsing, grid search, shortest paths, dynamic programming and more.">
+<meta name="theme-color" content="#0d0e11">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fox recipes">
+<meta property="og:description" content="Short, runnable Fox snippets for common Advent of Code patterns: parsing, grid search, shortest paths, dynamic programming and more.">
+<meta property="og:url" content="https://terahlunah.github.io/fox/recipes.html">
+<meta property="og:image" content="https://terahlunah.github.io/fox/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<!-- Reveal-on-scroll hides content, so it only applies when scripts run. -->
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#recipes">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.svg" alt="Fox" width="30" height="30"></a>
+    <nav aria-label="Sections">
+      <a href="index.html#tour">Tour</a>
+      <a href="reference.html">Reference</a>
+      <a href="recipes.html" aria-current="page">Recipes</a>
+      <a href="index.html#start">Get started</a>
+      <a href="https://github.com/terahlunah/fox">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section id="recipes">
+    <div class="wrap">
+      <h1 class="page-h">Recipes</h1>
+      <p class="lede">Small patterns that come back in Advent of Code, each a runnable script with a made-up input and its output. Copy and adapt.</p>
+      <nav class="toc" aria-label="Recipes">
+        <a href="#parse">Parse lines with scan</a>
+        <a href="#grid_bfs">Shortest distance on a grid</a>
+        <a href="#path">Path from distances</a>
+        <a href="#regions">Connected regions</a>
+        <a href="#dijkstra">Weighted shortest path</a>
+        <a href="#rotate">Rotate and flip a grid</a>
+        <a href="#memo">Counting ways with memo</a>
+        <a href="#intervals">Merge intervals</a>
+        <a href="#prefix">Prefix sums and walks</a>
+        <a href="#guard">Guard clauses with ret</a>
+        <a href="#counters">Counters</a>
+      </nav>
+      <!-- recipe:parse -->
+<article class="recipe" id="parse">
+<h3>Parse lines with scan</h3>
+<p><code>scan</code> matches a line against a pattern where each <code>_</code> captures a number or a string, and gives <code>nil</code> on a mismatch. <code>nums</code> is enough when only the integers matter.</p>
+<div class="codebox"><div class="bar"><b>parse.fox</b></div>
+<pre data-fox><code>@ moves
+@ moves.map(.[0]).sum
+@ $$.lines.nums</code></pre>
+<div class="label">input</div><pre class="out"><code>move 3 from 1 to 2
+move 10 from 2 to 1</code></pre>
+<div class="label">output</div><pre class="out"><code>[[3, 1, 2], [10, 2, 1]]
+13
+[[3, 1, 2], [10, 2, 1]]</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:grid_bfs -->
+<article class="recipe" id="grid_bfs">
+<h3>Shortest distance on a grid</h3>
+<p><code>grid</code> maps each <code>[x, y]</code> to its character. Neighbors are the <code>ortho</code> points that exist and are not walls; <code>bfs</code> gives the distance of every reachable cell.</p>
+<div class="codebox"><div class="bar"><b>grid_bfs.fox</b></div>
+<pre data-fox><code>start = g.idx(&quot;S&quot;)
+goal = g.idx(&quot;E&quot;)
+next = {p: p.ortho.filter({(g.get($) ?? &quot;#&quot;) != &quot;#&quot;})}
+dist = bfs(start, next)
+@ dist[goal]
+@ dist.len</code></pre>
+<div class="label">input</div><pre class="out"><code>S..#
+.#..
+...E</code></pre>
+<div class="label">output</div><pre class="out"><code>5
+10</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:path -->
+<article class="recipe" id="path">
+<h3>Path from distances</h3>
+<p><code>bfs</code> keeps no parents. Walk back from the goal, each time stepping to a neighbor whose distance is one less.</p>
+<div class="codebox"><div class="bar"><b>path.fox</b></div>
+<pre data-fox><code>start = g.idx(&quot;S&quot;)
+goal = g.idx(&quot;E&quot;)
+next = {p: p.ortho.filter({(g.get($) ?? &quot;#&quot;) != &quot;#&quot;})}
+dist = bfs(start, next)
+path = [goal]
+while path[-1] != start {
+    p = path[-1]
+    path |= [next(p).find({dist.get($) == dist[p] - 1})]
+}
+@ path.rev
+@ path.len - 1</code></pre>
+<div class="label">input</div><pre class="out"><code>S..#
+.#..
+...E</code></pre>
+<div class="label">output</div><pre class="out"><code>[[0, 0], [1, 0], [2, 0], [2, 1], [3, 1], [3, 2]]
+5</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:regions -->
+<article class="recipe" id="regions">
+<h3>Connected regions</h3>
+<p>Run <code>bfs</code> from a cell that no earlier region has reached. The reached cells form one region; keep going until every cell is seen.</p>
+<div class="codebox"><div class="bar"><b>regions.fox</b></div>
+<pre data-fox><code>inside = cells.set
+next = {p: p.ortho.filter({$ in inside})}
+seen = &amp;[]
+sizes = []
+for c in cells {
+    if c in seen {continue}
+    r = bfs(c, next)
+    seen |= r.keys.set
+    sizes |= [r.len]
+}
+@ sizes.len
+@ sizes</code></pre>
+<div class="label">input</div><pre class="out"><code>##..#
+#...#
+..#..
+.##.#</code></pre>
+<div class="label">output</div><pre class="out"><code>4
+[3, 2, 3, 1]</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:dijkstra -->
+<article class="recipe" id="dijkstra">
+<h3>Weighted shortest path</h3>
+<p>Build an adjacency dict with a defaulted dict <code>[:[]]</code>, then <code>dijkstra</code> from a start node. <code>next</code> returns <code>[node, cost]</code> pairs.</p>
+<div class="codebox"><div class="bar"><b>dijkstra.fox</b></div>
+<pre data-fox><code>for [a, b, w] in $$.lines.scan(&quot;_-_: _&quot;) {
+    adj[a] |= [[b, w]]
+    adj[b] |= [[a, w]]
+}
+d = dijkstra(&quot;a&quot;, {adj[$]})
+@ d
+@ d[&quot;d&quot;]</code></pre>
+<div class="label">input</div><pre class="out"><code>a-b: 4
+a-c: 1
+c-b: 2
+b-d: 5
+c-d: 8</code></pre>
+<div class="label">output</div><pre class="out"><code>[&quot;a&quot;: 0, &quot;c&quot;: 1, &quot;b&quot;: 3, &quot;d&quot;: 8]
+8</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:rotate -->
+<article class="recipe" id="rotate">
+<h3>Rotate and flip a grid</h3>
+<p><code>transpose</code> swaps rows and columns; add a <code>rev</code> of every row for a clockwise turn, or of the row order for a counter-clockwise one. Rows are strings here, and <code>rev</code> works on strings.</p>
+<div class="codebox"><div class="bar"><b>rotate.fox</b></div>
+<pre data-fox><code>@ rows.transpose.map(.rev)
+@ rows.transpose.rev
+@ rows.map(.rev)
+@ rows.rev</code></pre>
+<div class="label">input</div><pre class="out"><code>abc
+def</code></pre>
+<div class="label">output</div><pre class="out"><code>[&quot;da&quot;, &quot;eb&quot;, &quot;fc&quot;]
+[&quot;cf&quot;, &quot;be&quot;, &quot;ad&quot;]
+[&quot;cba&quot;, &quot;fed&quot;]
+[&quot;def&quot;, &quot;abc&quot;]</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:memo -->
+<article class="recipe" id="memo">
+<h3>Counting ways with memo</h3>
+<p><code>memo</code> caches a function by its arguments, and recursion through the global name hits the cache. Here: the ways to pay an amount with the given coins.</p>
+<div class="codebox"><div class="bar"><b>memo.fox</b></div>
+<pre data-fox><code>ways = memo({n, i:
+    n == 0 ? 1
+    : (n &lt; 0 or i == coins.len) ? 0
+    : ways(n - coins[i], i) + ways(n, i + 1)
+})
+@ $$.nums.map({ways($, 0)})</code></pre>
+<div class="label">input</div><pre class="out"><code>11 20</code></pre>
+<div class="label">output</div><pre class="out"><code>[11, 29]</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:intervals -->
+<article class="recipe" id="intervals">
+<h3>Merge intervals</h3>
+<p>Sort by start, then fold: an interval that starts inside the last merged one extends it, any other one is appended.</p>
+<div class="codebox"><div class="bar"><b>intervals.fox</b></div>
+<pre data-fox><code>merged = iv.fold([], {m, [a, b]:
+    if m.len &gt; 0 and a &lt;= m[-1][1] {
+        m[-1][1] = [m[-1][1], b].max
+        m
+    } else {
+        m | [[a, b]]
+    }
+})
+@ merged
+@ merged.map({a, b: b - a}).sum</code></pre>
+<div class="label">input</div><pre class="out"><code>8-10
+1-3
+15-18
+2-6
+17-20</code></pre>
+<div class="label">output</div><pre class="out"><code>[[1, 6], [8, 10], [15, 20]]
+12</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:prefix -->
+<article class="recipe" id="prefix">
+<h3>Prefix sums and walks</h3>
+<p><code>acc</code> is <code>fold</code> that keeps every step. With <code>.+</code> it gives prefix sums, where a range sum is <code>p[b] - p[a]</code>; with a start point it gives every position of a walk.</p>
+<div class="codebox"><div class="bar"><b>prefix.fox</b></div>
+<pre data-fox><code>xs = line.nums
+p = xs.acc(0, .+)
+@ p
+@ p[5] - p[2]
+dirs = [&quot;U&quot;: [0, -1], &quot;D&quot;: [0, 1], &quot;L&quot;: [-1, 0], &quot;R&quot;: [1, 0]]
+path = moves.words.map({dirs[$]}).acc([0, 0], .+)
+@ path
+@ path.uniq.len</code></pre>
+<div class="label">input</div><pre class="out"><code>3 1 4 1 5 9 2 6
+R U U L D D</code></pre>
+<div class="label">output</div><pre class="out"><code>[0, 3, 4, 8, 9, 14, 23, 25, 31]
+10
+[[0, 0], [1, 0], [1, -1], [1, -2], [0, -2], [0, -1], [0, 0]]
+6</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:guard -->
+<article class="recipe" id="guard">
+<h3>Guard clauses with ret</h3>
+<p><code>ret</code> leaves the lambda early, also from inside a loop, so the main path needs no nesting.</p>
+<div class="codebox"><div class="bar"><b>guard.fox</b></div>
+<pre data-fox><code>    p = s.scan(&quot;_/_&quot;)
+    if p == nil {ret &quot;bad&quot;}
+    [a, b] = p
+    if b == 0 {ret &quot;div0&quot;}
+    a / b
+}
+@ $$.lines.map(calc)
+first_dup = {xs:
+    seen = &amp;[]
+    for x in xs {
+        if x in seen {ret x}
+        seen |= &amp;[x]
+    }
+}
+@ first_dup([3, 1, 4, 1, 5])</code></pre>
+<div class="label">input</div><pre class="out"><code>7/2
+5/0
+oops
+9/3</code></pre>
+<div class="label">output</div><pre class="out"><code>[3, &quot;div0&quot;, &quot;bad&quot;, 3]
+1</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:counters -->
+<article class="recipe" id="counters">
+<h3>Counters</h3>
+<p>A lambda works on copies of the variables it captured, so it cannot bump a counter outside. Compute the count instead: <code>count</code>, <code>freq</code> or <code>fold</code>, or use a loop at the top level. Below, <code>bad</code> stays 0.</p>
+<div class="codebox"><div class="bar"><b>counters.fox</b></div>
+<pre data-fox><code>bad = 0
+xs.map({x: bad += 1})
+@ bad
+@ xs.count(.&gt; 2)
+@ xs.freq
+@ xs.fold([0, 0], {[even, odd], x: x % 2 == 0 ? [even + 1, odd] : [even, odd + 1]})
+n = 0
+for x in xs {
+    if x == 4 {break}
+    n += 1
+}
+@ n</code></pre>
+<div class="label">input</div><pre class="out"><code>1 2 3 4 3 2 3</code></pre>
+<div class="label">output</div><pre class="out"><code>0
+4
+[1: 1, 2: 2, 3: 3, 4: 1]
+[3, 4]
+3</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span><a href="index.html">Fox</a></span>
+    <span><a href="https://github.com/terahlunah/fox">Source on GitHub</a> <a href="llms.txt">llms.txt</a> <a href="#top">Back to top</a></span>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

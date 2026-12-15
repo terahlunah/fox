@@ -1,0 +1,22 @@
+# Merge intervals
+# Sort by start, then fold: an interval that starts inside the last merged one extends it, any other one is appended.
+iv = $$.lines.nums.sort
+merged = iv.fold([], {m, [a, b]:
+    if m.len > 0 and a <= m[-1][1] {
+        m[-1][1] = [m[-1][1], b].max
+        m
+    } else {
+        m | [[a, b]]
+    }
+})
+@ merged
+@ merged.map({a, b: b - a}).sum
+#== input
+# 8-10
+# 1-3
+# 15-18
+# 2-6
+# 17-20
+#== output
+# [[1, 6], [8, 10], [15, 20]]
+# 12

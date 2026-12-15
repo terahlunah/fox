@@ -526,3 +526,360 @@ error: cannot add list and str
   Example: `0x1f + 0b101 + 1.5  # 37.5`
 - `#`: Comment to the end of the line.
   Example: `1 + 2 # adds  # 3`
+
+## Recipes
+
+Runnable patterns; copy and adapt.
+
+### Parse lines with scan
+
+`scan` matches a line against a pattern where each `_` captures a number or a string, and gives `nil` on a mismatch. `nums` is enough when only the integers matter.
+
+```fox
+moves = $$.lines.scan("move _ from _ to _")
+@ moves
+@ moves.map(.[0]).sum
+@ $$.lines.nums
+```
+
+input:
+
+```
+move 3 from 1 to 2
+move 10 from 2 to 1
+```
+
+output:
+
+```
+[[3, 1, 2], [10, 2, 1]]
+13
+[[3, 1, 2], [10, 2, 1]]
+```
+
+### Shortest distance on a grid
+
+`grid` maps each `[x, y]` to its character. Neighbors are the `ortho` points that exist and are not walls; `bfs` gives the distance of every reachable cell.
+
+```fox
+g = $$.grid
+start = g.idx("S")
+goal = g.idx("E")
+next = {p: p.ortho.filter({(g.get($) ?? "#") != "#"})}
+dist = bfs(start, next)
+@ dist[goal]
+@ dist.len
+```
+
+input:
+
+```
+S..#
+.#..
+...E
+```
+
+output:
+
+```
+5
+10
+```
+
+### Path from distances
+
+`bfs` keeps no parents. Walk back from the goal, each time stepping to a neighbor whose distance is one less.
+
+```fox
+g = $$.grid
+start = g.idx("S")
+goal = g.idx("E")
+next = {p: p.ortho.filter({(g.get($) ?? "#") != "#"})}
+dist = bfs(start, next)
+path = [goal]
+while path[-1] != start {
+    p = path[-1]
+    path |= [next(p).find({dist.get($) == dist[p] - 1})]
+}
+@ path.rev
+@ path.len - 1
+```
+
+input:
+
+```
+S..#
+.#..
+...E
+```
+
+output:
+
+```
+[[0, 0], [1, 0], [2, 0], [2, 1], [3, 1], [3, 2]]
+5
+```
+
+### Connected regions
+
+Run `bfs` from a cell that no earlier region has reached. The reached cells form one region; keep going until every cell is seen.
+
+```fox
+cells = $$.grid.filter({_, c: c == "#"}).keys
+inside = cells.set
+next = {p: p.ortho.filter({$ in inside})}
+seen = &[]
+sizes = []
+for c in cells {
+    if c in seen {continue}
+    r = bfs(c, next)
+    seen |= r.keys.set
+    sizes |= [r.len]
+}
+@ sizes.len
+@ sizes
+```
+
+input:
+
+```
+##..#
+#...#
+..#..
+.##.#
+```
+
+output:
+
+```
+4
+[3, 2, 3, 1]
+```
+
+### Weighted shortest path
+
+Build an adjacency dict with a defaulted dict `[:[]]`, then `dijkstra` from a start node. `next` returns `[node, cost]` pairs.
+
+```fox
+adj = [:[]]
+for [a, b, w] in $$.lines.scan("_-_: _") {
+    adj[a] |= [[b, w]]
+    adj[b] |= [[a, w]]
+}
+d = dijkstra("a", {adj[$]})
+@ d
+@ d["d"]
+```
+
+input:
+
+```
+a-b: 4
+a-c: 1
+c-b: 2
+b-d: 5
+c-d: 8
+```
+
+output:
+
+```
+["a": 0, "c": 1, "b": 3, "d": 8]
+8
+```
+
+### Rotate and flip a grid
+
+`transpose` swaps rows and columns; add a `rev` of every row for a clockwise turn, or of the row order for a counter-clockwise one. Rows are strings here, and `rev` works on strings.
+
+```fox
+rows = $$.lines
+@ rows.transpose.map(.rev)
+@ rows.transpose.rev
+@ rows.map(.rev)
+@ rows.rev
+```
+
+input:
+
+```
+abc
+def
+```
+
+output:
+
+```
+["da", "eb", "fc"]
+["cf", "be", "ad"]
+["cba", "fed"]
+["def", "abc"]
+```
+
+### Counting ways with memo
+
+`memo` caches a function by its arguments, and recursion through the global name hits the cache. Here: the ways to pay an amount with the given coins.
+
+```fox
+coins = [1, 2, 5]
+ways = memo({n, i:
+    n == 0 ? 1
+    : (n < 0 or i == coins.len) ? 0
+    : ways(n - coins[i], i) + ways(n, i + 1)
+})
+@ $$.nums.map({ways($, 0)})
+```
+
+input:
+
+```
+11 20
+```
+
+output:
+
+```
+[11, 29]
+```
+
+### Merge intervals
+
+Sort by start, then fold: an interval that starts inside the last merged one extends it, any other one is appended.
+
+```fox
+iv = $$.lines.nums.sort
+merged = iv.fold([], {m, [a, b]:
+    if m.len > 0 and a <= m[-1][1] {
+        m[-1][1] = [m[-1][1], b].max
+        m
+    } else {
+        m | [[a, b]]
+    }
+})
+@ merged
+@ merged.map({a, b: b - a}).sum
+```
+
+input:
+
+```
+8-10
+1-3
+15-18
+2-6
+17-20
+```
+
+output:
+
+```
+[[1, 6], [8, 10], [15, 20]]
+12
+```
+
+### Prefix sums and walks
+
+`acc` is `fold` that keeps every step. With `.+` it gives prefix sums, where a range sum is `p[b] - p[a]`; with a start point it gives every position of a walk.
+
+```fox
+[line, moves] = $$.lines
+xs = line.nums
+p = xs.acc(0, .+)
+@ p
+@ p[5] - p[2]
+dirs = ["U": [0, -1], "D": [0, 1], "L": [-1, 0], "R": [1, 0]]
+path = moves.words.map({dirs[$]}).acc([0, 0], .+)
+@ path
+@ path.uniq.len
+```
+
+input:
+
+```
+3 1 4 1 5 9 2 6
+R U U L D D
+```
+
+output:
+
+```
+[0, 3, 4, 8, 9, 14, 23, 25, 31]
+10
+[[0, 0], [1, 0], [1, -1], [1, -2], [0, -2], [0, -1], [0, 0]]
+6
+```
+
+### Guard clauses with ret
+
+`ret` leaves the lambda early, also from inside a loop, so the main path needs no nesting.
+
+```fox
+calc = {s:
+    p = s.scan("_/_")
+    if p == nil {ret "bad"}
+    [a, b] = p
+    if b == 0 {ret "div0"}
+    a / b
+}
+@ $$.lines.map(calc)
+first_dup = {xs:
+    seen = &[]
+    for x in xs {
+        if x in seen {ret x}
+        seen |= &[x]
+    }
+}
+@ first_dup([3, 1, 4, 1, 5])
+```
+
+input:
+
+```
+7/2
+5/0
+oops
+9/3
+```
+
+output:
+
+```
+[3, "div0", "bad", 3]
+1
+```
+
+### Counters
+
+A lambda works on copies of the variables it captured, so it cannot bump a counter outside. Compute the count instead: `count`, `freq` or `fold`, or use a loop at the top level. Below, `bad` stays 0.
+
+```fox
+xs = $$.nums
+bad = 0
+xs.map({x: bad += 1})
+@ bad
+@ xs.count(.> 2)
+@ xs.freq
+@ xs.fold([0, 0], {[even, odd], x: x % 2 == 0 ? [even + 1, odd] : [even, odd + 1]})
+n = 0
+for x in xs {
+    if x == 4 {break}
+    n += 1
+}
+@ n
+```
+
+input:
+
+```
+1 2 3 4 3 2 3
+```
+
+output:
+
+```
+0
+4
+[1: 1, 2: 2, 3: 3, 4: 1]
+[3, 4]
+3
+```

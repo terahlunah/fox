@@ -1,0 +1,13 @@
+# Parse lines with scan
+# `scan` matches a line against a pattern where each `_` captures a number or a string, and gives `nil` on a mismatch. `nums` is enough when only the integers matter.
+moves = $$.lines.scan("move _ from _ to _")
+@ moves
+@ moves.map(.[0]).sum
+@ $$.lines.nums
+#== input
+# move 3 from 1 to 2
+# move 10 from 2 to 1
+#== output
+# [[3, 1, 2], [10, 2, 1]]
+# 13
+# [[3, 1, 2], [10, 2, 1]]

@@ -2,7 +2,8 @@
 //! `#== output` / `#== error` block at the end of the file. `FOX_BLESS=1` rewrites that block.
 //! A successful run's stderr (`dbg`) is compared with an optional `#== stderr` block.
 //!
-//! `site/tour/*.fox` are cases too; `site_tour_is_current` embeds them in `site/index.html`.
+//! `site/tour/*.fox` and `site/recipes/*.fox` are cases too; `site_pages_are_current` embeds them
+//! in `site/index.html` and `site/recipes.html`.
 //!
 //! File layout: the script, then optional blocks introduced by `#== input`, `#== output`,
 //! `#== stderr` and `#== error`. Block lines are prefixed `# ` (or `#` when empty).
@@ -141,8 +142,9 @@ fn diff(expected: &str, actual: &str) -> String {
 
 #[test]
 fn golden_cases() {
-    // `site/tour` holds the snippets the website shows, so they cannot drift from the interpreter.
-    let dirs: Vec<PathBuf> = [["tests", "cases"], ["site", "tour"]]
+    // `site/tour` and `site/recipes` hold the snippets the website shows, so they cannot drift
+    // from the interpreter.
+    let dirs: Vec<PathBuf> = [["tests", "cases"], ["site", "tour"], ["site", "recipes"]]
         .iter()
         .map(|rel| {
             let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -223,9 +225,10 @@ fn golden_cases() {
         }
     }
     if bless {
-        let (path, page, want) = tour_page();
-        if want != page {
-            fs::write(path, want).unwrap();
+        for (path, page, want) in site_pages() {
+            if want != page {
+                fs::write(path, want).unwrap();
+            }
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
@@ -429,56 +432,126 @@ fn tour_html(name: &str, case: &Case) -> String {
     s
 }
 
-const TOUR_OPEN: &str = "<!-- tour:";
-const TOUR_CLOSE: &str = "<!-- /tour -->";
-
-/// `site/index.html` as it is, and as it should be: every tour snippet embedded between
-/// `<!-- tour:NAME -->` and `<!-- /tour -->`.
-fn tour_page() -> (PathBuf, String, String) {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = root.join("site/index.html");
-    let page = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-    let mut want = String::new();
-    let mut rest = page.as_str();
-    while let Some(b) = rest.find(TOUR_OPEN) {
-        let name_end = b + rest[b..].find(" -->").unwrap();
-        let name = &rest[b + TOUR_OPEN.len()..name_end];
-        let e = name_end
-            + rest[name_end..]
-                .find(TOUR_CLOSE)
-                .expect("closing `<!-- /tour -->`");
-        let text = fs::read_to_string(root.join(format!("site/tour/{name}.fox")))
-            .unwrap_or_else(|_| panic!("no site/tour/{name}.fox"))
-            .replace("\r\n", "\n");
-        want.push_str(&rest[..name_end + 4]);
-        want.push('\n');
-        want.push_str(&tour_html(name, &parse_case(&text)));
-        want.push('\n');
-        want.push_str(TOUR_CLOSE);
-        rest = &rest[e + TOUR_CLOSE.len()..];
-    }
-    want.push_str(rest);
-    (path, page, want)
+/// A page that embeds the snippets of one `site/` directory between `<!-- KIND:NAME -->` and
+/// `<!-- /KIND -->`, each rendered by `render`.
+struct Embed {
+    page: &'static str,
+    kind: &'static str,
+    dir: &'static str,
+    render: fn(&str, &Case) -> String,
 }
 
-/// Blessing rewrites the page from `golden_cases`, after the snippets themselves are blessed.
+const EMBEDS: [Embed; 2] = [
+    Embed {
+        page: "index.html",
+        kind: "tour",
+        dir: "tour",
+        render: tour_html,
+    },
+    Embed {
+        page: "recipes.html",
+        kind: "recipe",
+        dir: "recipes",
+        render: recipe_html,
+    },
+];
+
+/// A recipe starts with comment lines: the title, then a description (one line, backticks mark
+/// code). The rest is the snippet shown on the page.
+fn recipe_html(name: &str, case: &Case) -> String {
+    let mut lines = case.script.lines();
+    let mut header = Vec::new();
+    let mut body = String::new();
+    for line in lines.by_ref() {
+        match line.strip_prefix("# ") {
+            Some(text) => header.push(text),
+            None => break,
+        }
+    }
+    for line in lines {
+        body.push_str(line);
+        body.push('\n');
+    }
+    let title = header
+        .first()
+        .unwrap_or_else(|| panic!("recipe {name} has no title"));
+    let desc: String = html_esc(&header[1..].join(" "))
+        .split('`')
+        .enumerate()
+        .map(|(i, part)| match i % 2 {
+            1 => format!("<code>{part}</code>"),
+            _ => part.to_string(),
+        })
+        .collect();
+    let snippet = Case {
+        script: body,
+        input: case.input.clone(),
+        output: case.output.clone(),
+        stderr: case.stderr.clone(),
+        error: case.error.clone(),
+    };
+    format!(
+        "<article class=\"recipe\" id=\"{name}\">\n<h3>{}</h3>\n<p>{desc}</p>\n{}\n</article>",
+        html_esc(title),
+        tour_html(name, &snippet)
+    )
+}
+
+/// Every page that embeds snippets as `(path, current text, text it should have)`.
+fn site_pages() -> Vec<(PathBuf, String, String)> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    EMBEDS
+        .iter()
+        .map(|e| {
+            let path = root.join("site").join(e.page);
+            let page = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+            let (open, close) = (format!("<!-- {}:", e.kind), format!("<!-- /{} -->", e.kind));
+            let mut want = String::new();
+            let mut rest = page.as_str();
+            while let Some(b) = rest.find(&open) {
+                let name_end = b + rest[b..].find(" -->").unwrap();
+                let name = &rest[b + open.len()..name_end];
+                let end = name_end + rest[name_end..].find(&close).expect("closing marker");
+                let file = root.join(format!("site/{}/{name}.fox", e.dir));
+                let text = fs::read_to_string(&file)
+                    .unwrap_or_else(|_| panic!("no {}", file.display()))
+                    .replace("\r\n", "\n");
+                want.push_str(&rest[..name_end + 4]);
+                want.push('\n');
+                want.push_str(&(e.render)(name, &parse_case(&text)));
+                want.push('\n');
+                want.push_str(&close);
+                rest = &rest[end + close.len()..];
+            }
+            want.push_str(rest);
+            (path, page, want)
+        })
+        .collect()
+}
+
+/// Blessing rewrites the pages from `golden_cases`, after the snippets themselves are blessed.
 #[test]
-fn site_tour_is_current() {
+fn site_pages_are_current() {
     if std::env::var_os("FOX_BLESS").is_some() {
         return;
     }
-    let (_, page, want) = tour_page();
-    assert!(
-        want == page,
-        "site/index.html tour snippets are stale: run `just bless`"
-    );
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("site/tour");
-    for entry in fs::read_dir(dir).unwrap() {
-        let file = entry.unwrap().file_name().into_string().unwrap();
-        let name = file.trim_end_matches(".fox");
+    for (e, (path, page, want)) in EMBEDS.iter().zip(site_pages()) {
+        let page_name = path.file_name().unwrap().to_string_lossy().into_owned();
         assert!(
-            page.contains(&format!("{TOUR_OPEN}{name} -->")),
-            "site/tour/{file} is not shown on the site"
+            want == page,
+            "site/{page_name} snippets are stale: run `just bless`"
         );
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("site")
+            .join(e.dir);
+        for entry in fs::read_dir(dir).unwrap() {
+            let file = entry.unwrap().file_name().into_string().unwrap();
+            let name = file.trim_end_matches(".fox");
+            assert!(
+                page.contains(&format!("<!-- {}:{name} -->", e.kind)),
+                "site/{}/{file} is not shown on site/{page_name}",
+                e.dir
+            );
+        }
     }
 }

@@ -424,6 +424,56 @@ fn markdown() -> String {
 const REF_BEGIN: &str = "<!-- reference:begin -->";
 #[cfg(test)]
 const REF_END: &str = "<!-- reference:end -->";
+#[cfg(test)]
+const SUM_BEGIN: &str = "<!-- summary:begin -->";
+#[cfg(test)]
+const SUM_END: &str = "<!-- summary:end -->";
+
+/// Anchor id of a group's heading on the reference page.
+#[cfg(test)]
+fn group_id(group: &str) -> String {
+    format!("g-{}", group.to_lowercase())
+}
+
+/// The entry count, the table of contents and the machine-readable links of `site/reference.html`,
+/// markers included. Without JavaScript this is all the header the page has; `app.js` keeps the
+/// count live while filtering and replaces the contents with the filter chips.
+#[cfg(test)]
+fn summary_html() -> String {
+    let plural =
+        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let notes = |kind: Kind| {
+        NOTES
+            .iter()
+            .filter(|n| n.kind.name() == kind.name())
+            .count()
+    };
+    let builtins: usize = super::AREAS.iter().map(|(_, bs)| bs.len()).sum();
+    let mut out = format!("{SUM_BEGIN}\n");
+    let _ = writeln!(
+        out,
+        "<div class=\"count\" id=\"count\" aria-live=\"polite\">{}, {}, {}, {}</div>",
+        plural(builtins, "builtin", "builtins"),
+        plural(notes(Kind::Keywords), "keyword", "keywords"),
+        plural(notes(Kind::Operators), "operator", "operators"),
+        plural(notes(Kind::Syntax), "syntax entry", "syntax entries"),
+    );
+    out.push_str("<nav class=\"toc\" id=\"toc\" aria-label=\"Sections\">");
+    let groups = [Kind::Keywords, Kind::Operators, Kind::Syntax]
+        .map(Kind::name)
+        .into_iter()
+        .chain(super::AREAS.iter().map(|(area, _)| *area));
+    for (i, g) in groups.enumerate() {
+        let sep = if i == 0 { "" } else { " " };
+        let _ = write!(out, "{sep}<a href=\"#{}\">{g}</a>", group_id(g));
+    }
+    out.push_str("</nav>\n");
+    out.push_str(
+        "<p class=\"count\">Machine-readable: <a href=\"fox-docs.json\">fox-docs.json</a></p>\n",
+    );
+    out.push_str(SUM_END);
+    out
+}
 
 #[cfg(test)]
 fn html_esc(s: &str) -> String {
@@ -471,7 +521,8 @@ fn reference_html() -> String {
     for kind in [Kind::Keywords, Kind::Operators, Kind::Syntax] {
         let _ = writeln!(
             out,
-            "<h3 class=\"area-h\">{}</h3><div class=\"bgrid\">",
+            "<h3 class=\"area-h\" id=\"{}\">{}</h3><div class=\"bgrid\">",
+            group_id(kind.name()),
             kind.name()
         );
         for n in NOTES.iter().filter(|n| n.kind.name() == kind.name()) {
@@ -480,7 +531,11 @@ fn reference_html() -> String {
         out.push_str("</div>\n");
     }
     for (area, builtins) in super::AREAS {
-        let _ = writeln!(out, "<h3 class=\"area-h\">{area}</h3><div class=\"bgrid\">");
+        let _ = writeln!(
+            out,
+            "<h3 class=\"area-h\" id=\"{}\">{area}</h3><div class=\"bgrid\">",
+            group_id(area)
+        );
         for b in *builtins {
             card(&mut out, b.name, area, b.sig, &full_doc(b), b.example);
         }
@@ -778,20 +833,21 @@ mod tests {
         check_generated("editors/vscode/fox-docs.json", &json());
     }
 
+    /// Replaces the `begin..end` span of `page`, markers included, with `generated`.
+    fn splice(page: &str, begin: &str, end: &str, generated: String) -> String {
+        let (b, e) = (
+            page.find(begin)
+                .unwrap_or_else(|| panic!("`{begin}` in page")),
+            page.find(end).unwrap_or_else(|| panic!("`{end}` in page")),
+        );
+        format!("{}{generated}{}", &page[..b], &page[e + end.len()..])
+    }
+
     #[test]
     fn site_reference_list_is_current() {
         let page = read_lf("site/reference.html");
-        let (b, e) = (
-            page.find(REF_BEGIN)
-                .expect("begin marker in reference.html"),
-            page.find(REF_END).expect("end marker in reference.html"),
-        );
-        let want = format!(
-            "{}{}{}",
-            &page[..b],
-            reference_html(),
-            &page[e + REF_END.len()..]
-        );
+        let page = splice(&page, SUM_BEGIN, SUM_END, summary_html());
+        let want = splice(&page, REF_BEGIN, REF_END, reference_html());
         check_generated("site/reference.html", &want);
     }
 

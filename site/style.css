@@ -189,6 +189,7 @@ pre.err { color: var(--muted); }
 .chip:hover { color: var(--text); border-color: var(--border-2); }
 .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .count { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0 0.8rem; }
+.toc { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; margin: 0.4rem 0 0.8rem; font-size: 0.9rem; }
 .area-h { margin: 2rem 0 0.9rem; font-size: 1.05rem; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 0.8rem; }
 .area-h::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 1rem; }

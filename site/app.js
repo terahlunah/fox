@@ -351,6 +351,7 @@ function markAll(scope, word) {
 
 function buildChips() {
   const box = document.getElementById("chips");
+  document.getElementById("toc")?.remove(); // the chips replace the static table of contents
   const mk = (group, label) => `<button class="chip" type="button" data-group="${esc(group)}" aria-pressed="${state.group === group}">${esc(label)}</button>`;
   box.innerHTML = mk("", "All") + DATA.groups.map((g) => mk(g, g)).join("");
 }

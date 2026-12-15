@@ -155,7 +155,7 @@ b[0] = 99
       </article>
       <article class="panel" id="tour-functions">
         <h3>Functions</h3>
-        <p>A builtin is a function value: <code>map(len)</code> passes it as is. Lambdas take named parameters, the implicit <code>$</code>, or a leading dot: <code>.nums.sum</code> is <code>{x: x.nums.sum}</code> and <code>.+</code> is <code>{a, b: a + b}</code>. A pair spreads over two parameters. <code>a.f(b)</code> is <code>f(a, b)</code>, so solutions read as chains.</p>
+        <p>A builtin is a function value: <code>map(len)</code> passes it as is. Lambdas take named parameters, the implicit <code>$</code>, or a leading dot: <code>.nums.sum</code> is <code>{x: x.nums.sum}</code> and <code>.+</code> is <code>{a, b: a + b}</code>. A pair spreads over two parameters. <code>a.f(b)</code> is <code>f(a, b)</code>, so solutions read as chains. An inline lambda shares the variables around it; a named one (<code>f = {...}</code>) works on copies.</p>
         <p>A builtin that takes a string or a number also accepts a list, and applies to each element.</p>
         <div class="snips">
 <!-- tour:lambdas -->
@@ -166,13 +166,17 @@ b[0] = 99
 @ [&quot;ab&quot;, &quot;c&quot;].map(len)
 @ &quot;1 2\n3 4&quot;.lines.map(.nums.sum)
 @ [1, 2, 3].reduce(.+)
-@ [&quot;a&quot;: 1, &quot;b&quot;: 2].filter({k, v: v &gt; 1})</code></pre>
+@ [&quot;a&quot;: 1, &quot;b&quot;: 2].filter({k, v: v &gt; 1})
+total = 0
+[3, 4].map({x: total += x})
+@ total</code></pre>
 <div class="label">output</div><pre class="out"><code>[[1, 1], [2, 4], [3, 9]]
 [[1, -1], [2, -2], [3, -3]]
 [2, 1]
 [3, 7]
 6
-[&quot;b&quot;: 2]</code></pre>
+[&quot;b&quot;: 2]
+7</code></pre>
 </div>
 <!-- /tour -->
 <!-- tour:lift -->
@@ -234,18 +238,13 @@ xs = [10, 20, 30, 40, 50]
       </article>
       <article class="panel" id="tour-control">
         <h3>Control flow</h3>
-        <p><code>if</code> is an expression. <code>??</code> replaces <code>nil</code>; <code>c ? a : b</code> picks a branch. Loops are <code>while</code> and <code>for p in xs</code>, with <code>break</code> and <code>continue</code>.</p>
+        <p><code>if</code> is an expression. <code>??</code> replaces <code>nil</code>; <code>c ? a : b</code> picks a branch. Loops are <code>while</code> and <code>for p in xs</code>, with <code>break</code> and <code>continue</code>. <code>ret</code> leaves a lambda early.</p>
         <div class="snips">
 <!-- tour:control -->
 <div class="codebox"><div class="bar"><b>control.fox</b></div>
 <pre data-fox><code>fizz = {n:
-    if n % 15 == 0 {
-        &quot;FizzBuzz&quot;
-    } else if n % 5 == 0 {
-        &quot;Buzz&quot;
-    } else if n % 3 == 0 {
-        &quot;Fizz&quot;
-    } else { n }
+    if n % 15 == 0 { ret &quot;FizzBuzz&quot; }
+    if n % 5 == 0 { &quot;Buzz&quot; } else if n % 3 == 0 { &quot;Fizz&quot; } else { n }
 }
 @ (10..=15).map(fizz)
 d = [&quot;a&quot;: 1]

@@ -7,6 +7,6 @@
 - [Language tour](index.html): runnable examples with their output
 - [Recipes](recipes.html): runnable snippets for common patterns (parsing, grid search, shortest paths, dynamic programming), with input and output
 - [Reference](reference.html): every keyword, operator, syntax form and builtin, with signature and example
-- [Playground](playground.html): runs Fox in the browser; `playground.html#code=...&input=...` (URL-encoded text, `input` optional) opens a script and its input, for sharing a runnable example
+- [Playground](playground.html): runs Fox in the browser. A link opens a script and its input: `playground.html#code=...&input=...` (URL-encoded text, `input` optional; the form to write by hand), or `playground.html#z=...`, the form its Share button copies: the JSON `{"code": ..., "input": ...}`, compressed with raw deflate (RFC 1951) and encoded as unpadded base64url
 - [Full language reference](llms-full.txt): the spec, every reference entry and the recipes as one Markdown file
 - [Registry as JSON](fox-docs.json): the same entries, machine-readable

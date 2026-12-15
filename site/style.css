@@ -210,12 +210,15 @@ pre.err { color: var(--muted); }
 .doc { margin: 0.4rem 0 0.8rem; font-size: 0.93rem; }
 .doc code { background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px; padding: 0.15rem 0.5rem; margin: 0 0.1rem; line-height: 1.9; }
 .ex { position: relative; background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; }
-.ex pre { padding: 0.7rem 3rem 0.7rem 0.9rem; font-size: 0.82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ex pre { padding: 0.7rem 5rem 0.7rem 0.9rem; font-size: 0.82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .copy {
   position: absolute; top: 0.4rem; right: 0.4rem; background: var(--card); color: var(--muted);
   border: 1px solid var(--border); border-radius: 7px; padding: 0.3rem; cursor: pointer; display: grid; place-items: center; line-height: 0;
 }
 .copy.done { color: var(--accent-text); }
+.ex .copy.run-link { right: 2.45rem; }
+.codebox .bar .run-link { margin-left: auto; display: grid; place-items: center; color: var(--muted); line-height: 0; }
+.codebox .bar .run-link:hover, .copy.run-link:hover { color: var(--accent-text); }
 .copy:hover { color: var(--text); border-color: var(--border-2); }
 mark { background: var(--accent-soft); color: var(--accent-text); border-radius: 3px; padding: 0 1px; }
 .empty { text-align: center; color: var(--muted); padding: 3rem 0; }

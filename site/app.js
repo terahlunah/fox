@@ -326,17 +326,24 @@ async function setupPlayground() {
 
   const share = document.getElementById("pg-share");
   share.addEventListener("click", () => {
-    const url = new URL(location.href);
-    url.hash = shareHash(code.value, input.value);
-    navigator.clipboard.writeText(url.href).then(() => {
+    const url = shareHash(code.value, input.value).then((hash) => {
+      const u = new URL(location.href);
+      u.hash = hash;
+      return u.href;
+    });
+    // A ClipboardItem takes the pending text: Safari refuses a write made after an await.
+    const copied = window.ClipboardItem
+      ? navigator.clipboard.write([new ClipboardItem({ "text/plain": url.then((t) => new Blob([t], { type: "text/plain" })) })])
+      : url.then((t) => navigator.clipboard.writeText(t));
+    copied.then(() => {
       share.textContent = "Link copied";
       setTimeout(() => (share.textContent = "Share"), 1400);
     });
   });
   // A shared link is imported once: it replaces the saved state and leaves the address bar, so
   // reloading after an edit keeps the edit.
-  const fromHash = () => {
-    const shared = parseShareHash(location.hash);
+  const fromHash = async () => {
+    const shared = await parseShareHash(location.hash).catch(() => null);
     if (!shared) return false;
     code.value = shared.code;
     input.value = shared.input;
@@ -348,7 +355,7 @@ async function setupPlayground() {
   window.addEventListener("hashchange", fromHash);
 
   startWorker();
-  if (fromHash()) return;
+  if (await fromHash()) return;
   let saved = null;
   try {
     saved = JSON.parse(localStorage.getItem(PG_KEY));
@@ -360,17 +367,25 @@ async function setupPlayground() {
   run();
 }
 
-// `#code=...&input=...`, plain URL-encoded text rather than compressed, so a person or an agent
-// can write a link by hand.
-function shareHash(code, input) {
-  const p = new URLSearchParams({ code });
-  if (input) p.set("input", input);
-  return p.toString();
+// Share links are `#z=` and the deflated JSON `{code, input}` in base64url. `#code=...&input=...`
+// (URL-encoded text) is read too, so a person or an agent can write a link by hand.
+async function shareHash(code, input) {
+  const stream = new Blob([JSON.stringify({ code, input })]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return "z=" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function parseShareHash(hash) {
+async function parseShareHash(hash) {
   const p = new URLSearchParams(hash.slice(1));
-  return p.has("code") ? { code: p.get("code"), input: p.get("input") || "" } : null;
+  if (p.has("code")) return { code: p.get("code"), input: p.get("input") || "" };
+  if (!p.has("z")) return null;
+  const bin = atob(p.get("z").replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const { code, input } = JSON.parse(await new Response(stream).text());
+  return typeof code === "string" ? { code, input: typeof input === "string" ? input : "" } : null;
 }
 
 // ---- reference ----
@@ -426,6 +441,7 @@ function cardHtml(e) {
     ${e.sig ? `<div class="sig">${highlightSig(e.sig)}</div>` : ""}
     <div class="doc">${renderDoc(e.doc)}</div>
     <div class="ex"><pre><code>${highlight(code)}${res ? `<span class="res">  # <b>${esc(res)}</b></span>` : ""}</code></pre>
+      <a class="copy run-link" href="${esc(playUrl(exampleScript(code, res), ""))}" aria-label="Run ${esc(e.name)} example in the playground" title="Run in playground">${ICON_PLAY}</a>
       <button class="copy" type="button" aria-label="Copy example" title="Copy" data-copy="${esc(code)}">${ICON_COPY}</button></div>
   </article>`;
 }
@@ -599,6 +615,40 @@ function initReference(loaded) {
 const ICON_ATTRS = 'width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
 const ICON_COPY = `<svg ${ICON_ATTRS}><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
 const ICON_CHECK = `<svg ${ICON_ATTRS}><path d="M20 6 9 17l-5-5"/></svg>`;
+// Lucide "play".
+const ICON_PLAY = `<svg ${ICON_ATTRS}><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 20z"/></svg>`;
+
+// ---- run in playground: snippet links in the plain `#code=` form, which the playground reads ----
+
+function playUrl(code, input) {
+  const p = new URLSearchParams({ code });
+  if (input) p.set("input", input);
+  return "playground.html#" + p;
+}
+
+// A reference example is `setup; last` with its result as a comment: the playground prints `last`.
+function exampleScript(code, res) {
+  const k = code.lastIndexOf(";");
+  const [setup, last] = k < 0 ? ["", code] : [code.slice(0, k).trim() + "\n", code.slice(k + 1).trim()];
+  return `${setup}@ ${last}${res ? "  # " + res : ""}\n`;
+}
+
+// Tour, recipe and hero snippets: the script and the input shown under it. Runs before
+// highlighting and the hero animation, which rewrite the code.
+function addPlayLinks() {
+  for (const box of document.querySelectorAll(".codebox")) {
+    const pre = box.querySelector("pre[data-fox], #hero-code");
+    const bar = box.querySelector(".bar");
+    if (!pre || !bar) continue;
+    const label = [...box.querySelectorAll(".label")].find((l) => l.textContent === "input");
+    const input = label?.nextElementSibling?.textContent ?? "";
+    const code = pre.textContent.trimEnd() + "\n";
+    bar.insertAdjacentHTML(
+      "beforeend",
+      `<a class="run-link" href="${esc(playUrl(code, input && input + "\n"))}" aria-label="Run in the playground" title="Run in playground">${ICON_PLAY}</a>`,
+    );
+  }
+}
 
 function copyHandler(e) {
   const btn = e.target.closest(".copy");
@@ -639,6 +689,7 @@ function setupReveal() {
 
 async function main() {
   setupReveal();
+  addPlayLinks();
   // Names must be known before any code block is highlighted.
   const loaded = await loadDocs();
   const onReference = !!document.getElementById("reference");

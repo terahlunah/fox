@@ -464,6 +464,11 @@ impl Interp {
             _ => {
                 let l = self.eval(lhs, f)?;
                 let r = self.eval(rhs, f)?;
+                if let (Value::Int(a), Value::Int(b)) = (&l, &r)
+                    && let Some(v) = int_binary(op, *a, *b)
+                {
+                    return Ok(v);
+                }
                 ops::binary(op, &l, &r)
                     .map_err(|er| op_diag(op, er, &l, &r, lhs.span, rhs.span, op_span))
             }
@@ -949,6 +954,24 @@ impl Interp {
         }
         Ok(last)
     }
+}
+
+/// `a op b` for the common integer operators; `None` (overflow, any other operator) leaves the
+/// result and every error to `ops::binary`.
+#[inline]
+fn int_binary(op: BinOp, a: i64, b: i64) -> Option<Value> {
+    Some(match op {
+        BinOp::Add => Value::Int(a.checked_add(b)?),
+        BinOp::Sub => Value::Int(a.checked_sub(b)?),
+        BinOp::Mul => Value::Int(a.checked_mul(b)?),
+        BinOp::Lt => Value::Bool(a < b),
+        BinOp::Le => Value::Bool(a <= b),
+        BinOp::Gt => Value::Bool(a > b),
+        BinOp::Ge => Value::Bool(a >= b),
+        BinOp::Eq => Value::Bool(a == b),
+        BinOp::Ne => Value::Bool(a != b),
+        _ => return None,
+    })
 }
 
 /// The truth value of a condition; functions have none, which is nearly always a missing call or

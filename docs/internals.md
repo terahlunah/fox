@@ -47,7 +47,7 @@ Scoping stays partly dynamic because a name may be assigned on some paths only. 
 
 Creating a lambda copies values into `Closure::captured`: `LambdaDef::captures` pairs a callee root slot with the creator's `Var`, and the first `Some` source is copied (an unassigned name is not captured, so the callee reads the global). A name that is a parameter of the lambda is not captured. `uses` (every name the body or a nested lambda mentions) is what makes capture transitive: an outer lambda holds a name only so that an inner one can capture it from it. A call allocates the callee's frame (`LambdaDef::frame`) and fills the captured slots.
 
-Rule for evaluation shortcuts: inside an `eval` arm a fast path may only handle the case that cannot fail and falls back to the general path, which alone builds every diagnostic.
+Fast paths: inside an `eval` arm a shortcut may only handle the case that cannot fail and falls back to the general path, which alone builds every diagnostic. The one kept is `int_binary` (i64 `+ - *` and comparisons, overflow falls back to `ops::binary`); borrowing a container for `xs[i]` and a Bool shortcut in `truth` measured within noise and were dropped.
 
 Closure compilation (lowering the tree to Rust closures) was considered and deferred; the gate to revisit is `Interp::eval` self time above 35% and the loops/calls benchmarks above 1.5x CPython.
 

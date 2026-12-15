@@ -272,6 +272,14 @@ impl Interp {
             ExprKind::Str(pieces) => self.eval_str(pieces, f),
             ExprKind::Name(n, var) => self.lookup(n, var, e.span, f),
             ExprKind::Input => Ok(self.input.clone()),
+            // Points (2-3 small ints) are built on the stack: no heap `Vec` unless it is a list.
+            ExprKind::List(items) if matches!(items.len(), 2 | 3) => {
+                let mut buf = [Value::Nil, Value::Nil, Value::Nil];
+                for (slot, i) in buf.iter_mut().zip(items) {
+                    *slot = self.eval(i, f)?;
+                }
+                Ok(Value::list_from_slice(&buf[..items.len()]))
+            }
             ExprKind::List(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for i in items {

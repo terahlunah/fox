@@ -337,6 +337,21 @@ impl Value {
         Value::List(Rc::new(v))
     }
 
+    /// Like `list`, but allocates only when the elements do not form a point.
+    pub fn list_from_slice(v: &[Value]) -> Value {
+        let i32_at = |x: &Value| match x {
+            Value::Int(n) => i32::try_from(*n).ok(),
+            _ => None,
+        };
+        match v {
+            [a, b] if let (Some(a), Some(b)) = (i32_at(a), i32_at(b)) => Value::Point2([a, b]),
+            [a, b, c] if let (Some(a), Some(b), Some(c)) = (i32_at(a), i32_at(b), i32_at(c)) => {
+                Value::Point3([a, b, c])
+            }
+            _ => Value::List(Rc::new(v.to_vec())),
+        }
+    }
+
     /// A point from already-checked coordinates (2 or 3).
     pub fn from_coords(c: &[i32]) -> Value {
         match *c {

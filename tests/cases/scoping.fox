@@ -35,7 +35,7 @@ make_adder = {k: {x: x + k}}
 add3 = make_adder(3)
 add10 = make_adder(10)
 [add3(1), add10(1)].print
-make_counter = {start: c = start; step = {c}; c = c + 100; step}
+make_counter = {start: c = start; nxt = {c}; c = c + 100; nxt}
 make_counter(1)().print
 # A function assigning a name that exists as a global writes the global.
 counter = 0
@@ -60,7 +60,7 @@ inner_dies = {if true { v = 1 }; v = 2; v}
 inner_dies().print
 # A global written in a loop body keeps its value across iterations, `continue` and `break`.
 t = 7
-reenter = {acc = []; for i in 0..6 { acc |= [t]; t = i; if i == 1 { continue }; if i == 3 { break } }; acc}
+reenter = {tot = []; for i in 0..6 { tot |= [t]; t = i; if i == 1 { continue }; if i == 3 { break } }; tot}
 reenter().print
 # A lambda defined inside a function sees a global that the function assigns only afterwards.
 g = {n: 100}

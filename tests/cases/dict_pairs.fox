@@ -7,7 +7,7 @@ d.enum.print
 [d.count({[_, v]: v > 1}), d.any({[k, _]: k == "a"}), d.all({[_, v]: v > 1})].print
 [d.find({[_, v]: v > 1}), d.max, d.min, d.len].print
 d.zip(1..).print
-d.fold(0, {acc, [_, v]: acc + v}).print
+d.fold(0, {tot, [_, v]: tot + v}).print
 d.reduce({a, b: a | b}).print
 d.sort({[_, v]: v}).print
 # `in`, indexing, keys, vals and idx stay key- and value-based.

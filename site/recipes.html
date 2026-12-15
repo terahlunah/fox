@@ -118,11 +118,11 @@ while path[-1] != start {
 <h3>Connected regions</h3>
 <p>Run <code>bfs</code> from a cell that no earlier region has reached. The reached cells form one region; keep going until every cell is seen.</p>
 <div class="codebox"><div class="bar"><b>regions.fox</b></div>
-<pre data-fox><code>inside = cells.set
+<pre data-fox><code>inside = pts.set
 next = {p: p.ortho.filter({$ in inside})}
 seen = &amp;[]
 sizes = []
-for c in cells {
+for c in pts {
     if c in seen {continue}
     r = bfs(c, next)
     seen |= r.keys.set

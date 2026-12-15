@@ -177,7 +177,7 @@ From lowest to highest precedence:
   ```
 
   A line starting with `?` does not continue the previous statement. *Why: validating a helper while solving (`? f(3) == 7`) needs both sides shown, which an assert builtin, receiving only values, could not do from the syntax tree.*
-- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= //= %= **= |= &= ^= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict.
+- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= //= %= **= |= &= ^= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict. A builtin's name cannot be bound by an assignment, a parameter or a `for` pattern (`min = 1`, `{len: len}`, `for sum in xs` are errors), so a name that reads as a builtin always is one. *Why: shadowing `min`, `sum` or `step` silently turns later calls into confusing errors; renaming is cheap.*
 - **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`. `else` may start the line after the closing `}`.
 - **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields `[k, v]` pairs (`for [k, v] in d`).
 - **`break`**, **`continue`**.

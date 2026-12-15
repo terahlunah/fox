@@ -22,12 +22,12 @@ grade = {s: if s > 8 { "A" } else if s > 5 { "B" } else { "C" }}
 [grade(9), grade(6), grade(1)].print
 [if false { 1 }, if true { 1 } else { 2 }].print
 # Iteration order and element kinds: dict pairs, set members, string characters, patterns.
-acc = []
-for e in &[3, 1] { acc |= [e] }
-for c in "hi" { acc |= [c] }
-for [k, v] in ["x": 1, "y": 2] { acc |= [k | str(v)] }
-for [a, _] in [[1, 2], [3, 4]] { acc |= [a] }
-acc.print
+tot = []
+for e in &[3, 1] { tot |= [e] }
+for c in "hi" { tot |= [c] }
+for [k, v] in ["x": 1, "y": 2] { tot |= [k | str(v)] }
+for [a, _] in [[1, 2], [3, 4]] { tot |= [a] }
+tot.print
 # Compound assignment operators.
 x = 10
 x -= 3

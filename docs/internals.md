@@ -57,7 +57,7 @@ Scoping stays partly dynamic because a name may be assigned on some paths only. 
 
 - Closures own the spans, `Name`s, `Var`s and `Rc<LambdaDef>`s they need and never refer to the tree. A `Lambda` node compiles to a capture of its `Rc`; the body is compiled on the first call, so recursion needs nothing special. Whether code belongs to the script (`main`) or to a lambda is known while compiling, which fixes the assignment rule.
 - Control flow travels in the error channel of `R` as `Flow`: `Break` and `Continue` stop at the enclosing loop, `Ret` at the enclosing lambda call (`call_user`), `Err` carries a diagnostic. `Ret` boxes its value so that `R` stays the size of a `Value`.
-- Builtins are never resolved at compile time: a later top-level assignment may shadow one, and the check is a single `Option` test.
+- Builtin names cannot be bound (`resolve.rs` rejects any assignment, parameter or `for` pattern naming one), so an id below the builtin count is never a slot or a global. Reads of them still go through the generic lookup (one `Option` test on the global) rather than being resolved at compile time; specializing that was not worth a code path.
 
 Specializations handle only the case that cannot fail and fall back to the shared helper, which alone builds diagnostics; the frame, global, builtin lookup order is always kept:
 

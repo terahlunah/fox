@@ -20,6 +20,7 @@ pub fn resolve(stmts: &mut [Expr]) -> Result<FrameInfo, Vec<Diag>> {
     let mut r = Resolver {
         funcs: vec![Func::default()],
         errors: Vec::new(),
+        builtins: crate::builtins::all().count() as u32,
     };
     for s in stmts {
         r.expr(s);
@@ -89,6 +90,8 @@ impl Func {
 struct Resolver {
     funcs: Vec<Func>,
     errors: Vec<Diag>,
+    /// Ids below this are builtin names (see `ast::Interner`).
+    builtins: u32,
 }
 
 impl Resolver {
@@ -99,6 +102,7 @@ impl Resolver {
     /// A lambda holds a copy of a name captured from its creator, so writing it would be lost
     /// (a global is never captured and is written directly).
     fn check_assign(&mut self, n: &Name, span: crate::diag::Span) {
+        self.check_binding(n, span);
         if self.funcs.last().unwrap().captured.contains(&n.id) {
             self.errors.push(
                 Diag::new(format!("cannot assign captured variable `{n}`"), span)
@@ -113,6 +117,25 @@ impl Resolver {
             Pattern::Name(n, _, span) => self.check_assign(n, *span),
             Pattern::Wild(_) => {}
             Pattern::List(ps, _) => ps.iter().for_each(|p| self.check_assign_pattern(p)),
+        }
+    }
+
+    /// Builtin names cannot be bound, so a name that is not a variable always reads the builtin.
+    fn check_binding(&mut self, n: &Name, span: crate::diag::Span) {
+        if n.id < self.builtins {
+            self.errors.push(
+                Diag::new(format!("`{n}` is a builtin"), span)
+                    .primary_text("cannot be assigned or declared")
+                    .hint("pick another name"),
+            );
+        }
+    }
+
+    fn check_declared_pattern(&mut self, p: &Pattern) {
+        match p {
+            Pattern::Name(n, _, span) => self.check_binding(n, *span),
+            Pattern::Wild(_) => {}
+            Pattern::List(ps, _) => ps.iter().for_each(|p| self.check_declared_pattern(p)),
         }
     }
 
@@ -164,7 +187,10 @@ impl Resolver {
             .into_iter()
             .map(|(id, src)| (self.func().var(id).0[0], src))
             .collect();
-        def.params.iter_mut().for_each(|p| self.pattern(p));
+        for p in &mut def.params {
+            self.check_declared_pattern(p);
+            self.pattern(p);
+        }
         for s in &mut def.body.stmts {
             self.expr(s);
         }
@@ -256,6 +282,7 @@ impl Resolver {
                 let mut ids = Vec::new();
                 pattern_names(pat, &mut ids);
                 *scope = self.func().enter(&ids);
+                self.check_declared_pattern(pat);
                 self.pattern(pat);
                 self.block(body);
                 self.func().leave();

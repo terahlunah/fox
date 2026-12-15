@@ -1,0 +1,16 @@
+total = [1, 2]
+f = {n, sum: n + sum}
+for min in total { min }
+#== error
+# error: `sum` is a builtin
+#  --> err_bind_builtin.fox:2:9
+#   |
+# 2 | f = {n, sum: n + sum}
+#   |         ^^^ cannot be assigned or declared
+#   = hint: pick another name
+# error: `min` is a builtin
+#  --> err_bind_builtin.fox:3:5
+#   |
+# 3 | for min in total { min }
+#   |     ^^^ cannot be assigned or declared
+#   = hint: pick another name

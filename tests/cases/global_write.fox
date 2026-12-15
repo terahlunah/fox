@@ -9,10 +9,10 @@ swap = {[lo, hi] = [hi + 1, lo + 10]}
 swap()
 [lo, hi].print
 seen = &[]
-grid = [[0, 0], [0, 0]]
-visit = {p: seen |= &[p]; grid[p[0]][p[1]] += 1; seen.len}
+board = [[0, 0], [0, 0]]
+visit = {p: seen |= &[p]; board[p[0]][p[1]] += 1; seen.len}
 [[0, 1], [1, 1], [0, 1]].map(visit).print
-[seen, grid].print
+[seen, board].print
 # Parameters and `for` patterns declare locals even when a global has the name.
 n = 100
 shadow = {n: n + 1}

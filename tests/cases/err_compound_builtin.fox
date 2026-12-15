@@ -1,8 +1,8 @@
 len += 1
 #== error
-# error: unknown name `len`
+# error: `len` is a builtin
 #  --> err_compound_builtin.fox:1:1
 #   |
 # 1 | len += 1
-#   | ^^^^^^^^ not defined
-#   = hint: names must be assigned before use; names created inside a `{...}` block or function stay local to it
+#   | ^^^ cannot be assigned or declared
+#   = hint: pick another name

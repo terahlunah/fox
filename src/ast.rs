@@ -304,7 +304,7 @@ pub enum ExprKind {
     Continue,
     /// `ret e`: exits the innermost lambda with `e` (nil when bare).
     Ret(Option<Box<Expr>>),
-    /// `@ e`: prints `e` like `print(e)`; kept out of the call path so a user `print` cannot shadow it.
+    /// `@ e`: prints `e` like `print(e)`; kept out of the call path.
     Print(Box<Expr>),
     /// `@@ e`: writes `e` like `dbg(e)` (line of the statement) and evaluates to nil.
     Dbg(Box<Expr>),

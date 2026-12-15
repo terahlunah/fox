@@ -91,6 +91,12 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         K,
+        "ret",
+        "`ret e`: exits the innermost lambda with `e` (nil when bare), even from inside a loop. Only valid inside a lambda; a builtin calling the lambda (`map`, `filter`, ...) just receives the value.",
+        "f = {x: if x < 0 {ret 0}; x * 2}; [f(-1), f(4)]  # [0, 8]",
+    ),
+    n(
+        K,
         "and",
         "`a and b`: short-circuits and returns the deciding operand (`x and y` is `x` when `x` is false).",
         "3 and 5  # 5",

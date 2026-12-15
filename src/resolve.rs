@@ -171,6 +171,11 @@ impl Resolver {
             ExprKind::Unary(_, x) | ExprKind::Print(x) | ExprKind::Dbg(x) | ExprKind::Check(x) => {
                 self.expr(x)
             }
+            ExprKind::Ret(x) => {
+                if let Some(x) = x {
+                    self.expr(x);
+                }
+            }
             ExprKind::Binary { lhs, rhs, .. } => {
                 self.expr(lhs);
                 self.expr(rhs);
@@ -281,6 +286,11 @@ fn collect(e: &Expr, out: &mut Vec<u32>) {
         }
         ExprKind::Unary(_, x) | ExprKind::Print(x) | ExprKind::Dbg(x) | ExprKind::Check(x) => {
             collect(x, out)
+        }
+        ExprKind::Ret(x) => {
+            if let Some(x) = x {
+                collect(x, out);
+            }
         }
         ExprKind::Binary { lhs, rhs, .. } => {
             collect(lhs, out);

@@ -21,6 +21,9 @@ const MAX_DEPTH: usize = 100_000;
 pub enum Flow {
     Break,
     Continue,
+    /// `ret`: unwinds to the lambda call that runs the body. Boxed so `R` stays the size of a
+    /// `Value`: a bare `Value` here would widen every closure's result.
+    Ret(Box<Value>),
     Err(Box<Diag>),
 }
 
@@ -126,7 +129,9 @@ impl Interp {
             match s(self, &mut f) {
                 Ok(_) => {}
                 Err(Flow::Err(d)) => return Err(d),
-                Err(_) => unreachable!("break/continue outside a loop is rejected by the parser"),
+                Err(_) => unreachable!(
+                    "break/continue/ret outside their context is rejected by the parser"
+                ),
             }
         }
         Ok(())
@@ -546,16 +551,17 @@ impl Interp {
         self.depth -= 1;
         fr.slots.clear();
         self.frame_pool.push(fr.slots);
-        r.map_err(|fl| match fl {
+        r.or_else(|fl| match fl {
+            Flow::Ret(v) => Ok(*v),
             Flow::Err(mut d) => {
                 d.trace.push(TraceFrame {
                     name: name.unwrap_or("{lambda}").to_string(),
                     site: info.site,
                     via: info.via,
                 });
-                Flow::Err(d)
+                Err(Flow::Err(d))
             }
-            other => other,
+            other => Err(other),
         })
     }
 

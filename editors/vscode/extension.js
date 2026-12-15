@@ -17,7 +17,7 @@ try {
   /* not running inside VS Code */
 }
 
-const KEYWORDS = ['if', 'else', 'while', 'for', 'in', 'break', 'continue', 'and', 'or', 'not', 'true', 'false', 'nil'];
+const KEYWORDS = ['if', 'else', 'while', 'for', 'in', 'break', 'continue', 'ret', 'and', 'or', 'not', 'true', 'false', 'nil'];
 
 // ---- pure helpers ----
 

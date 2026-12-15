@@ -289,6 +289,7 @@ impl Parser<'_> {
                 | ExprKind::Check(_)
                 | ExprKind::Break
                 | ExprKind::Continue
+                | ExprKind::Ret(_)
         ) {
             return Ok(());
         }
@@ -405,7 +406,7 @@ impl Parser<'_> {
                 // An assignment is allowed (`@ x = e`); other statement keywords get the
                 // natural expression error.
                 let x = Box::new(match self.peek() {
-                    Tok::At | Tok::AtAt | Tok::Break | Tok::Continue => self.expr()?,
+                    Tok::At | Tok::AtAt | Tok::Break | Tok::Continue | Tok::Ret => self.expr()?,
                     _ => self.statement()?,
                 });
                 let span = start.to(x.span);
@@ -448,6 +449,23 @@ impl Parser<'_> {
                     },
                     start,
                 ))
+            }
+            Tok::Ret => {
+                self.next();
+                // `frames` holds the enclosing lambdas (dot lambdas included); empty means top level.
+                if self.frames.is_empty() {
+                    return Err(Diag::new("`ret` outside of a function", start)
+                        .hint("`ret` exits the innermost `{...}` lambda; at the top level there is nothing to return from"));
+                }
+                if matches!(
+                    self.peek(),
+                    Tok::Newline | Tok::Semi | Tok::Eof | Tok::RBrace
+                ) {
+                    return Ok(mk(ExprKind::Ret(None), start));
+                }
+                let x = self.expr()?;
+                let span = start.to(x.span);
+                Ok(mk(ExprKind::Ret(Some(Box::new(x))), span))
             }
             _ => {
                 let e = self.expr()?;
@@ -888,11 +906,11 @@ impl Parser<'_> {
             }
             Tok::LBrace => self.lambda(),
             Tok::If => self.if_expr(),
-            Tok::While | Tok::For | Tok::Break | Tok::Continue => Err(Diag::new(
+            Tok::While | Tok::For | Tok::Break | Tok::Continue | Tok::Ret => Err(Diag::new(
                 format!("{} is a statement, not an expression", t.describe()),
                 sp,
             )
-            .hint("loops and `break`/`continue` can only appear as statements")),
+            .hint("loops, `break`, `continue` and `ret` can only appear as statements")),
             Tok::Else => Err(Diag::new("unexpected 'else'", sp)
                 .primary_text("no `if` to attach to")
                 .hint("`else` must follow the closing `}` of an `if`")),

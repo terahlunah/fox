@@ -262,6 +262,11 @@ impl Compiler {
             }
             ExprKind::Break => Box::new(|_, _| Err(Flow::Break)),
             ExprKind::Continue => Box::new(|_, _| Err(Flow::Continue)),
+            ExprKind::Ret(None) => Box::new(|_, _| Err(Flow::Ret(Box::new(Value::Nil)))),
+            ExprKind::Ret(Some(x)) => {
+                let c = self.expr(x);
+                Box::new(move |it, f| Err(Flow::Ret(Box::new(c(it, f)?))))
+            }
             ExprKind::Print(x) => {
                 let (xs, c) = (x.span, self.shown(x));
                 Box::new(move |it, f| {

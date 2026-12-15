@@ -91,6 +91,7 @@
     {"kind": "Keywords", "token": "in", "doc": "The loop `for p in xs`, or the test `x in c`: element of a list, set or range; key of a dict (not a pair); substring of a str. `not in` negates the test.", "example": "\"b\" in \"abc\"  # true"},
     {"kind": "Keywords", "token": "break", "doc": "`break`: leaves the innermost loop.", "example": "s = 0; for x in 1..10 {if x > 3 {break}; s += x}; s  # 6"},
     {"kind": "Keywords", "token": "continue", "doc": "`continue`: skips to the next iteration of the innermost loop.", "example": "s = 0; for x in 1..6 {if x % 2 == 0 {continue}; s += x}; s  # 9"},
+    {"kind": "Keywords", "token": "ret", "doc": "`ret e`: exits the innermost lambda with `e` (nil when bare), even from inside a loop. Only valid inside a lambda; a builtin calling the lambda (`map`, `filter`, ...) just receives the value.", "example": "f = {x: if x < 0 {ret 0}; x * 2}; [f(-1), f(4)]  # [0, 8]"},
     {"kind": "Keywords", "token": "and", "doc": "`a and b`: short-circuits and returns the deciding operand (`x and y` is `x` when `x` is false).", "example": "3 and 5  # 5"},
     {"kind": "Keywords", "token": "or", "doc": "`a or b`: short-circuits and returns the deciding operand (`x or 0` is a default).", "example": "0 or 7  # 7"},
     {"kind": "Keywords", "token": "not", "doc": "`not x`: boolean negation by truthiness. `nil`, `false`, `0`, `\"\"`, `[]`, `[:]`, `&[]` and empty ranges are false; a function has no truth value (error).", "example": "not []  # true"},

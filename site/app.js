@@ -1,6 +1,6 @@
 "use strict";
 
-const KEYWORDS = new Set(["if", "else", "while", "for", "in", "break", "continue", "and", "or", "not"]);
+const KEYWORDS = new Set(["if", "else", "while", "for", "in", "break", "continue", "ret", "and", "or", "not"]);
 const CONSTS = new Set(["true", "false", "nil"]);
 const TYPES = new Set(["num", "str", "bool", "nil", "list", "dict", "set", "range", "fn", "any", "iter"]);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;

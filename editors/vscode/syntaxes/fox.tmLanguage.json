@@ -81,7 +81,7 @@
     },
     "keyword": {
       "patterns": [
-        { "name": "keyword.control.fox", "match": "\\b(?:if|else|while|for|break|continue)\\b" },
+        { "name": "keyword.control.fox", "match": "\\b(?:if|else|while|for|break|continue|ret)\\b" },
         { "name": "keyword.operator.word.fox", "match": "\\b(?:and|or|not|in)\\b" }
       ]
     },

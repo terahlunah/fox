@@ -39,7 +39,7 @@ pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
     };
     let mut stmts = p.stmts(true);
     if p.errors.is_empty() {
-        let frame = resolve::resolve(&mut stmts);
+        let frame = resolve::resolve(&mut stmts)?;
         Ok(Program {
             stmts,
             names: p.names.into_names(),

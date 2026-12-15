@@ -1,0 +1,9 @@
+count_up = {n = 0; {n += 1; n}}
+count_up()()
+#== error
+# error: cannot assign captured variable `n`
+#  --> err_assign_captured.fox:1:21
+#   |
+# 1 | count_up = {n = 0; {n += 1; n}}
+#   |                     ^ a copy from the enclosing function
+#   = hint: a lambda gets copies of its creator's local variables; return the new value, or use a top-level variable

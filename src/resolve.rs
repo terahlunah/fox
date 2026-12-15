@@ -13,17 +13,22 @@
 
 use std::{ops::Range, rc::Rc};
 
-use crate::ast::*;
+use crate::{ast::*, diag::Diag};
 
 /// Resolves the whole script in place and returns the slots of its own frame.
-pub fn resolve(stmts: &mut [Expr]) -> FrameInfo {
+pub fn resolve(stmts: &mut [Expr]) -> Result<FrameInfo, Vec<Diag>> {
     let mut r = Resolver {
         funcs: vec![Func::default()],
+        errors: Vec::new(),
     };
     for s in stmts {
         r.expr(s);
     }
-    r.funcs.pop().unwrap().info()
+    if r.errors.is_empty() {
+        Ok(r.funcs.pop().unwrap().info())
+    } else {
+        Err(r.errors)
+    }
 }
 
 /// The names a scope declares, with the slot of each.
@@ -37,6 +42,8 @@ struct Scope {
 struct Func {
     scopes: Vec<Scope>,
     slot_names: Vec<u32>,
+    /// Names copied in from the creating function (always empty for the script).
+    captured: Vec<u32>,
 }
 
 impl Func {
@@ -81,11 +88,32 @@ impl Func {
 
 struct Resolver {
     funcs: Vec<Func>,
+    errors: Vec<Diag>,
 }
 
 impl Resolver {
     fn func(&mut self) -> &mut Func {
         self.funcs.last_mut().unwrap()
+    }
+
+    /// A lambda holds a copy of a name captured from its creator, so writing it would be lost
+    /// (a global is never captured and is written directly).
+    fn check_assign(&mut self, n: &Name, span: crate::diag::Span) {
+        if self.funcs.last().unwrap().captured.contains(&n.id) {
+            self.errors.push(
+                Diag::new(format!("cannot assign captured variable `{n}`"), span)
+                    .primary_text("a copy from the enclosing function")
+                    .hint("a lambda gets copies of its creator's local variables; return the new value, or use a top-level variable"),
+            );
+        }
+    }
+
+    fn check_assign_pattern(&mut self, p: &Pattern) {
+        match p {
+            Pattern::Name(n, _, span) => self.check_assign(n, *span),
+            Pattern::Wild(_) => {}
+            Pattern::List(ps, _) => ps.iter().for_each(|p| self.check_assign_pattern(p)),
+        }
     }
 
     fn block(&mut self, b: &mut Block) {
@@ -127,7 +155,10 @@ impl Resolver {
         for s in &def.body.stmts {
             collect(s, &mut ids);
         }
-        self.funcs.push(Func::default());
+        self.funcs.push(Func {
+            captured: sources.iter().map(|&(id, _)| id).collect(),
+            ..Func::default()
+        });
         self.func().enter(&ids);
         def.captures = sources
             .into_iter()
@@ -231,10 +262,17 @@ impl Resolver {
             }
             ExprKind::Assign { target, value, .. } => {
                 match target {
-                    Target::Pattern(p) => self.pattern(p),
+                    Target::Pattern(p) => {
+                        self.check_assign_pattern(p);
+                        self.pattern(p)
+                    }
                     Target::Index {
-                        name, var, indices, ..
+                        name,
+                        var,
+                        indices,
+                        name_span,
                     } => {
+                        self.check_assign(name, *name_span);
                         *var = self.func().var(name.id);
                         indices.iter_mut().for_each(|i| self.expr(i));
                     }

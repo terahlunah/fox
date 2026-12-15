@@ -52,6 +52,7 @@
         <a href="#prefix">Prefix sums and walks</a>
         <a href="#guard">Guard clauses with ret</a>
         <a href="#counters">Counters</a>
+        <a href="#dfs">Recursive DFS with a shared set</a>
       </nav>
       <!-- recipe:parse -->
 <article class="recipe" id="parse">
@@ -273,11 +274,11 @@ oops
       <!-- recipe:counters -->
 <article class="recipe" id="counters">
 <h3>Counters</h3>
-<p>A lambda works on copies of the variables it captured, so it cannot bump a counter outside. Compute the count instead: <code>count</code>, <code>freq</code> or <code>fold</code>, or use a loop at the top level. Below, <code>bad</code> stays 0.</p>
+<p>A lambda that assigns a name already defined at the top level updates that variable, so a global counter works inside <code>map</code>, <code>fold</code> or a recursive function. Often <code>count</code>, <code>freq</code> or <code>fold</code> is shorter.</p>
 <div class="codebox"><div class="bar"><b>counters.fox</b></div>
-<pre data-fox><code>bad = 0
-xs.map({x: bad += 1})
-@ bad
+<pre data-fox><code>bumps = 0
+xs.map({x: bumps += 1})
+@ bumps
 @ xs.count(.&gt; 2)
 @ xs.freq
 @ xs.fold([0, 0], {[even, odd], x: x % 2 == 0 ? [even + 1, odd] : [even, odd + 1]})
@@ -288,10 +289,39 @@ for x in xs {
 }
 @ n</code></pre>
 <div class="label">input</div><pre class="out"><code>1 2 3 4 3 2 3</code></pre>
-<div class="label">output</div><pre class="out"><code>0
+<div class="label">output</div><pre class="out"><code>7
 4
 [1: 1, 2: 2, 3: 3, 4: 1]
 [3, 4]
+3</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:dfs -->
+<article class="recipe" id="dfs">
+<h3>Recursive DFS with a shared set</h3>
+<p>A lambda that assigns a top-level variable updates it, so every recursive call shares one <code>seen</code> set. Here: the size of each connected group in an undirected graph.</p>
+<div class="codebox"><div class="bar"><b>dfs.fox</b></div>
+<pre data-fox><code>adj = [:[]]
+for [a, b] in edges {
+    adj[a] |= [b]
+    adj[b] |= [a]
+}
+seen = &amp;[]
+visit = {v:
+    if v in seen {ret 0}
+    seen |= &amp;[v]
+    1 + adj[v].map(visit).sum
+}
+sizes = adj.keys.map(visit).filter(.&gt; 0)
+@ sizes
+@ sizes.max</code></pre>
+<div class="label">input</div><pre class="out"><code>1 2
+2 3
+4 5
+6 6
+3 1</code></pre>
+<div class="label">output</div><pre class="out"><code>[3, 2, 1]
 3</code></pre>
 </div>
 </article>

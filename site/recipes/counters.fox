@@ -1,9 +1,9 @@
 # Counters
-# A lambda works on copies of the variables it captured, so it cannot bump a counter outside. Compute the count instead: `count`, `freq` or `fold`, or use a loop at the top level. Below, `bad` stays 0.
+# A lambda that assigns a name already defined at the top level updates that variable, so a global counter works inside `map`, `fold` or a recursive function. Often `count`, `freq` or `fold` is shorter.
 xs = $$.nums
-bad = 0
-xs.map({x: bad += 1})
-@ bad
+bumps = 0
+xs.map({x: bumps += 1})
+@ bumps
 @ xs.count(.> 2)
 @ xs.freq
 @ xs.fold([0, 0], {[even, odd], x: x % 2 == 0 ? [even + 1, odd] : [even, odd + 1]})
@@ -16,7 +16,7 @@ for x in xs {
 #== input
 # 1 2 3 4 3 2 3
 #== output
-# 0
+# 7
 # 4
 # [1: 1, 2: 2, 3: 3, 4: 1]
 # [3, 4]

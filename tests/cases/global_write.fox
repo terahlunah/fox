@@ -1,0 +1,40 @@
+# A lambda assigning a name that exists as a global writes it: plain, compound, pattern and index
+# targets, also from builtin callbacks and nested lambdas.
+n = 0
+xs = [5, 6, 7]
+xs.map({x: n += 1})
+n.print
+[lo, hi] = [0, 0]
+swap = {[lo, hi] = [hi + 1, lo + 10]}
+swap()
+[lo, hi].print
+seen = &[]
+grid = [[0, 0], [0, 0]]
+visit = {p: seen |= &[p]; grid[p[0]][p[1]] += 1; seen.len}
+[[0, 1], [1, 1], [0, 1]].map(visit).print
+[seen, grid].print
+# Parameters and `for` patterns declare locals even when a global has the name.
+n = 100
+shadow = {n: n + 1}
+loop = {t = 0; for n in 0..3 { t += n }; t}
+[shadow(1), loop(), n].print
+# A name without a global is local to each call.
+mk = {fresh = 5; fresh += 1; fresh}
+[mk(), mk()].print
+# Recursion with a global accumulator.
+total = 0
+walk = {k: if k > 0 { total += k; walk(k - 1) } else { total }}
+walk(4).print
+# A memoized function may have side effects; a cache hit skips them.
+calls = 0
+sq = memo({k: calls += 1; k * k})
+[sq(3), sq(3), sq(4), calls].print
+#== output
+# 3
+# [1, 10]
+# [1, 2, 2]
+# [&[[0, 1], [1, 1]], [[0, 2], [0, 1]]]
+# [2, 3, 100]
+# [6, 6]
+# 10
+# [9, 9, 16, 2]

@@ -5,7 +5,7 @@ n += 1
 n.print
 n += 1
 n.print
-# Inside a function a compound assignment on a global reads it and writes a local.
+# Inside a function a compound assignment on a global updates the global.
 g = 10
 bump = {g += 5; g}
 [bump(), bump(), g].print
@@ -32,7 +32,7 @@ d.print
 #== output
 # 9223372036854775807
 # 9223372036854775808
-# [15, 15, 10]
+# [15, 20, 20]
 # 9
 # 12
 # 3.25

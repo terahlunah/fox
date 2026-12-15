@@ -183,7 +183,7 @@ From lowest to highest precedence:
 - **`break`**, **`continue`**.
 - **`ret e`**: exits the innermost enclosing lambda with value `e`; bare `ret` (followed by a newline, `;` or `}`) returns `nil`. It works from inside `for`/`while` loops of that lambda, and a builtin that calls the lambda (`xs.map({...})`) just receives the value. Outside any lambda it is an error. *Why: a guard clause (`if bad {ret 0}`) replaces nesting the whole body in an `else`.*
 
-Each block `{...}` is a scope. Assigning a name that exists in an enclosing block of the same function rebinds it; otherwise it creates a name local to the block. The loop pattern of `for` is local to the loop. A block's value is its last statement's value.
+Each block `{...}` is a scope. Assigning a name that exists in an enclosing block of the same function rebinds it; otherwise, inside a lambda, a top-level variable of that name is written (see Capture); otherwise it creates a name local to the block. The loop pattern of `for` is local to the loop. A block's value is its last statement's value.
 
 Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length.
 
@@ -208,16 +208,23 @@ Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length
 - **Spread**: a function with two or more required parameters (including `$1..$n` and `.+`-style lambdas) that is called with a single list argument whose length fits its parameters gets the elements as arguments: `d.filter({k, v: v > 0})`, `[[1, 2], [3, 4]].map(.+) == [3, 7]`, `a.zip(b).map(.*).sum`. It applies only where the call would otherwise be an arity error, so ordinary calls are unchanged; a list of another length keeps the arity error, with a hint naming the length. Builtins are never spread targets. *Why: pairs from dicts, `zip`, `enum` and `cross` flow into named parameters without `{[a, b]: ...}`.*
 - **Call**: `f(a, b)`. **Method call**: `a.f(b)` is `f(a, b)`; `a.f` is `f(a)`. `a.{...}` applies an inline lambda. Calling with the wrong number of arguments is an error.
 - **Named functions** are assignments: `sq = {$*$}`.
-- **Capture**: a lambda copies the local variables it uses when it is created. Top-level names are looked up when it is called, so recursion and mutual recursion work and functions may use globals defined later. A function cannot modify its caller's variables; it returns new values.
-
-  Unlike a Python or JS closure, a lambda cannot keep a counter in a captured variable:
+- **Capture**: a lambda copies the local variables it uses when it is created. Top-level names are looked up when it is called, so recursion and mutual recursion work and functions may use globals defined later. 
+  **Globals are shared.** A lambda that assigns a name (`x = e`, `x += e`, `[a, b] = e`, `x[k] = e`) which has no local of its own but exists as a top-level variable writes that variable, so counters and shared sets work:
 
   ```
   n = 0
-  inc = {n += 1}   # writes a local n on each call; the outer n stays 0
+  xs.map({x: n += 1})        # n == xs.len
+  seen = &[]
+  dfs = {p: if p in seen {ret}; seen |= &[p]; nbrs(p).map(dfs)}
   ```
 
-  Return the new state instead, or fold: `xs.fold(0, {acc, x: acc + (x > 2 ? 1 : 0)})`, or simply `xs.count(.>2)`.
+  Parameters and `for` patterns always declare locals, so `{n: n + 1}` leaves a global `n` alone. A name with no global is local to the call. Beware the converse: a helper variable inside a lambda that shares its name with a top-level variable writes that variable.
+
+  **Enclosing locals are copies.** A lambda created inside another lambda (or inside a top-level block) gets copies of the locals it uses, so assigning one is an error: return the new value (`fold`), or use a top-level variable.
+
+  ```
+  make = {n = 0; {n += 1}}   # error: cannot assign captured variable `n`
+  ```
 
 Example: a memoized recursive function.
 

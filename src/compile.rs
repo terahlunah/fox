@@ -551,13 +551,19 @@ impl Compiler {
                     it.assign_compound(f, (&n, &var), op, rhs, spans, want)
                 })
             }
-            // In a lambda a one-slot name always lands in that slot.
-            (Target::Pattern(Pattern::Name(_, var, _)), None) if !self.main && var.0.len() == 1 => {
+            // In a lambda a one-slot name rebinds its slot; only the first assignment of a call
+            // (slot still unassigned) checks for a global to write instead.
+            (Target::Pattern(Pattern::Name(n, var, _)), None) if !self.main && var.0.len() == 1 => {
+                let (n, var) = (n.clone(), var.clone());
                 let slot = var.0[0] as usize;
                 Box::new(move |it, f| {
                     let v = rhs(it, f)?;
                     let shown = if want { v.clone() } else { Value::Nil };
-                    f.slots[slot] = Some(v);
+                    if f.slots[slot].is_some() {
+                        f.slots[slot] = Some(v);
+                    } else {
+                        it.assign_name(f, &n, &var, v);
+                    }
                     Ok(shown)
                 })
             }

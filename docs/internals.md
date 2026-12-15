@@ -44,12 +44,12 @@ Scoping stays partly dynamic because a name may be assigned on some paths only. 
 | Operation | Rule |
 |---|---|
 | Read | The first `Some` slot of the `Var`, else the global, else the builtin, else an unknown-name error (candidates: the `Some` slots, the globals and the builtins). |
-| Assign | The first `Some` slot; else at the top level the global (when the `Var` is empty or the global exists); else the innermost slot (`Var[0]`). Inside a function a global is never written. |
+| Assign | The first `Some` slot; else the global (when the `Var` is empty or the global exists), in a function too; else the innermost slot (`Var[0]`). |
 | Declare (parameters, `for` patterns) | `Var[0]`, unconditionally. |
-| `take_var` (compound assignment) | Moves the value out of the first `Some` slot, else out of the global at the top level, else clones the global. Builtins are never taken. |
-| `var_slot` (index assignment) | As `take_var`, but copies a global into `Var[0]` inside a function. |
+| `take_var` (compound assignment) | Moves the value out of the first `Some` slot, else out of the global. Builtins are never taken. |
+| `var_slot` (index assignment) | The first `Some` slot, else the global, borrowed in place. |
 
-**Capture.** Creating a lambda copies values into `Closure::captured`: `LambdaDef::captures` pairs a callee root slot with the creator's `Var`, and the first `Some` source is copied (an unassigned name is not captured, so the callee reads the global). A parameter of the lambda is never captured. `uses` (every name the body or a nested lambda mentions) makes capture transitive: an outer lambda holds a name so that an inner one can capture it from it. A call allocates the callee's frame (`LambdaDef::frame`) and fills the captured slots.
+**Capture.** Creating a lambda copies values into `Closure::captured`: `LambdaDef::captures` pairs a callee root slot with the creator's `Var`, and the first `Some` source is copied (an unassigned name is not captured, so the callee reads the global). A parameter of the lambda is never captured. Globals are never captured, which is why a lambda writes them directly; a name a lambda captured from its creator's locals (a lambda's, or a top-level block's) is a copy, so `resolve.rs` rejects assigning it (`Func::captured`). `uses` (every name the body or a nested lambda mentions) makes capture transitive: an outer lambda holds a name so that an inner one can capture it from it. A call allocates the callee's frame (`LambdaDef::frame`) and fills the captured slots.
 
 ## Execution (`compile.rs`, `eval.rs`)
 
@@ -62,7 +62,7 @@ Scoping stays partly dynamic because a name may be assigned on some paths only. 
 Specializations handle only the case that cannot fail and fall back to the shared helper, which alone builds diagnostics; the frame, global, builtin lookup order is always kept:
 
 - Name reads by `Var` length (none, one slot, several).
-- In a lambda, a one-slot assignment target always writes that slot.
+- In a lambda, a one-slot assignment target whose slot is assigned writes that slot; the first assignment of a call goes through `assign_name` to check for a global.
 - One closure per integer operator (`+ - *` and comparisons) with the `i64` case inline; a constant integer right operand skips its closure call. Overflow and every other operand type go to `ops::binary`.
 - Conditions (`if`, `while`, `?:`, and `and`/`or`/`not` inside them) are `Cond` closures returning a `bool`; an integer comparison skips building a `Value::Bool`.
 

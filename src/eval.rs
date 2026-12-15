@@ -2,7 +2,7 @@
 //!
 //! Scoping: a function call gets a `Frame` of slots, one per name a scope of that function
 //! declares (`resolve.rs`). The script's outermost block lives in `Interp::globals` instead,
-//! which is how functions see top-level names at call time.
+//! which is how functions see (and write) top-level names at call time.
 
 use std::{io::Write, ops::Range, rc::Rc};
 
@@ -40,18 +40,15 @@ pub struct Frame {
     pub(crate) slots: Vec<Option<Value>>,
     /// The name id held by each slot, for error messages.
     names: Rc<[u32]>,
-    /// The script's own frame: names outside its blocks are `Interp::globals`.
-    main: bool,
 }
 
 impl Frame {
     /// A frame over `slots`, which it resizes to the scope's slot count.
-    fn new(info: &FrameInfo, mut slots: Vec<Option<Value>>, main: bool) -> Frame {
+    fn new(info: &FrameInfo, mut slots: Vec<Option<Value>>) -> Frame {
         slots.resize(info.slot_names.len(), None);
         Frame {
             slots,
             names: info.slot_names.clone(),
-            main,
         }
     }
 
@@ -124,7 +121,7 @@ impl Interp {
     pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
         self.names = prog.names.clone();
         self.globals.resize(self.names.len(), None);
-        let mut f = Frame::new(&prog.frame, Vec::new(), true);
+        let mut f = Frame::new(&prog.frame, Vec::new());
         for s in &compile::program(&prog.stmts) {
             match s(self, &mut f) {
                 Ok(_) => {}
@@ -236,11 +233,12 @@ impl Interp {
         d
     }
 
-    /// Binds `n` following the scoping rules: rebind a visible name, else create one.
+    /// Binds `n` following the scoping rules: rebind a visible name, else write the global (a
+    /// function too), else create a local.
     pub(crate) fn assign_name(&mut self, f: &mut Frame, n: &Name, var: &Var, v: Value) {
         if let Some(i) = f.find(var) {
             f.slots[i] = Some(v);
-        } else if f.main && (var.0.is_empty() || self.globals[n.id as usize].is_some()) {
+        } else if var.0.is_empty() || self.globals[n.id as usize].is_some() {
             self.globals[n.id as usize] = Some(v);
         } else {
             f.slots[var.0[0] as usize] = Some(v);
@@ -254,26 +252,16 @@ impl Interp {
                 .as_mut()
                 .map(|v| std::mem::replace(v, Value::Nil));
         }
-        if f.main {
-            let v = self.globals[n.id as usize].as_mut()?;
-            return Some(std::mem::replace(v, Value::Nil));
-        }
-        self.globals[n.id as usize].clone()
+        let v = self.globals[n.id as usize].as_mut()?;
+        Some(std::mem::replace(v, Value::Nil))
     }
 
-    /// Mutable slot of a variable; in a function, a global is first copied into a local.
+    /// Mutable slot of a variable: the first assigned frame slot, else the global.
     fn var_slot<'a>(&'a mut self, f: &'a mut Frame, n: &Name, var: &Var) -> Option<&'a mut Value> {
-        let i = match f.find(var) {
-            Some(i) => i,
-            None if f.main => return self.globals[n.id as usize].as_mut(),
-            None => {
-                let v = self.globals[n.id as usize].clone()?;
-                let i = var.0[0] as usize;
-                f.slots[i] = Some(v);
-                i
-            }
-        };
-        f.slots[i].as_mut()
+        match f.find(var) {
+            Some(i) => f.slots[i].as_mut(),
+            None => self.globals[n.id as usize].as_mut(),
+        }
     }
 
     /// Matches `v` against a pattern; `assign` rebinds visible names, otherwise names are declared.
@@ -542,7 +530,7 @@ impl Interp {
             .hint("check that the recursion reaches a base case; loops avoid the depth limit")
             .into());
         }
-        let mut fr = Frame::new(&def.frame, self.frame_pool.pop().unwrap_or_default(), false);
+        let mut fr = Frame::new(&def.frame, self.frame_pool.pop().unwrap_or_default());
         for (dest, v) in &c.captured {
             fr.slots[*dest as usize] = Some(v.clone());
         }

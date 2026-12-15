@@ -17,7 +17,7 @@ mod strings;
 use std::rc::Rc;
 
 use crate::{
-    ast::{BinOp, Expr},
+    ast::BinOp,
     diag::{Diag, Span},
     eval::{CallInfo, Flow, Interp, R},
     ops::OpErr,
@@ -55,14 +55,14 @@ impl Builtin {
 pub struct Ctx<'a> {
     pub name: &'static str,
     pub site: Span,
-    pub args: &'a [Expr],
+    pub args: &'a [Span],
     /// Arguments actually passed, before missing optional ones are padded with nil.
     pub argc: usize,
 }
 
 impl Ctx<'_> {
     pub fn arg_span(&self, i: usize) -> Span {
-        self.args.get(i).map(|a| a.span).unwrap_or(self.site)
+        self.args.get(i).copied().unwrap_or(self.site)
     }
 
     /// The truth value of a predicate's result.

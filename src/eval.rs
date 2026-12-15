@@ -68,7 +68,7 @@ impl Frame {
 /// How a call was written, for error messages.
 pub struct CallInfo<'a> {
     pub site: Span,
-    pub args: &'a [Expr],
+    pub args: &'a [Span],
     pub callee: Option<&'a str>,
     /// The builtin calling a user function back, for traces and parameter-shape hints.
     pub via: Option<&'static str>,
@@ -170,6 +170,11 @@ impl Interp {
         line.push('\n');
         let _ = self.out.write_all(line.as_bytes());
         Ok(())
+    }
+
+    /// `@@`: writes `v` to stderr with the line of the statement at `span`.
+    pub(crate) fn dbg_value(&self, v: &Value, span: Span) {
+        eprintln!("[line {}] {}", self.line_of(span.start), v.repr());
     }
 
     /// 1-based line of a byte offset in the script.
@@ -318,21 +323,9 @@ impl Interp {
             ExprKind::Index { base, index } => {
                 let b = self.eval(base, f)?;
                 let i = self.eval(index, f)?;
-                ops::index(&b, &i).map_err(|er| index_diag(er, &b, &i, base.span, index.span))
+                index_value(&b, &i, base.span, index.span)
             }
-            ExprKind::Lambda(def) => {
-                let captured = def
-                    .captures
-                    .iter()
-                    .filter_map(|(dest, src)| {
-                        f.find(src).map(|i| (*dest, f.slots[i].clone().unwrap()))
-                    })
-                    .collect();
-                Ok(Value::Func(Rc::new(Func::User(Closure {
-                    def: def.clone(),
-                    captured,
-                }))))
-            }
+            ExprKind::Lambda(def) => Ok(make_closure(def, f)),
             ExprKind::If { cond, then, els } => {
                 if truth(&self.eval(cond, f)?, cond.span)? {
                     self.eval_block(then, f)
@@ -368,7 +361,7 @@ impl Interp {
             }
             ExprKind::Dbg(x) => {
                 let v = self.eval_shown(x, f)?;
-                eprintln!("[line {}] {}", self.line_of(e.span.start), v.repr());
+                self.dbg_value(&v, e.span);
                 Ok(Value::Nil)
             }
             ExprKind::Check(x) => {
@@ -424,15 +417,7 @@ impl Interp {
         let v = self.eval(x, f)?;
         match op {
             UnOp::Not => Ok(Value::Bool(!truth(&v, x.span)?)),
-            UnOp::Neg => ops::negate(&v).map_err(|er| match er {
-                OpErr::Types { ta, .. } => Diag::new(format!("cannot negate {ta}"), e.span)
-                    .primary_text(ta)
-                    .hint("`-` negates numbers and lists of numbers")
-                    .into(),
-                OpErr::Other(msg, hint) => {
-                    with_hint(Diag::new(msg, e.span).primary_text(v.describe()), hint).into()
-                }
-            }),
+            UnOp::Neg => negate_value(&v, e.span),
         }
     }
 
@@ -472,13 +457,7 @@ impl Interp {
             _ => {
                 let l = self.eval(lhs, f)?;
                 let r = self.eval(rhs, f)?;
-                if let (Value::Int(a), Value::Int(b)) = (&l, &r)
-                    && let Some(v) = int_binary(op, *a, *b)
-                {
-                    return Ok(v);
-                }
-                ops::binary(op, &l, &r)
-                    .map_err(|er| op_diag(op, er, &l, &r, lhs.span, rhs.span, op_span))
+                binary_values(op, &l, &r, lhs.span, rhs.span, op_span)
             }
         }
     }
@@ -496,29 +475,8 @@ impl Interp {
             Some(x) => Some(self.eval(x, f)?),
             None => None,
         };
-        let bad = |v: &Value, sp: Span| {
-            if matches!(v, Value::Big(_)) {
-                return Diag::new("range bound does not fit in 64 bits", e.span)
-                    .label(sp, v.describe());
-            }
-            Diag::new("range bounds must be integers", e.span)
-                .label(sp, v.describe())
-                .hint("use `.step(n)` for strides, and `/` for integer division")
-        };
-        let Value::Int(a) = s else {
-            return Err(bad(&s, start.span).into());
-        };
-        let b = match &en {
-            None => None,
-            Some(Value::Int(b)) => Some(*b),
-            Some(v) => return Err(bad(v, end.unwrap().span).into()),
-        };
-        Ok(Value::Range(Rc::new(RangeVal {
-            start: a,
-            end: b,
-            inclusive,
-            step: 1,
-        })))
+        let end_span = end.map_or(e.span, |x| x.span);
+        range_value(s, en, inclusive, e.span, start.span, end_span)
     }
 
     fn eval_for(
@@ -530,12 +488,7 @@ impl Interp {
         f: &mut Frame,
     ) -> R {
         let it = self.eval(iter, f)?;
-        let Some(items) = it.iter() else {
-            return Err(Diag::new(format!("cannot iterate over {}", it.type_name()), iter.span)
-                .primary_text(it.describe())
-                .hint("`for` loops over lists, ranges, sets, dicts (as `[k, v]` pairs) and strings")
-                .into());
-        };
+        let items = iter_items(&it, iter.span)?;
         for item in items {
             let r = self
                 .bind(pat, item, f, false)
@@ -618,12 +571,23 @@ impl Interp {
             }
             _ => self.eval(x, f)?,
         };
-        if truth(&v, x.span)? {
+        self.check_report(x.span, operands, v)
+    }
+
+    /// Reports a falsy check result `v` of the expression at `span`; `operands` are the two sides
+    /// of a comparison, shown with their values.
+    pub(crate) fn check_report(
+        &mut self,
+        span: Span,
+        operands: Option<((Span, Value), (Span, Value))>,
+        v: Value,
+    ) -> R<()> {
+        if truth(&v, span)? {
             return Ok(());
         }
         self.checks.failed += 1;
         let source = |sp: Span| self.src[sp.start..sp.end].replace('\n', " ");
-        let text = source(x.span);
+        let text = source(span);
         let shown = match operands {
             Some(((ls, l), (rs, r))) => {
                 [(source(ls), l.preview()), (source(rs), r.preview())].to_vec()
@@ -635,7 +599,7 @@ impl Interp {
         let (file, color) = &self.report;
         let rendered = diag::render_check(
             file,
-            diag::line_col(&self.src, x.span.start),
+            diag::line_col(&self.src, span.start),
             &text,
             &rows,
             *color,
@@ -668,27 +632,23 @@ impl Interp {
         f: &mut Frame,
         want: bool,
     ) -> R {
-        let mut shown = Value::Nil;
         match (target, op) {
             (Target::Pattern(Pattern::Name(n, var, _)), Some(op)) => {
                 let rhs = self.eval(value, f)?;
-                let Some(cur) = self.take_var(f, n, var) else {
-                    return Err(self.unknown_name(n, e.span, f).into());
-                };
-                let new = ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
-                    op_diag(op, er, &l, &rhs, target_span(target), value.span, e.span)
-                })?;
-                if want {
-                    shown = new.clone();
-                }
-                self.assign_name(f, n, var, new);
+                self.assign_compound(
+                    f,
+                    (n, var),
+                    op,
+                    rhs,
+                    [e.span, target_span(target), value.span],
+                    want,
+                )
             }
             (Target::Pattern(p), _) => {
                 let v = self.eval(value, f)?;
-                if want {
-                    shown = v.clone();
-                }
+                let shown = if want { v.clone() } else { Value::Nil };
                 self.bind(p, v, f, true)?;
+                Ok(shown)
             }
             (
                 Target::Index {
@@ -704,52 +664,95 @@ impl Interp {
                 for i in indices {
                     idxs.push(self.eval(i, f)?);
                 }
-                let new = match op {
-                    None => rhs,
-                    Some(op) => {
-                        let mut cur = self.lookup(name, var, *name_span, f)?;
-                        for (n, i) in idxs.iter().enumerate() {
-                            let next = ops::index(&cur, i).map_err(|er| {
-                                index_diag(er, &cur, i, *name_span, indices[n].span)
-                            })?;
-                            cur = next;
-                        }
-                        // Drop the container's reference to the element so `cur` is
-                        // unique and `d[k] |= [x]` extends it in place instead of copying.
-                        if let Some(slot) = self.var_slot(f, name, var) {
-                            let _ = ops::assign_index(slot, &idxs, Value::Nil);
-                        }
-                        ops::binary_owned(op, cur, &rhs).map_err(|(l, er)| {
-                            op_diag(op, er, &l, &rhs, *name_span, value.span, e.span)
-                        })?
-                    }
+                let spans: Vec<Span> = indices.iter().map(|i| i.span).collect();
+                let at = IndexAssign {
+                    name,
+                    var,
+                    name_span: *name_span,
+                    idx_spans: &spans,
+                    op,
+                    value_span: value.span,
+                    site: e.span,
                 };
-                let Some(slot) = self.var_slot(f, name, var) else {
-                    return Err(self.unknown_name(name, *name_span, f).into());
-                };
-                if want {
-                    shown = new.clone();
-                }
-                if let Err((at, er)) = ops::assign_index(slot, &idxs, new) {
-                    // Rebuild the container that rejected the index, for the message.
-                    let mut base = slot.clone();
-                    for i in &idxs[..at] {
-                        base = ops::index(&base, i).unwrap_or(Value::Nil);
-                    }
-                    let base_span = if at == 0 {
-                        *name_span
-                    } else {
-                        indices[at - 1].span
-                    };
-                    return Err(index_diag(
-                        er,
-                        &base,
-                        &idxs[at],
-                        base_span,
-                        indices[at].span,
-                    ));
-                }
+                self.assign_index(f, &at, idxs, rhs, want)
             }
+        }
+    }
+
+    /// `name op= rhs`; `spans` are the statement, the target and the right side. Gives the stored
+    /// value when `want`, else nil.
+    pub(crate) fn assign_compound(
+        &mut self,
+        f: &mut Frame,
+        (n, var): (&Name, &Var),
+        op: BinOp,
+        rhs: Value,
+        spans: [Span; 3],
+        want: bool,
+    ) -> R {
+        let [site, target, value] = spans;
+        let Some(cur) = self.take_var(f, n, var) else {
+            return Err(self.unknown_name(n, site, f).into());
+        };
+        let new = ops::binary_owned(op, cur, &rhs)
+            .map_err(|(l, er)| op_diag(op, er, &l, &rhs, target, value, site))?;
+        let shown = if want { new.clone() } else { Value::Nil };
+        self.assign_name(f, n, var, new);
+        Ok(shown)
+    }
+
+    /// `name[i][j]... = rhs` or `op=`. Gives the stored value when `want`, else nil.
+    pub(crate) fn assign_index(
+        &mut self,
+        f: &mut Frame,
+        at: &IndexAssign,
+        idxs: Vec<Value>,
+        rhs: Value,
+        want: bool,
+    ) -> R {
+        let IndexAssign {
+            name,
+            var,
+            name_span,
+            idx_spans,
+            op,
+            value_span,
+            site,
+        } = *at;
+        let new = match op {
+            None => rhs,
+            Some(op) => {
+                let mut cur = self.lookup(name, var, name_span, f)?;
+                for (n, i) in idxs.iter().enumerate() {
+                    let next = ops::index(&cur, i)
+                        .map_err(|er| index_diag(er, &cur, i, name_span, idx_spans[n]))?;
+                    cur = next;
+                }
+                // Drop the container's reference to the element so `cur` is
+                // unique and `d[k] |= [x]` extends it in place instead of copying.
+                if let Some(slot) = self.var_slot(f, name, var) {
+                    let _ = ops::assign_index(slot, &idxs, Value::Nil);
+                }
+                ops::binary_owned(op, cur, &rhs)
+                    .map_err(|(l, er)| op_diag(op, er, &l, &rhs, name_span, value_span, site))?
+            }
+        };
+        let Some(slot) = self.var_slot(f, name, var) else {
+            return Err(self.unknown_name(name, name_span, f).into());
+        };
+        let shown = if want { new.clone() } else { Value::Nil };
+        if let Err((at, er)) = ops::assign_index(slot, &idxs, new) {
+            // Rebuild the container that rejected the index, for the message.
+            let mut base = slot.clone();
+            for i in &idxs[..at] {
+                base = ops::index(&base, i).unwrap_or(Value::Nil);
+            }
+            let base_span = if at == 0 {
+                name_span
+            } else {
+                idx_spans[at - 1]
+            };
+            return Err(index_diag(er, &base, &idxs[at], base_span, idx_spans[at]));
         }
         Ok(shown)
     }
@@ -766,13 +769,27 @@ impl Interp {
             ExprKind::Name(n, _) => Some(&**n),
             _ => None,
         };
+        let spans: Vec<Span> = args.iter().map(|a| a.span).collect();
+        self.call_site(&fv, vals, e.span, &spans, name)
+    }
+
+    /// Calls `fv` as written at `site`; `args` are the argument spans and `callee` the name the
+    /// function was called by, for diagnostics.
+    pub(crate) fn call_site(
+        &mut self,
+        fv: &Value,
+        vals: Vec<Value>,
+        site: Span,
+        args: &[Span],
+        callee: Option<&str>,
+    ) -> R {
         let info = CallInfo {
-            site: e.span,
+            site,
             args,
-            callee: name,
+            callee,
             via: None,
         };
-        self.call(&fv, vals, &info)
+        self.call(fv, vals, &info)
     }
 
     /// Calls a function value from a builtin (map, filter, ...).
@@ -965,6 +982,108 @@ impl Interp {
         }
         Ok(last)
     }
+}
+
+/// How an indexed assignment was written: the target, its operator and the spans for diagnostics.
+#[derive(Clone, Copy)]
+pub(crate) struct IndexAssign<'a> {
+    pub name: &'a Name,
+    pub var: &'a Var,
+    pub name_span: Span,
+    pub idx_spans: &'a [Span],
+    pub op: Option<BinOp>,
+    pub value_span: Span,
+    pub site: Span,
+}
+
+/// `l op r` for a non-short-circuit operator.
+#[inline]
+pub(crate) fn binary_values(
+    op: BinOp,
+    l: &Value,
+    r: &Value,
+    lspan: Span,
+    rspan: Span,
+    op_span: Span,
+) -> R {
+    if let (Value::Int(a), Value::Int(b)) = (l, r)
+        && let Some(v) = int_binary(op, *a, *b)
+    {
+        return Ok(v);
+    }
+    ops::binary(op, l, r).map_err(|er| op_diag(op, er, l, r, lspan, rspan, op_span))
+}
+
+pub(crate) fn negate_value(v: &Value, span: Span) -> R {
+    ops::negate(v).map_err(|er| match er {
+        OpErr::Types { ta, .. } => Diag::new(format!("cannot negate {ta}"), span)
+            .primary_text(ta)
+            .hint("`-` negates numbers and lists of numbers")
+            .into(),
+        OpErr::Other(msg, hint) => {
+            with_hint(Diag::new(msg, span).primary_text(v.describe()), hint).into()
+        }
+    })
+}
+
+/// A range from evaluated bounds; `site` is the whole range, `start_span`/`end_span` the bounds.
+pub(crate) fn range_value(
+    s: Value,
+    en: Option<Value>,
+    inclusive: bool,
+    site: Span,
+    start_span: Span,
+    end_span: Span,
+) -> R {
+    let bad = |v: &Value, sp: Span| {
+        if matches!(v, Value::Big(_)) {
+            return Diag::new("range bound does not fit in 64 bits", site).label(sp, v.describe());
+        }
+        Diag::new("range bounds must be integers", site)
+            .label(sp, v.describe())
+            .hint("use `.step(n)` for strides, and `/` for integer division")
+    };
+    let Value::Int(a) = s else {
+        return Err(bad(&s, start_span).into());
+    };
+    let b = match &en {
+        None => None,
+        Some(Value::Int(b)) => Some(*b),
+        Some(v) => return Err(bad(v, end_span).into()),
+    };
+    Ok(Value::Range(Rc::new(RangeVal {
+        start: a,
+        end: b,
+        inclusive,
+        step: 1,
+    })))
+}
+
+pub(crate) fn index_value(b: &Value, i: &Value, base: Span, index: Span) -> R {
+    ops::index(b, i).map_err(|er| index_diag(er, b, i, base, index))
+}
+
+/// A function value for a lambda expression, with the captured names copied from the creator.
+pub(crate) fn make_closure(def: &Rc<LambdaDef>, f: &Frame) -> Value {
+    let captured = def
+        .captures
+        .iter()
+        .filter_map(|(dest, src)| f.find(src).map(|i| (*dest, f.slots[i].clone().unwrap())))
+        .collect();
+    Value::Func(Rc::new(Func::User(Closure {
+        def: def.clone(),
+        captured,
+    })))
+}
+
+/// The items a `for` loop visits.
+pub(crate) fn iter_items(it: &Value, span: Span) -> R<crate::value::ValIter> {
+    it.iter().ok_or_else(|| {
+        Diag::new(format!("cannot iterate over {}", it.type_name()), span)
+            .primary_text(it.describe())
+            .hint("`for` loops over lists, ranges, sets, dicts (as `[k, v]` pairs) and strings")
+            .into()
+    })
 }
 
 /// `a op b` for the common integer operators; `None` (overflow, any other operator) leaves the

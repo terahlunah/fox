@@ -41,9 +41,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    fn new(info: &FrameInfo, main: bool) -> Frame {
+    /// A frame over `slots`, which it resizes to the scope's slot count.
+    fn new(info: &FrameInfo, mut slots: Vec<Option<Value>>, main: bool) -> Frame {
+        slots.resize(info.slot_names.len(), None);
         Frame {
-            slots: vec![None; info.slot_names.len()],
+            slots,
             names: info.slot_names.clone(),
             main,
         }
@@ -86,6 +88,8 @@ pub struct Interp {
     report: (String, bool),
     checks: Checks,
     depth: usize,
+    /// Emptied slot vectors of finished calls, reused so a call does not allocate its frame.
+    frame_pool: Vec<Vec<Option<Value>>>,
 }
 
 /// How many `?` checks ran and how many of them failed.
@@ -108,6 +112,7 @@ impl Interp {
             report: (String::new(), false),
             checks: Checks::default(),
             depth: 0,
+            frame_pool: Vec::new(),
         }
     }
 
@@ -115,7 +120,7 @@ impl Interp {
     pub fn run(&mut self, prog: &Program) -> Result<(), Box<Diag>> {
         self.names = prog.names.clone();
         self.globals.resize(self.names.len(), None);
-        let mut f = Frame::new(&prog.frame, true);
+        let mut f = Frame::new(&prog.frame, Vec::new(), true);
         for s in &prog.stmts {
             match self.eval(s, &mut f) {
                 Ok(_) => {}
@@ -856,13 +861,15 @@ impl Interp {
             .hint("check that the recursion reaches a base case; loops avoid the depth limit")
             .into());
         }
-        let mut fr = Frame::new(&def.frame, false);
+        let mut fr = Frame::new(&def.frame, self.frame_pool.pop().unwrap_or_default(), false);
         for (dest, v) in &c.captured {
             fr.slots[*dest as usize] = Some(v.clone());
         }
         self.depth += 1;
         let r = self.run_body(def, args, &mut fr, info.via);
         self.depth -= 1;
+        fr.slots.clear();
+        self.frame_pool.push(fr.slots);
         r.map_err(|fl| match fl {
             Flow::Err(mut d) => {
                 d.trace.push(TraceFrame {

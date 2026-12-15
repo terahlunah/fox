@@ -52,8 +52,8 @@
 <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>runs.fox</b></div>
 <pre><code id="hero-code">runs = $$.lines.scan(&quot;_ ran _ km in _ min&quot;)
 for [who, rs] in runs.group(.[0]) {
-    [km, min] = rs.sum(.drop(1))
-    @ &quot;{who}: {km} km, {(min // km).round(2)} min/km&quot;
+    [km, time] = rs.sum(.drop(1))
+    @ &quot;{who}: {km} km, {(time // km).round(2)} min/km&quot;
 }
 @ &quot;mean run: {runs.mean(.[1])} km&quot;</code></pre>
 <div class="label">input</div><pre class="out"><code>ann ran 5 km in 29 min

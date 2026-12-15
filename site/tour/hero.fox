@@ -1,7 +1,7 @@
 runs = $$.lines.scan("_ ran _ km in _ min")
 for [who, rs] in runs.group(.[0]) {
-    [km, min] = rs.sum(.drop(1))
-    @ "{who}: {km} km, {(min // km).round(2)} min/km"
+    [km, time] = rs.sum(.drop(1))
+    @ "{who}: {km} km, {(time // km).round(2)} min/km"
 }
 @ "mean run: {runs.mean(.[1])} km"
 #== input

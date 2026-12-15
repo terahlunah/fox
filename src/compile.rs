@@ -21,6 +21,8 @@ use crate::{
 };
 
 pub type Code = Box<dyn Fn(&mut Interp, &mut Frame) -> R>;
+/// A condition: its truth value, with the "not a truth value" error already built.
+type Cond = Box<dyn Fn(&mut Interp, &mut Frame) -> Result<bool, Flow>>;
 type Check = Box<dyn Fn(&mut Interp, &mut Frame) -> R<()>>;
 
 /// The compiled body of a lambda, filled on its first call.
@@ -154,14 +156,8 @@ impl Compiler {
                 op_span,
             } => self.binary(*op, lhs, rhs, *op_span),
             ExprKind::Ternary(c, a, b) => {
-                let (cs, c, a, b) = (c.span, self.expr(c), self.expr(a), self.expr(b));
-                Box::new(move |it, f| {
-                    if truth(&c(it, f)?, cs)? {
-                        a(it, f)
-                    } else {
-                        b(it, f)
-                    }
-                })
+                let (c, a, b) = (self.cond(c, c.span), self.expr(a), self.expr(b));
+                Box::new(move |it, f| if c(it, f)? { a(it, f) } else { b(it, f) })
             }
             ExprKind::Range {
                 start,
@@ -213,11 +209,11 @@ impl Compiler {
                 Box::new(move |_, f| Ok(make_closure(&def, f)))
             }
             ExprKind::If { cond, then, els } => {
-                let (cs, c) = (cond.span, self.expr(cond));
+                let c = self.cond(cond, cond.span);
                 let then = self.block(then);
                 let els = els.as_deref().map(|e| self.expr(e));
                 Box::new(move |it, f| {
-                    if truth(&c(it, f)?, cs)? {
+                    if c(it, f)? {
                         then(it, f)
                     } else if let Some(e) = &els {
                         e(it, f)
@@ -228,10 +224,10 @@ impl Compiler {
             }
             ExprKind::Block(b) => self.block(b),
             ExprKind::While { cond, body } => {
-                let (cs, c) = (cond.span, self.expr(cond));
+                let c = self.cond(cond, cond.span);
                 let body = self.block(body);
                 Box::new(move |it, f| {
-                    while truth(&c(it, f)?, cs)? {
+                    while c(it, f)? {
                         match body(it, f) {
                             Ok(_) | Err(Flow::Continue) => {}
                             Err(Flow::Break) => break,
@@ -402,6 +398,76 @@ impl Compiler {
         }
     }
 
+    /// `e` as a condition; a function value is "not a truth value" at `span` (the span of the
+    /// whole condition, as `and`/`or` hand their result on). Integer comparisons give their
+    /// `bool` without building a `Value::Bool`.
+    fn cond(&self, e: &Expr, span: Span) -> Cond {
+        match &e.kind {
+            ExprKind::Binary {
+                op: op @ (BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge | BinOp::Eq | BinOp::Ne),
+                lhs,
+                rhs,
+                op_span,
+            } => {
+                let op = *op;
+                let sp = Spans {
+                    l: lhs.span,
+                    r: rhs.span,
+                    op: *op_span,
+                };
+                let l = self.expr(lhs);
+                macro_rules! int_cmp {
+                    ($fast:expr) => {
+                        match &rhs.kind {
+                            ExprKind::Int(k) => cond_const(op, $fast, l, *k, sp, span),
+                            _ => cond_operands(op, $fast, l, self.expr(rhs), sp, span),
+                        }
+                    };
+                }
+                match op {
+                    BinOp::Lt => int_cmp!(|a: i64, b: i64| a < b),
+                    BinOp::Le => int_cmp!(|a: i64, b: i64| a <= b),
+                    BinOp::Gt => int_cmp!(|a: i64, b: i64| a > b),
+                    BinOp::Ge => int_cmp!(|a: i64, b: i64| a >= b),
+                    BinOp::Eq => int_cmp!(|a: i64, b: i64| a == b),
+                    _ => int_cmp!(|a: i64, b: i64| a != b),
+                }
+            }
+            ExprKind::Binary {
+                op: BinOp::And,
+                lhs,
+                rhs,
+                ..
+            } => {
+                let (ls, l, r) = (lhs.span, self.expr(lhs), self.cond(rhs, span));
+                Box::new(move |it, f| {
+                    let l = l(it, f)?;
+                    if truth(&l, ls)? { r(it, f) } else { Ok(false) }
+                })
+            }
+            ExprKind::Binary {
+                op: BinOp::Or,
+                lhs,
+                rhs,
+                ..
+            } => {
+                let (ls, l, r) = (lhs.span, self.expr(lhs), self.cond(rhs, span));
+                Box::new(move |it, f| {
+                    let l = l(it, f)?;
+                    if truth(&l, ls)? { Ok(true) } else { r(it, f) }
+                })
+            }
+            ExprKind::Unary(UnOp::Not, x) => {
+                let c = self.cond(x, x.span);
+                Box::new(move |it, f| Ok(!c(it, f)?))
+            }
+            _ => {
+                let c = self.expr(e);
+                Box::new(move |it, f| truth(&c(it, f)?, span))
+            }
+        }
+    }
+
     /// `x` as `@`/`@@` show it: an assignment gives the value it stored (the whole right side
     /// for a pattern), anything else its own value.
     fn shown(&self, x: &Expr) -> Code {
@@ -550,6 +616,38 @@ fn name(n: &Name, var: &Var, span: Span) -> Code {
             Box::new(move |it, f| it.lookup(&n, &var, span, f))
         }
     }
+}
+
+/// A comparison as a condition, where `fast` compares two integers.
+fn cond_operands<F>(op: BinOp, fast: F, l: Code, r: Code, sp: Spans, span: Span) -> Cond
+where
+    F: Fn(i64, i64) -> bool + 'static,
+{
+    Box::new(move |it, f| {
+        let a = l(it, f)?;
+        let b = r(it, f)?;
+        if let (Value::Int(x), Value::Int(y)) = (&a, &b) {
+            return Ok(fast(*x, *y));
+        }
+        truth(&binary_values(op, &a, &b, sp.l, sp.r, sp.op)?, span)
+    })
+}
+
+/// Like `cond_operands` for a constant integer right operand.
+fn cond_const<F>(op: BinOp, fast: F, l: Code, k: i64, sp: Spans, span: Span) -> Cond
+where
+    F: Fn(i64, i64) -> bool + 'static,
+{
+    Box::new(move |it, f| {
+        let a = l(it, f)?;
+        if let Value::Int(x) = &a {
+            return Ok(fast(*x, k));
+        }
+        truth(
+            &binary_values(op, &a, &Value::Int(k), sp.l, sp.r, sp.op)?,
+            span,
+        )
+    })
 }
 
 /// The spans of a binary expression, for its diagnostics.

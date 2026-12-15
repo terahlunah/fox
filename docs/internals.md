@@ -60,6 +60,7 @@ Specializations handle only the case that cannot fail and fall into the shared h
 - Name reads by `Var` length (none, one slot, several).
 - In a lambda, a one-slot assignment target always writes that slot.
 - One closure per integer operator (`+ - *` and comparisons) with the `i64` case inline, and a constant integer right operand skips its closure call. Overflow and every other operand type go to `ops::binary`.
+- Conditions (`if`, `while`, `?:`, `and`/`or`/`not` inside them) are `Cond` closures giving a `bool`; an integer comparison skips building a `Value::Bool`.
 
 Builtins are never resolved at compile time: a later top-level assignment may shadow one, and the check is a single `Option` test. Borrowing a container for `xs[i]` and a Bool shortcut in `truth` measured within noise and were dropped.
 

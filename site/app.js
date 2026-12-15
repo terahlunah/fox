@@ -13,7 +13,7 @@ const span = (cls, s) => `<span class="${cls}">${esc(s)}</span>`;
 // ---- Fox tokenizer (mirrors editors/vscode/syntaxes/fox.tmLanguage.json) ----
 
 const TOKEN =
-  /(#.*)|(0x[0-9a-fA-F]+|0b[01]+|\d+\.\d+|\d+)|(\$\$)|(\$\d*)|([A-Za-z_][A-Za-z0-9_]*)|(&\[|\?\?|\.\.=|\.\.|\*\*|\/\/|[-+*/|&]=|<<=|>>=|<<|>>|==|!=|<=|>=|[-+*/%|&^<>=?:])/y;
+  /(#.*)|(0x[0-9a-fA-F]+|0b[01]+|\d+\.\d+|\d+)|(\$\$)|(\$\d*)|([A-Za-z_][A-Za-z0-9_]*)|(&\[|\?\?|\.\.=|\.\.|\*\*=?|\/\/=?|[-+*/%|&^]=|<<=|>>=|<<|>>|==|!=|<=|>=|[-+*/%|&^<>=?:])/y;
 
 function highlight(src) {
   let out = "";

@@ -61,7 +61,7 @@ function maskLine(line) {
 const maskText = (text) => text.split('\n').map(maskLine).join('\n');
 
 // Longest alternatives first so `..=` is not read as `..` and `==` not as `=`.
-const TOKEN_RE = /\$\$|\$\d+|\$|@@?|&\[|\[:|\.\.=|\.\.|\?\?|\*\*|\/\/|==|!=|<<=|>>=|<<|>>|<=|>=|[-+*\/|&]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
+const TOKEN_RE = /\$\$|\$\d+|\$|@@?|&\[|\[:|\.\.=|\.\.|\?\?|\*\*=?|\/\/=?|==|!=|<<=|>>=|<<|>>|<=|>=|[-+*\/%|&^]=|[A-Za-z_]\w*|[-+*\/%|&^?.<>=]/g;
 
 /** The token covering `col` (0-based) in `line`: `{text, start, end, kind}` or null. */
 function tokenAt(line, col) {

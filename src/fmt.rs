@@ -43,6 +43,10 @@ fn continues(t: &Tok) -> bool {
             | MinusEq
             | StarEq
             | SlashEq
+            | SlashSlashEq
+            | PercentEq
+            | StarStarEq
+            | CaretEq
             | PipeEq
             | AmpEq
             | ShlEq

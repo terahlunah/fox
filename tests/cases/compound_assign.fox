@@ -15,9 +15,27 @@ if true { total += 2; total *= 3 }
 total.print
 for i in 1..3 { total += i }
 total.print
+# Every binary operator has a compound form, on names and index targets; `@` shows the new value.
+a = 17
+a %= 5
+a **= 3
+a ^= 5
+a //= 4
+b = [7, 9]
+b[1] %= 4
+d = [:10]
+d["k"] //= 4
+a.print
+b.print
+d.print
+@ a %= 3
 #== output
 # 9223372036854775807
 # 9223372036854775808
 # [15, 15, 10]
 # 9
 # 12
+# 3.25
+# [7, 1]
+# ["k": 2.5]
+# 0.25

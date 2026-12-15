@@ -115,7 +115,7 @@
     {"kind": "Operators", "token": "..", "doc": "`a..b`: lazy range from `a` up to but excluding `b`; `a..` is unbounded, and `..b` starts at 0. Empty if `b < a`; use `.rev` to count down. `xs[..k]` is the first `k` elements.", "example": "(1..4).sum  # 6"},
     {"kind": "Operators", "token": "..=", "doc": "`a..=b`: lazy range including `b`.", "example": "(1..=4).sum  # 10"},
     {"kind": "Operators", "token": "=", "doc": "`x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`) or an index target (`d[k] = e`). A name that exists in an enclosing block of the same function is rebound; otherwise it is local to the block.", "example": "[a, b] = [1, 2]; a + b  # 3"},
-    {"kind": "Operators", "token": "+= -= *= /= |= &= <<= >>=", "doc": "`x op= e` is `x = x op e`. `d[k] += 1` reads the default of a defaulted dict.", "example": "d = [:0]; d[\"a\"] += 1; d[\"a\"]  # 1"},
+    {"kind": "Operators", "token": "+= -= *= /= //= %= **= |= &= ^= <<= >>=", "doc": "`x op= e` is `x = x op e`. `d[k] += 1` reads the default of a defaulted dict.", "example": "d = [:0]; d[\"a\"] += 1; d[\"a\"]  # 1"},
     {"kind": "Operators", "token": "[]", "doc": "`xs[i]` indexes a list or str; a negative `i` counts from the end. `xs[a..b]` slices. `d[k]` reads a dict: the value, the dict's default, or an error if missing.", "example": "[10, 20, 30][-2..]  # [20, 30]"},
     {"kind": "Operators", "token": ".", "doc": "Member call: `a.f(b)` is `f(a, b)` and `a.f` is `f(a)`; `a.{...}` applies an inline lambda. A leading dot starts a lambda (`.expr`).", "example": "[3, 1, 2].sort  # [1, 2, 3]"},
     {"kind": "Operators", "token": "-x", "doc": "Negation. Binds tighter than `*` and looser than `**`, so `-2 ** 2` is `-4`.", "example": "x = 3; -x  # -3"},

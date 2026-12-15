@@ -225,7 +225,7 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         O,
-        "+= -= *= /= |= &= <<= >>=",
+        "+= -= *= /= //= %= **= |= &= ^= <<= >>=",
         "`x op= e` is `x = x op e`. `d[k] += 1` reads the default of a defaulted dict.",
         "d = [:0]; d[\"a\"] += 1; d[\"a\"]  # 1",
     ),

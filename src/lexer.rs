@@ -63,6 +63,10 @@ pub enum Tok {
     MinusEq,
     StarEq,
     SlashEq,
+    SlashSlashEq,
+    PercentEq,
+    StarStarEq,
+    CaretEq,
     PipeEq,
     AmpEq,
     ShlEq,
@@ -136,6 +140,10 @@ impl Tok {
             Tok::MinusEq => sym("-="),
             Tok::StarEq => sym("*="),
             Tok::SlashEq => sym("/="),
+            Tok::SlashSlashEq => sym("//="),
+            Tok::PercentEq => sym("%="),
+            Tok::StarStarEq => sym("**="),
+            Tok::CaretEq => sym("^="),
             Tok::PipeEq => sym("|="),
             Tok::AmpEq => sym("&="),
             Tok::ShlEq => sym("<<="),
@@ -445,7 +453,11 @@ impl Lexer<'_> {
                 }
                 '*' => {
                     if self.eat('*') {
-                        Tok::StarStar
+                        if self.eat('=') {
+                            Tok::StarStarEq
+                        } else {
+                            Tok::StarStar
+                        }
                     } else if self.eat('=') {
                         Tok::StarEq
                     } else {
@@ -454,14 +466,24 @@ impl Lexer<'_> {
                 }
                 '/' => {
                     if self.eat('/') {
-                        Tok::SlashSlash
+                        if self.eat('=') {
+                            Tok::SlashSlashEq
+                        } else {
+                            Tok::SlashSlash
+                        }
                     } else if self.eat('=') {
                         Tok::SlashEq
                     } else {
                         Tok::Slash
                     }
                 }
-                '%' => Tok::Percent,
+                '%' => {
+                    if self.eat('=') {
+                        Tok::PercentEq
+                    } else {
+                        Tok::Percent
+                    }
+                }
                 '|' => {
                     if self.eat('=') {
                         Tok::PipeEq
@@ -476,7 +498,13 @@ impl Lexer<'_> {
                         Tok::Amp
                     }
                 }
-                '^' => Tok::Caret,
+                '^' => {
+                    if self.eat('=') {
+                        Tok::CaretEq
+                    } else {
+                        Tok::Caret
+                    }
+                }
                 c => {
                     self.err(
                         format!("unexpected character `{c}`"),
@@ -665,7 +693,7 @@ mod tests {
     #[test]
     fn operators_are_greedy() {
         assert_eq!(
-            kinds("** // ?? ..= != <= >= |= << >> <<= >>="),
+            kinds("** // ?? ..= != <= >= |= << >> <<= >>= //= %= **= ^="),
             [
                 Tok::StarStar,
                 Tok::SlashSlash,
@@ -679,6 +707,10 @@ mod tests {
                 Tok::Shr,
                 Tok::ShlEq,
                 Tok::ShrEq,
+                Tok::SlashSlashEq,
+                Tok::PercentEq,
+                Tok::StarStarEq,
+                Tok::CaretEq,
                 Tok::Eof
             ]
         );

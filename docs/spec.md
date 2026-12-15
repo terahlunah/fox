@@ -139,7 +139,7 @@ From lowest to highest precedence:
   ```
 
   A line starting with `?` does not continue the previous statement. *Why: validating a helper while solving (`? f(3) == 7`) needs both sides shown, which an assert builtin, receiving only values, could not do from the syntax tree.*
-- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= |= &= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict.
+- **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= //= %= **= |= &= ^= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict.
 - **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`. `else` may start the line after the closing `}`.
 - **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields `[k, v]` pairs (`for [k, v] in d`).
 - **`break`**, **`continue`**.

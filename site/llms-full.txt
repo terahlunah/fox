@@ -336,8 +336,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[[1, 2], [3, 4]].transpose  # [[1, 3], [2, 4]]`
 - `windows(xs: iter, n: num) → list[list | str]`: Every run of `n` consecutive elements, sliding by one; empty if `n` exceeds the length. Strings give strings. `n` must be at least 1.
   Example: `[1, 2, 3].windows(2)  # [[1, 2], [2, 3]]`
-- `chunks(xs: iter, n: num) → list[list | str]`: Consecutive pieces of `n` elements; the last may be shorter. Strings give strings. `n` must be at least 1.
-  Example: `[1, 2, 3].chunks(2)  # [[1, 2], [3]]`
+- `chunks(xs: iter, n: num, pad?: any) → list[list | str]`: Consecutive pieces of `n` elements; the last may be shorter, unless `pad` is given: it is then filled up to `n` with copies of `pad` (`nil` included). Strings give strings. `n` must be at least 1.
+  Example: `[1, 2, 3].chunks(2, 0)  # [[1, 2], [3, 0]]`
 - `idx(xs: list | str | dict, x: any) → num | nil`: The first match, or `nil`. A list: index of the element. A str: character index of the substring `x`. A dict: the first key whose value is `x`.
   Example: `"hello".idx("ll")  # 2`
 - `del(c: list | dict | set, k: any) → list | dict | set`: Removes by address, the thing you would index with, and returns the result. A list: the element at index `k` (negative counts from the end; out of range is an error). A dict: the key `k`, keeping the default. A set: the element `k`. A missing dict key or set element leaves it unchanged.

@@ -57,9 +57,11 @@ f = sum
 "abcd".windows(3).print
 (1..=4).windows(2).map(.sum).print
 [1, 2, 3].windows(1).print
-# chunks: consecutive pieces, the last one may be shorter.
+# chunks: consecutive pieces, the last one may be shorter, or padded (nil too) when `pad` is given.
 [1, 2, 3, 4, 5].chunks(2).print
+[[1, 2, 3, 4, 5].chunks(2, 0), [1, 2].chunks(2, 0), [1].chunks(3, nil), [].chunks(2, 0)].print
 "abcdefg".chunks(3).print
+"abcdefg".chunks(3, ".").print
 [1, 2].chunks(5).print
 [].chunks(2).print
 (1..=6).chunks(3).print
@@ -138,7 +140,9 @@ d = ["a": 1, "b": 2]
 # [3, 5, 7]
 # [[1], [2], [3]]
 # [[1, 2], [3, 4], [5]]
+# [[[1, 2], [3, 4], [5, 0]], [[1, 2]], [[1, nil, nil]], []]
 # ["abc", "def", "g"]
+# ["abc", "def", "g.."]
 # [[1, 2]]
 # []
 # [[1, 2, 3], [4, 5, 6]]

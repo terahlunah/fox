@@ -295,12 +295,12 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "chunks",
-        params: "xs, n",
-        arity: 2,
+        params: "xs, n, pad?",
+        arity: 3,
         lift: false,
-        sig: r#"chunks(xs: iter, n: num) → list[list | str]"#,
-        doc: r#"Consecutive pieces of `n` elements; the last may be shorter. Strings give strings. `n` must be at least 1."#,
-        example: r#"[1, 2, 3].chunks(2)  # [[1, 2], [3]]"#,
+        sig: r#"chunks(xs: iter, n: num, pad?: any) → list[list | str]"#,
+        doc: r#"Consecutive pieces of `n` elements; the last may be shorter, unless `pad` is given: it is then filled up to `n` with copies of `pad` (`nil` included). Strings give strings. `n` must be at least 1."#,
+        example: r#"[1, 2, 3].chunks(2, 0)  # [[1, 2], [3, 0]]"#,
         f: chunks,
     },
     Builtin {
@@ -832,7 +832,11 @@ fn windows(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 fn chunks(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let n = size_arg(c, &a)?;
-    let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    let mut xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    if c.argc == 3 && xs.len() % n != 0 {
+        let len = xs.len().next_multiple_of(n);
+        xs.resize(len, a[2].clone());
+    }
     Ok(Value::list(xs.chunks(n).map(|w| piece(&a[0], w)).collect()))
 }
 

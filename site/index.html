@@ -296,7 +296,9 @@ diagonal</code></pre>
 g = $$.grid
 @ g.dims
 rocks = g.filter({_, c: c == &quot;#&quot;}).keys
+@ &quot;---&quot;
 @ rocks.map(.*[-1, 1]).plot
+@ &quot;---&quot;
 @ [3, 2].cells.map({[$, &quot;o&quot;]}).dict.plot</code></pre>
 <div class="label">input</div><pre class="out"><code>##..
 #...
@@ -306,10 +308,12 @@ rocks = g.filter({_, c: c == &quot;#&quot;}).keys
 [6, 8]
 [[4, 4]]
 [4, 4]
+---
 ..##
 ...#
 .#..
 ##..
+---
 ooo
 ooo</code></pre>
 </div>

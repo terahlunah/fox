@@ -150,7 +150,8 @@ function highlightError(text) {
     .join("\n");
 }
 
-// Tabs are plain links to the panels, so without JavaScript the tour is one long page.
+// Tabs are plain links to the panels, so without JavaScript the tour (or the recipes page) is one
+// long page.
 function setupTour() {
   const tour = document.querySelector(".tour");
   if (!tour) return;
@@ -173,6 +174,7 @@ function setupTour() {
     history.replaceState(null, "", a.hash);
   });
   if (show(location.hash.slice(1))) tour.scrollIntoView();
+  else if (!tour.querySelector(".panel.active")) show(tour.querySelector(".panel")?.id);
 }
 
 // ---- hero ----

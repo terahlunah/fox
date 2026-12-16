@@ -44,8 +44,9 @@
     <div class="wrap">
       <h1 class="page-h">Recipes</h1>
       <p class="lede">Small patterns that come back regularly, each a runnable script with a made-up input and its output. Copy and adapt.</p>
-      <nav class="toc" aria-label="Recipes">
-        <a href="#parse">Parse lines with scan</a>
+      <div class="tour">
+      <nav class="tabs" aria-label="Recipes">
+        <a href="#parse" aria-current="true">Parse lines with scan</a>
         <a href="#dispatch">Dispatch lines with scan</a>
         <a href="#grid_bfs">Shortest distance on a grid</a>
         <a href="#path">Path from distances</a>
@@ -60,8 +61,9 @@
         <a href="#dfs">Recursive DFS with a shared set</a>
         <a href="#first_n">First n that works</a>
       </nav>
+      <div class="panels">
       <!-- recipe:parse -->
-<article class="recipe" id="parse">
+<article class="panel" id="parse">
 <h3>Parse lines with scan</h3>
 <p><code>scan</code> matches a line against a pattern where each <code>_</code> captures a number or a string, each <code>#</code> only an integer, and gives <code>nil</code> on a mismatch. <code>nums</code> is enough when only the integers matter.</p>
 <div class="codebox"><div class="bar"><b>parse.fox</b></div>
@@ -78,7 +80,7 @@ move 10 from 2 to 1</code></pre>
 </article>
 <!-- /recipe -->
       <!-- recipe:dispatch -->
-<article class="recipe" id="dispatch">
+<article class="panel" id="dispatch">
 <h3>Dispatch lines with scan</h3>
 <p>Given a dict of patterns to functions, <code>scan</code> tries the patterns in order and calls the first that matches with its captures. Here each line becomes a function, and <code>fold</code> runs them in turn. A line that matches no pattern gives <code>nil</code>.</p>
 <div class="codebox"><div class="bar"><b>dispatch.fox</b></div>
@@ -98,7 +100,7 @@ sub 3</code></pre>
 </article>
 <!-- /recipe -->
       <!-- recipe:grid_bfs -->
-<article class="recipe" id="grid_bfs">
+<article class="panel" id="grid_bfs">
 <h3>Shortest distance on a grid</h3>
 <p><code>grid</code> maps each <code>[x, y]</code> to its character. Neighbors are the <code>ortho</code> points that exist and are not walls; <code>bfs</code> gives the distance of every reachable cell.</p>
 <div class="codebox"><div class="bar"><b>grid_bfs.fox</b></div>
@@ -118,7 +120,7 @@ dist = bfs(start, next)
 </article>
 <!-- /recipe -->
       <!-- recipe:path -->
-<article class="recipe" id="path">
+<article class="panel" id="path">
 <h3>Path from distances</h3>
 <p><code>bfs</code> keeps no parents. Walk back from the goal, each time stepping to a neighbor whose distance is one less.</p>
 <div class="codebox"><div class="bar"><b>path.fox</b></div>
@@ -143,7 +145,7 @@ while path[-1] != start {
 </article>
 <!-- /recipe -->
       <!-- recipe:regions -->
-<article class="recipe" id="regions">
+<article class="panel" id="regions">
 <h3>Connected regions</h3>
 <p>Run <code>bfs</code> from a cell that no earlier region has reached. The reached cells form one region; keep going until every cell is seen.</p>
 <div class="codebox"><div class="bar"><b>regions.fox</b></div>
@@ -170,7 +172,7 @@ for c in pts {
 </article>
 <!-- /recipe -->
       <!-- recipe:dijkstra -->
-<article class="recipe" id="dijkstra">
+<article class="panel" id="dijkstra">
 <h3>Weighted shortest path</h3>
 <p>Build an adjacency dict with a defaulted dict <code>[:[]]</code>, then <code>dijkstra</code> from a start node. <code>next</code> returns <code>[node, cost]</code> pairs.</p>
 <div class="codebox"><div class="bar"><b>dijkstra.fox</b></div>
@@ -193,7 +195,7 @@ c-d: 8</code></pre>
 </article>
 <!-- /recipe -->
       <!-- recipe:rotate -->
-<article class="recipe" id="rotate">
+<article class="panel" id="rotate">
 <h3>Rotate and flip a grid</h3>
 <p><code>transpose</code> swaps rows and columns; add a <code>rev</code> of every row for a clockwise turn, or of the row order for a counter-clockwise one. Rows are strings here, and <code>rev</code> works on strings.</p>
 <div class="codebox"><div class="bar"><b>rotate.fox</b></div>
@@ -212,7 +214,7 @@ def</code></pre>
 </article>
 <!-- /recipe -->
       <!-- recipe:memo -->
-<article class="recipe" id="memo">
+<article class="panel" id="memo">
 <h3>Counting ways with memo</h3>
 <p><code>memo</code> caches a function by its arguments, and recursion through the global name hits the cache. Here: the ways to pay an amount with the given coins.</p>
 <div class="codebox"><div class="bar"><b>memo.fox</b></div>
@@ -229,7 +231,7 @@ ways = memo({n, i:
 </article>
 <!-- /recipe -->
       <!-- recipe:intervals -->
-<article class="recipe" id="intervals">
+<article class="panel" id="intervals">
 <h3>Merge intervals</h3>
 <p>Sort by start, then fold: an interval that starts inside the last merged one extends it, any other one is appended.</p>
 <div class="codebox"><div class="bar"><b>intervals.fox</b></div>
@@ -255,7 +257,7 @@ merged = iv.fold([], {m, [a, b]:
 </article>
 <!-- /recipe -->
       <!-- recipe:prefix -->
-<article class="recipe" id="prefix">
+<article class="panel" id="prefix">
 <h3>Prefix sums and walks</h3>
 <p><code>acc</code> is <code>fold</code> that keeps every step. With <code>.+</code> it gives prefix sums, where a range sum is <code>p[b] - p[a]</code>; with a start point it gives every position of a walk.</p>
 <div class="codebox"><div class="bar"><b>prefix.fox</b></div>
@@ -278,7 +280,7 @@ R U U L D D</code></pre>
 </article>
 <!-- /recipe -->
       <!-- recipe:guard -->
-<article class="recipe" id="guard">
+<article class="panel" id="guard">
 <h3>Guard clauses with ret</h3>
 <p><code>ret</code> leaves the lambda early, also from inside a loop, so the main path needs no nesting.</p>
 <div class="codebox"><div class="bar"><b>guard.fox</b></div>
@@ -308,7 +310,7 @@ oops
 </article>
 <!-- /recipe -->
       <!-- recipe:counters -->
-<article class="recipe" id="counters">
+<article class="panel" id="counters">
 <h3>Counters</h3>
 <p>An inline lambda shares the variables around it, so a counter works inside <code>map</code> or <code>fold</code>, at the top level or in a function. Often <code>count</code>, <code>freq</code> or <code>fold</code> is shorter.</p>
 <div class="codebox"><div class="bar"><b>counters.fox</b></div>
@@ -338,7 +340,7 @@ for x in xs {
 </article>
 <!-- /recipe -->
       <!-- recipe:dfs -->
-<article class="recipe" id="dfs">
+<article class="panel" id="dfs">
 <h3>Recursive DFS with a shared set</h3>
 <p>A function that assigns a top-level variable updates it, so every recursive call shares one <code>seen</code> set. Keep <code>seen</code> top-level: a recursive function is named, and a named function only gets copies of the locals around it. Here: the size of each connected group in an undirected graph.</p>
 <div class="codebox"><div class="bar"><b>dfs.fox</b></div>
@@ -368,7 +370,7 @@ sizes = adj.keys.map(visit).filter(.&gt; 0)
 </article>
 <!-- /recipe -->
       <!-- recipe:first_n -->
-<article class="recipe" id="first_n">
+<article class="panel" id="first_n">
 <h3>First n that works</h3>
 <p>When the answer is the smallest value that passes a test, write the test as a function and search an unbounded range: <code>find</code> stops at the first hit. For a repeating pattern, the test compares each position with the one <code>n</code> earlier (or folds position <code>i</code> into slot <code>i % n</code>).</p>
 <div class="codebox"><div class="bar"><b>first_n.fox</b></div>
@@ -382,6 +384,8 @@ repeats = {n: (n..s.len).all({s[$] == s[$ - n]})}
 </div>
 </article>
 <!-- /recipe -->
+      </div>
+      </div>
     </div>
   </section>
 </main>

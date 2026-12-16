@@ -489,7 +489,7 @@ fn recipe_html(name: &str, case: &Case) -> String {
         error: case.error.clone(),
     };
     format!(
-        "<article class=\"recipe\" id=\"{name}\">\n<h3>{}</h3>\n<p>{desc}</p>\n{}\n</article>",
+        "<article class=\"panel\" id=\"{name}\">\n<h3>{}</h3>\n<p>{desc}</p>\n{}\n</article>",
         html_esc(title),
         tour_html(name, &snippet)
     )
@@ -548,6 +548,11 @@ fn site_pages_are_current() {
             assert!(
                 page.contains(&format!("<!-- {}:{name} -->", e.kind)),
                 "site/{}/{file} is not shown on site/{page_name}",
+                e.dir
+            );
+            assert!(
+                e.kind != "recipe" || page.contains(&format!("href=\"#{name}\"")),
+                "site/{}/{file} has no tab on site/{page_name}",
                 e.dir
             );
         }

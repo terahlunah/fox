@@ -305,8 +305,4 @@ html:not(.js) .play-grid { display: none; }
   .js .reveal, .js .hero-out { opacity: 1; transform: none; }
 }
 
-.lede + .toc { margin-top: 1.2rem; }
-.recipe { padding: 2rem 0 0.5rem; scroll-margin-top: 4.5rem; }
-.recipe h3 { font-size: 1.35rem; margin-bottom: 0.7rem; }
-.recipe > p { color: var(--muted); max-width: 72ch; margin: 0 0 0.8rem; }
-.recipe > p code { color: var(--text); }
+.lede + .tour { margin-top: 1.6rem; }

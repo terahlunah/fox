@@ -426,7 +426,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3].perms.len  # 6`
 - `combs(xs: iter, k: num) → list[list]`: All `k`-element subsets in input order.
   Example: `[1, 2, 3].combs(2)  # [[1, 2], [1, 3], [2, 3]]`
-- `cross(xs: iter, ys: iter) → list[[any, any]]`: Cartesian product as pairs, `xs` varying slowest.
+- `cross(xs: iter, ys: iter | num) → list[list]`: Cartesian product as pairs, `xs` varying slowest. With a num `n` instead of `ys`, every list of `n` elements of `xs` (the product of `n` copies of `xs`), at most 10,000,000 of them.
   Example: `[1, 2].cross([3, 4])  # [[1, 3], [1, 4], [2, 3], [2, 4]]`
 
 ### Grids

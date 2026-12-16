@@ -1,0 +1,7 @@
+[1, 2, 3].cross(15).len.print
+#== error
+# error: `cross`: 3 elements to the power 15 give too many lists (the limit is 10000000)
+#  --> err_cross_big.fox:1:1
+#   |
+# 1 | [1, 2, 3].cross(15).len.print
+#   | ^^^^^^^^^^^^^^^^^^^

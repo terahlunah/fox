@@ -9,6 +9,9 @@ use crate::{
 /// `perms` builds every permutation eagerly; past this size the result cannot fit in memory.
 const MAX_PERM_LEN: usize = 11;
 
+/// The most lists `cross(xs, n)` builds, eagerly like `perms`.
+const MAX_POWER: usize = 10_000_000;
+
 pub const BUILTINS: &[Builtin] = &[
     Builtin {
         name: "perms",
@@ -35,8 +38,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "xs, ys",
         arity: 2,
         lift: false,
-        sig: r#"cross(xs: iter, ys: iter) → list[[any, any]]"#,
-        doc: r#"Cartesian product as pairs, `xs` varying slowest."#,
+        sig: r#"cross(xs: iter, ys: iter | num) → list[list]"#,
+        doc: r#"Cartesian product as pairs, `xs` varying slowest. With a num `n` instead of `ys`, every list of `n` elements of `xs` (the product of `n` copies of `xs`), at most 10,000,000 of them."#,
         example: r#"[1, 2].cross([3, 4])  # [[1, 3], [1, 4], [2, 3], [2, 4]]"#,
         f: cross,
     },
@@ -98,11 +101,40 @@ fn combs(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 fn cross(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
+    if matches!(a[1], Value::Int(_) | Value::Big(_) | Value::Float(_)) {
+        return power(c, &a, &xs);
+    }
     let ys: Vec<Value> = finite_arg(c, &a, 1)?.collect();
     let mut out = Vec::with_capacity(xs.len() * ys.len());
     for x in &xs {
         for y in &ys {
             out.push(Value::list(vec![x.clone(), y.clone()]));
+        }
+    }
+    Ok(Value::list(out))
+}
+
+/// `cross(xs, n)`: the lists of `n` elements of `xs`, counting like an odometer.
+fn power(c: &Ctx, a: &[Value], xs: &[Value]) -> R {
+    let n = int_arg(c, a, 1)?;
+    let n = u32::try_from(n).map_err(|_| c.arg_err(1, "a non-negative size", &a[1]))?;
+    let count = xs.len().checked_pow(n).filter(|&k| k <= MAX_POWER);
+    let Some(count) = count else {
+        return Err(c.err(format!(
+            "{} elements to the power {n} give too many lists (the limit is {MAX_POWER})",
+            xs.len()
+        )));
+    };
+    let mut out = Vec::with_capacity(count);
+    let mut idx = vec![0; n as usize];
+    for _ in 0..count {
+        out.push(Value::list(idx.iter().map(|&i| xs[i].clone()).collect()));
+        for d in idx.iter_mut().rev() {
+            *d += 1;
+            if *d < xs.len() {
+                break;
+            }
+            *d = 0;
         }
     }
     Ok(Value::list(out))

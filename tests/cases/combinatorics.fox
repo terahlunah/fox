@@ -22,6 +22,12 @@
 [1, 2].cross([]).print
 [].cross([1]).print
 (0..2).cross(0..3).len.print
+# cross(n): every list of n elements, the last varying fastest.
+"+*".cross(2).print
+[1, 2, 3].cross(3).len.print
+[[0, 0], [1, 1]].cross(2)[1].print
+[1, 2].cross(0).print
+[].cross(2).print
 # Pairs from combs and cross destructure like any list.
 [1, 2, 3].combs(2).map({[a, b]: a * b}).print
 #== output
@@ -45,4 +51,9 @@
 # []
 # []
 # 6
+# [["+", "+"], ["+", "*"], ["*", "+"], ["*", "*"]]
+# 27
+# [[0, 0], [1, 1]]
+# [[]]
+# []
 # [2, 3, 6]

@@ -1,0 +1,13 @@
+ops = ["inc", "dbl"].map({w:
+    match w {
+        "inc": {$ + 1}
+        _: ({$ * 2})
+    }
+})
+#== error
+# error: `$` in a lambda with named parameters
+#  --> err_match_arm_lambda.fox:3:17
+#   |
+# 3 |         "inc": {$ + 1}
+#   |                 ^
+#   = hint: a match arm's `{...}` is a block, not a lambda: write `({...})` to give a lambda

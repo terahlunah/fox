@@ -35,6 +35,7 @@ pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
         nl_depth: 0,
         loop_depth: 0,
         frames: Vec::new(),
+        arm_blocks: Vec::new(),
         names: Interner::default(),
         errors: Vec::new(),
     };
@@ -77,6 +78,9 @@ struct Parser<'a> {
     nl_depth: u32,
     loop_depth: u32,
     frames: Vec<LFrame>,
+    /// `frames.len()` at each enclosing `match` arm block, to tell a `$` written in an arm's
+    /// `{...}` (a block, mistaken for a lambda) from one in a lambda inside it.
+    arm_blocks: Vec<usize>,
     names: Interner,
     errors: Vec<Diag>,
 }
@@ -900,11 +904,14 @@ impl Parser<'_> {
             }
             Tok::Param(n) => {
                 self.next();
+                let arm_hint = (self.arm_blocks.last() == Some(&self.frames.len()))
+                    .then_some("a match arm's `{...}` is a block, not a lambda: write `({...})` to give a lambda");
                 match self.frames.last_mut() {
-                    None => Err(Diag::new("`$` outside of a lambda", sp)
-                        .hint("`$` is the implicit parameter of `{...}` and leading-dot lambdas; `$$` is the input")),
+                    None => Err(Diag::new("`$` outside of a lambda", sp).hint(arm_hint.unwrap_or(
+                        "`$` is the implicit parameter of `{...}` and leading-dot lambdas; `$$` is the input",
+                    ))),
                     Some(f) if f.explicit => Err(Diag::new("`$` in a lambda with named parameters", sp)
-                        .hint("use the parameter names, or drop the header to use `$`")),
+                        .hint(arm_hint.unwrap_or("use the parameter names, or drop the header to use `$`"))),
                     Some(f) => {
                         f.max_param = f.max_param.max(n);
                         let n = self.intern(&format!("${n}"));
@@ -1424,7 +1431,10 @@ impl Parser<'_> {
             self.expect(&Tok::Colon, "':' after the arm pattern")?;
             // `{` opens the arm's block: an arm never evaluates to a lambda literal.
             let body = if *self.peek() == Tok::LBrace {
-                self.block_after("arm pattern")?
+                self.arm_blocks.push(self.frames.len());
+                let body = self.block_after("arm pattern");
+                self.arm_blocks.pop();
+                body?
             } else {
                 let stmt = self.statement()?;
                 Block {

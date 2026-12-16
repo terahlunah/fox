@@ -16,6 +16,9 @@
 [[5, 6, 7].find(.>5), [5, 6, 7].find(.>9)].print
 # flat splices list elements one level and keeps everything else.
 [[[1, 2], [3], []].flat, [1, [2, 3]].flat, [[[1, 2], [3, 4]], [[5, 6]]].flat, ["ab", &[1], 1..3, [:]].flat].print
+# flat(n) splices n levels; 0 keeps the elements as they are.
+(0..4).map({[1, [2, [3, [4]]]].flat($)}).print
+[[1, [2, [3]]]].flat(9).print
 # dict: pairs to a dict; the last duplicate key wins, a dict passes through with its default.
 [["x", "y"].zip([1, 2]).dict, [[1, "a"], [1, "b"]].dict, [].dict, [:0].dict["k"]].print
 # Sorting: lists give lists, dicts stay dicts ordered by key, sets stay sets.
@@ -107,6 +110,8 @@ d = ["a": 1, "b": 2]
 # [2, true, false, true, false]
 # [6, nil]
 # [[1, 2, 3], [1, 2, 3], [[1, 2], [3, 4], [5, 6]], ["ab", &[1], 1..3, [:]]]
+# [[1, [2, [3, [4]]]], [1, 2, [3, [4]]], [1, 2, 3, [4]], [1, 2, 3, 4]]
+# [1, 2, 3]
 # [["x": 1, "y": 2], [1: "b"], [:], 0]
 # [1, 2, 3]
 # ["a": 2, "b": 1]

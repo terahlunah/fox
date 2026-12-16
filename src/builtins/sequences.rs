@@ -225,11 +225,11 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "flat",
-        params: "xs",
-        arity: 1,
+        params: "xs, n?",
+        arity: 2,
         lift: false,
-        sig: r#"flat(xs: iter) → list"#,
-        doc: r#"Splices the list elements one level deep; every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced."#,
+        sig: r#"flat(xs: iter, n?: num) → list"#,
+        doc: r#"Splices the list elements `n` levels deep (default 1); every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced. A negative `n` is an error."#,
         example: r#"[[1, 2], 3, [], [4]].flat  # [1, 2, 3, 4]"#,
         f: flat,
     },
@@ -373,14 +373,25 @@ fn reject(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 }
 
 fn flat(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = match a.get(1) {
+        None | Some(Value::Nil) => 1,
+        Some(_) => {
+            let n = int_arg(c, &a, 1)?;
+            usize::try_from(n).map_err(|_| c.arg_err(1, "a non-negative depth", &a[1]))?
+        }
+    };
     let mut out = Vec::new();
     for x in finite_arg(c, &a, 0)? {
-        match x.as_list() {
-            Some(l) => out.extend(l.iter().cloned()),
-            None => out.push(x),
-        }
+        splice(x, n, &mut out);
     }
     Ok(Value::list(out))
+}
+
+fn splice(x: Value, depth: usize, out: &mut Vec<Value>) {
+    match x.as_list() {
+        Some(l) if depth > 0 => l.iter().for_each(|y| splice(y.clone(), depth - 1, out)),
+        _ => out.push(x),
+    }
 }
 
 fn reduce(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {

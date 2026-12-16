@@ -322,7 +322,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3, 4].drop(2)  # [3, 4]`
 - `rep(v: any, n: num) → list`: A list of `n` copies of `v`; a negative `n` is an error. To repeat a str into a str, use `s * n`.
   Example: `0.rep(3)  # [0, 0, 0]`
-- `flat(xs: iter) → list`: Splices the list elements one level deep; every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced.
+- `flat(xs: iter, n?: num) → list`: Splices the list elements `n` levels deep (default 1); every other element (str, set, range, dict) is kept as is. A dict's `[k, v]` pairs are lists, so they are spliced. A negative `n` is an error.
   Example: `[[1, 2], 3, [], [4]].flat  # [1, 2, 3, 4]`
 - `len(xs: iter) → num`: The number of elements, or characters of a str; an unbounded range is an error.
   Example: `"héllo".len  # 5`

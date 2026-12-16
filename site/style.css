@@ -297,7 +297,7 @@ html:not(.js) .play-grid { display: none; }
   .search kbd { display: none; }
 }
 @media (max-width: 560px) {
-  .top nav a:not([href="#reference"]) { display: none; }
+  .top nav { gap: 0.75rem; font-size: 0.8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

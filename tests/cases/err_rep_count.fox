@@ -1,0 +1,7 @@
+0.rep(-1).print
+#== error
+# error: `rep` expects a non-negative count, found num
+#  --> err_rep_count.fox:1:7
+#   |
+# 1 | 0.rep(-1).print
+#   |       ^^ num -1

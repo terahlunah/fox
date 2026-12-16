@@ -1,4 +1,4 @@
-//! `map filter reduce fold acc sum mean prod min max count any all find sort rev rot take drop flat
+//! `map filter reduce fold acc sum mean prod min max count any all find sort rev rot take drop rep flat
 //! len enum zip step transpose windows chunks idx del ins`
 
 use std::{cmp::Ordering, rc::Rc};
@@ -212,6 +212,16 @@ pub const BUILTINS: &[Builtin] = &[
         doc: r#"All but the first `n` elements (a str gives a str, a set a set, a range stays a range, a dict a dict). A negative `n` drops the last `-n` elements instead, like `xs[..-n]`; it needs a finite sequence."#,
         example: r#"[1, 2, 3, 4].drop(2)  # [3, 4]"#,
         f: drop,
+    },
+    Builtin {
+        name: "rep",
+        params: "v, n",
+        arity: 2,
+        lift: false,
+        sig: r#"rep(v: any, n: num) → list"#,
+        doc: r#"A list of `n` copies of `v`; a negative `n` is an error. To repeat a str into a str, use `s * n`."#,
+        example: r#"0.rep(3)  # [0, 0, 0]"#,
+        f: rep,
     },
     Builtin {
         name: "flat",
@@ -668,6 +678,14 @@ fn take(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
     let keep = xs.len().saturating_sub(n.unsigned_abs() as usize);
     Ok(rebuilt(&a[0], xs[keep..].to_vec()))
+}
+
+fn rep(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let n = int_arg(c, &a, 1)?;
+    if n < 0 {
+        return Err(c.arg_err(1, "a non-negative count", &a[1]));
+    }
+    Ok(Value::list(vec![a[0].clone(); n as usize]))
 }
 
 fn drop(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {

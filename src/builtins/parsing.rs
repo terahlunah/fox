@@ -5,7 +5,7 @@ use num_bigint::BigInt;
 use super::{Builtin, Ctx, str_arg};
 use crate::{
     diag::Diag,
-    eval::{Interp, R},
+    eval::{Flow, Interp, R},
     value::{Dict, VMap, Value},
 };
 
@@ -75,8 +75,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "s, pattern",
         arity: 2,
         lift: true,
-        sig: r#"scan(s: str, pattern: str) → list | nil"#,
-        doc: r#"Matches all of `s` against `pattern`, where each `_` or `#` is a hole and the text between holes must match exactly. `_` captures anything, as a num if it is an integer literal (`-5`, `007`) and a str otherwise; `#` captures only an integer literal, as a num. Returns the captures as a list, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. `__` and `##` stand for a literal `_` and `#`. Two adjacent holes are an error."#,
+        sig: r#"scan(s: str, pattern: str | dict[str, fn]) → any"#,
+        doc: r#"Matches all of `s` against `pattern`, where each `_` or `#` is a hole and the text between holes must match exactly. `_` captures anything, as a num if it is an integer literal (`-5`, `007`) and a str otherwise; `#` captures only an integer literal, as a num. Returns the captures as a list, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. `__` and `##` stand for a literal `_` and `#`. Two adjacent holes are an error. With a dict of patterns to functions, the patterns are tried in order and the first that matches calls its function with the captures as arguments: the result is its value, or `nil` if no pattern matches."#,
         example: r#""move 3 from 1 to 2".scan("move # from _ to _")  # [3, 1, 2]"#,
         f: scan,
     },
@@ -203,10 +203,28 @@ fn split(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     Ok(Value::list(parts))
 }
 
-/// Matches the whole of `s` against `pattern`; see the builtin's doc.
-fn scan(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+/// Matches the whole of `s` against `pattern`, or against each pattern of a dict in order and
+/// calls the first match's handler; see the builtin's doc.
+fn scan(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let s = str_arg(c, &a, 0)?;
-    let (lits, holes) = scan_pattern(str_arg(c, &a, 1)?);
+    let Value::Dict(table) = &a[1] else {
+        let caps = scan_one(c, s, str_arg(c, &a, 1)?)?;
+        return Ok(caps.map_or(Value::Nil, Value::list));
+    };
+    for (pattern, handler) in &table.map {
+        let (Value::Str(pattern), Value::Func(_)) = (pattern, handler) else {
+            return Err(c.arg_err(1, "a pattern or a dict of patterns to functions", &a[1]));
+        };
+        if let Some(caps) = scan_one(c, s, pattern)? {
+            return it.call_cb(handler, caps, c);
+        }
+    }
+    Ok(Value::Nil)
+}
+
+/// The captures of `s` against one pattern, or `None` if it does not match.
+fn scan_one(c: &Ctx, s: &str, pattern: &str) -> Result<Option<Vec<Value>>, Flow> {
+    let (lits, holes) = scan_pattern(pattern);
     if lits.iter().skip(1).rev().skip(1).any(|l| l.is_empty()) {
         return Err(Diag::new("`scan` pattern has two adjacent holes", c.arg_span(1))
             .primary_text("two holes in a row cannot be split into two captures")
@@ -214,14 +232,11 @@ fn scan(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             .into());
     }
     let Some(rest) = s.strip_prefix(lits[0].as_str()) else {
-        return Ok(Value::Nil);
+        return Ok(None);
     };
     let mut caps = Vec::new();
-    Ok(if scan_from(rest, &lits[1..], &holes, &mut caps) {
-        Value::list(caps.into_iter().map(capture).collect())
-    } else {
-        Value::Nil
-    })
+    Ok(scan_from(rest, &lits[1..], &holes, &mut caps)
+        .then(|| caps.into_iter().map(capture).collect()))
 }
 
 /// Splits a pattern into its literals and holes: n holes give n + 1 literals. `true` marks a `#`

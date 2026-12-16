@@ -13,13 +13,13 @@ while n < 8 {
 n.print
 # The loop pattern is local to the loop and shadows an outer name without touching it.
 r = 100
-for r in 0..3 { r }
+for r in 0..3 {}
 r.print
 for [a, b] in [[1, 2], [3, 4]] { total += a * b }
 total.print
 # Blocks are scopes of their own: a name created in one block does not leak to its sibling.
 if true { tmp = 1 }
-if true { tmp = 2; tmp }
+if true { tmp = 2; tmp.print }
 # Top-level names are looked up when a function is called: later definitions and
 # mutual recursion work, and reassignment is seen.
 is_even = {n: n == 0 ? true : is_odd(n - 1)}
@@ -70,6 +70,7 @@ count_in = {tally["a"] += 1; tally["a"] += 1; tally}
 # 8
 # 100
 # 20
+# 2
 # [true, true]
 # 42
 # 100

@@ -39,16 +39,27 @@ pub fn parse(src: &str, toks: Vec<Token>) -> Result<Program, Vec<Diag>> {
         errors: Vec::new(),
     };
     let mut stmts = p.stmts(true);
-    if p.errors.is_empty() {
-        let frame = resolve::resolve(&mut stmts)?;
-        Ok(Program {
-            stmts,
-            names: p.names.into_names(),
-            frame,
-        })
-    } else {
-        Err(p.errors)
+    let mut warnings = Vec::new();
+    for s in &stmts {
+        p.dropped(s, true, &mut warnings);
     }
+    let errors = match p.errors.is_empty() {
+        true => match resolve::resolve(&mut stmts) {
+            Ok(frame) => {
+                return Ok(Program {
+                    stmts,
+                    names: p.names.into_names(),
+                    frame,
+                    warnings,
+                });
+            }
+            Err(errs) => errs,
+        },
+        false => p.errors,
+    };
+    let mut all: Vec<Diag> = errors.into_iter().chain(warnings).collect();
+    all.sort_by_key(|d| d.primary_span().start);
+    Err(all)
 }
 
 /// A lambda being parsed: tracks implicit parameter use and the names its body mentions.
@@ -254,9 +265,6 @@ impl Parser<'_> {
             let (nframes, nloops) = (self.frames.len(), self.loop_depth);
             let r = self.statement().and_then(|e| {
                 self.end_of_statement()?;
-                if top {
-                    self.check_used(&e)?;
-                }
                 Ok(e)
             });
             match r {
@@ -276,26 +284,58 @@ impl Parser<'_> {
         out
     }
 
-    /// A top-level expression whose value is dropped must be able to have an effect, which only
-    /// calls (they may print) and statements can. Catches the habit of relying on auto-printing.
-    fn check_used(&self, e: &Expr) -> PResult<()> {
-        if matches!(
-            e.kind,
+    /// Walks `e`, whose value is discarded when `dropped`, and warns about every dropped value
+    /// that cannot have an effect: only calls (they may print) and statements can. Catches the
+    /// habit of relying on auto-printing, and debugging leftovers.
+    fn dropped(&self, e: &Expr, dropped: bool, out: &mut Vec<Diag>) {
+        let block = |b: &Block, dropped: bool, out: &mut Vec<Diag>| {
+            let last = b.stmts.len().saturating_sub(1);
+            for (i, s) in b.stmts.iter().enumerate() {
+                self.dropped(s, dropped || i < last, out);
+            }
+        };
+        match &e.kind {
+            ExprKind::If { cond, then, els } => {
+                self.dropped(cond, false, out);
+                block(then, dropped, out);
+                if let Some(x) = els {
+                    self.dropped(x, dropped, out);
+                }
+            }
+            ExprKind::Block(b) => block(b, dropped, out),
+            ExprKind::Match { subject, arms } => {
+                self.dropped(subject, false, out);
+                arms.iter().for_each(|a| block(&a.body, dropped, out));
+            }
+            ExprKind::While { cond, body } => {
+                self.dropped(cond, false, out);
+                block(body, true, out);
+            }
+            ExprKind::For { iter, body, .. } => {
+                self.dropped(iter, false, out);
+                block(body, true, out);
+            }
+            ExprKind::Lambda(def) => block(&def.body, false, out),
             ExprKind::Call { .. }
-                | ExprKind::If { .. }
-                | ExprKind::Match { .. }
-                | ExprKind::Assign { .. }
-                | ExprKind::While { .. }
-                | ExprKind::For { .. }
-                | ExprKind::Print(_)
-                | ExprKind::Dbg(_)
-                | ExprKind::Check(_)
-                | ExprKind::Break
-                | ExprKind::Continue
-                | ExprKind::Ret(_)
-        ) {
-            return Ok(());
+            | ExprKind::Assign { .. }
+            | ExprKind::Print(_)
+            | ExprKind::Dbg(_)
+            | ExprKind::Check(_)
+            | ExprKind::Break
+            | ExprKind::Continue
+            | ExprKind::Ret(_) => {
+                resolve::children(e, &mut |c| self.dropped(c, false, out));
+            }
+            _ => {
+                if dropped {
+                    out.push(self.unused(e));
+                }
+                resolve::children(e, &mut |c| self.dropped(c, false, out));
+            }
         }
+    }
+
+    fn unused(&self, e: &Expr) -> Diag {
         let text = &self.src[e.span.start..e.span.end];
         // `2 ** 100.print` prints only `100`: `.` binds tighter than any operator.
         let mut last = e;
@@ -312,9 +352,9 @@ impl Parser<'_> {
             && let Some(recv) = last_text.strip_suffix(".print")
             && let Some(whole) = text.strip_suffix(".print")
         {
-            return Err(Diag::new("this value is unused", e.span).hint(format!(
+            return Diag::warning("this value is unused", e.span).hint(format!(
                 "`.print` applies only to `{recv}`, as `.` binds tighter than operators: write `({whole}).print`"
-            )));
+            ));
         }
         let hint = if text.contains('\n') {
             "print it with `print(...)` or `....print`".to_string()
@@ -329,7 +369,7 @@ impl Parser<'_> {
             };
             format!("print it with `print({text})` or `{recv}.print`")
         };
-        Err(Diag::new("this value is unused", e.span).hint(hint))
+        Diag::warning("this value is unused", e.span).hint(hint)
     }
 
     fn end_of_statement(&mut self) -> PResult<()> {

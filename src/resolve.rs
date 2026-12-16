@@ -424,7 +424,7 @@ fn assigned_names(e: &Expr, out: &mut HashSet<u32>) {
 }
 
 /// The direct subexpressions of `e`, block statements included; a lambda's body is not visited.
-fn children(e: &Expr, f: &mut impl FnMut(&Expr)) {
+pub(crate) fn children(e: &Expr, f: &mut impl FnMut(&Expr)) {
     let block = |b: &Block, f: &mut dyn FnMut(&Expr)| b.stmts.iter().for_each(&mut *f);
     match &e.kind {
         ExprKind::Str(pieces) => {

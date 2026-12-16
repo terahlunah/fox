@@ -1,9 +1,9 @@
 f = {$ > 1}
-if f { 1 }
+if f { @ 1 }
 #== error
 # error: a function is not a truth value
 #  --> err_truth_cond.fox:2:4
 #   |
-# 2 | if f { 1 }
+# 2 | if f { @ 1 }
 #   |    ^ fn <fn f>
 #   = hint: call the function (`f(x)`), or check for a `.` lambda nested by mistake

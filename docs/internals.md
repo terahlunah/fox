@@ -19,7 +19,7 @@
 - **Lexer.** Newlines are tokens (collapsed). Strings carry their `{expr}` interpolations as pre-lexed token lists; strings and interpolations end at the line.
 - **Parser.** Pratt; binding levels are constants at the top of `parser.rs`. Inside `()`/`[]` newline tokens are skipped (`nl_depth`); a `{}` block resets that. A newline before a line starting with `.` is skipped in the postfix loop. Method calls (`a.f(b)`, `a.f`, `a.{...}`) are desugared to plain `Call`s, so the evaluator has no member access.
 - **Lambdas.** `{` first tries a header (patterns, commas, `:`) and rewinds if there is none. Headerless and leading-dot lambdas (a postfix chain plus at most one operator, via `binary`) push a frame that records the highest `$n` used. Every lambda records the names its body mentions (`LambdaDef::uses`): its capture list.
-- **Errors.** One per statement: `sync` skips to the next statement boundary, balancing brackets.
+- **Errors.** One per statement: `sync` skips to the next statement boundary, balancing brackets. Warnings (`Diag::warning`) come from one pass after parsing (`Parser::dropped`, unused values) and travel in `Program::warnings`; `run_source` prints them before running.
 - **Formatter.** `fmt.rs` (`fox fmt`) reuses the lexer's token spans (so brackets inside strings are invisible), requires a clean parse, and rewrites only line indentation and the gaps between tokens.
 
 ## Values (`value.rs`, `ops.rs`)

@@ -25,7 +25,7 @@ The input has CRLF line endings normalized to LF. With no input argument `$$` is
 
 ### Check
 
-`fox check` only lexes and parses. Syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given), with exit code 1; a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
+`fox check` only lexes and parses. Syntax errors are printed like a run's (`--> script.fox:line:col`, the path as given), with exit code 1; warnings are printed the same way but exit 0, and a clean file prints nothing and exits 0. Runtime errors are not detected. *Why: editor integration without running the script.*
 
 ### Format
 
@@ -165,7 +165,7 @@ From lowest to highest precedence:
 
 ## Statements
 
-- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print` and `@`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, `match`, loop, `break`, `continue` or `ret` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
+- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print` and `@`). An expression statement whose value is dropped and that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, `match`, loop, `break`, `continue` or `ret` gets a warning ("this value is unused"). A value is dropped by a top-level statement, a statement before the last one of a block or lambda body, any statement of a loop body, and the last statement of an `if` branch or `match` arm whose own value is dropped. *Why: it catches a forgotten `print` and debugging leftovers, without stopping a run in progress.*
 - **Print**: `@ e` prints the value of `e` exactly like `print(e)`. Printing a function (`@ count`, `f.print`) is an error, `dbg` and `@@` excepted. *Why: it is almost always a misspelled variable that names a builtin, or a missing call.* It is a statement valid anywhere a statement is, its value is `nil`, and it never counts as an unused value. Nothing after the `@` is an error. The expression may be an assignment, which is performed and shows the value stored: `@ x = e` and `@ [a, b] = e` show `e`, `@ x += 1` the new value of `x`, `@ d[k] += 1` the new value at `d[k]`. A line starting with `@` does not continue the previous statement (only a leading `.` does). *Why: while building a pipeline, mark the line as output at its start (`@ $$.nums.freq`) instead of moving a trailing `.print` around.*
 - **Dbg**: `@@ e` writes what `dbg(e)` writes (`[line N] e` as a literal, to stderr; N is the line of the `@@`), with the same placement rules as `@`: a statement valid anywhere, value `nil`, never an unused value, nothing after it is an error. Being stderr-only, `fox expect` shows it above the result like any `dbg`. *Why: the `@` habit for debugging, marked at the start of the line.*
 - **Check**: `? e` asserts that `e` is truthy (normal truthiness rules; a function is the usual error). It is a statement valid anywhere a statement is, its value is `nil`, and nothing after the `?` is an error (an assignment is not accepted). Passing prints nothing. Failing is not fatal and is not an error: a compact report goes to stderr and the script continues; at the end the exit code is 1. The report is `✗ check  path:line:col` (the expression's start, magenta when color is on), the statement's source (`? e`, on one line), then the values behind it, indented and `=`-aligned: for a comparison (`== != < <= > >= in`, `not in`) one line `<operand source> = <value>` per operand (each evaluated once); otherwise `<e source> = <value>`. Values are the truncated preview errors use; a line whose source is its own value (a literal) is left out.
@@ -462,7 +462,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 ## Errors
 
-Parse and runtime errors stop the script with exit code 1 (output printed before the error is kept). A failed `?` check is not an error: it uses its own compact format (§ Statements, Check) and does not stop the script, which then exits 1 at its end. A check whose expression itself errors is a runtime error: it stops the script, and counts as a failed check. Every error shows what went wrong, where, and when possible why and how to fix it:
+Parse and runtime errors stop the script with exit code 1 (output printed before the error is kept). Warnings (`warning: ...`, same format) are printed to stderr before the script runs and do not stop it or change its exit code; `fox check` prints them too and exits 0 when there are only warnings. A failed `?` check is not an error: it uses its own compact format (§ Statements, Check) and does not stop the script, which then exits 1 at its end. A check whose expression itself errors is a runtime error: it stops the script, and counts as a failed check. Every error shows what went wrong, where, and when possible why and how to fix it:
 
 ```
 error: cannot add list and str

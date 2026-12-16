@@ -340,7 +340,10 @@ fn check(script: &str) -> u8 {
         return report(script, &src, &lex_errs);
     }
     match parser::parse(&src, toks) {
-        Ok(_) => 0,
+        Ok(prog) => {
+            report(script, &src, &prog.warnings);
+            0
+        }
         Err(errs) => report(script, &src, &errs),
     }
 }

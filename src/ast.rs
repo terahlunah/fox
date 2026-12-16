@@ -4,7 +4,11 @@ use std::{collections::HashMap, fmt, ops::Range, rc::Rc};
 
 use num_bigint::BigInt;
 
-use crate::{compile::CodeCell, diag::Span, value::Value};
+use crate::{
+    compile::CodeCell,
+    diag::{Diag, Span},
+    value::Value,
+};
 
 /// An identifier interned by the parser: equal names share one `id`, which the evaluator uses as
 /// a variable slot. Ids below the builtin count are the builtins, in registry order.
@@ -360,4 +364,6 @@ pub struct Program {
     pub names: Rc<[Name]>,
     /// The slots of the top-level blocks; top-level names themselves are globals.
     pub frame: FrameInfo,
+    /// Diagnostics that do not stop the script, in source order.
+    pub warnings: Vec<Diag>,
 }

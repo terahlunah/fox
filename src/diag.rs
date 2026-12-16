@@ -45,6 +45,8 @@ pub struct Diag {
     pub hints: Vec<String>,
     /// Innermost call first.
     pub trace: Vec<TraceFrame>,
+    /// Reported without stopping the script.
+    pub warning: bool,
 }
 
 impl Diag {
@@ -58,6 +60,14 @@ impl Diag {
             }],
             hints: Vec::new(),
             trace: Vec::new(),
+            warning: false,
+        }
+    }
+
+    pub fn warning(msg: impl Into<String>, span: Span) -> Self {
+        Diag {
+            warning: true,
+            ..Diag::new(msg, span)
         }
     }
 
@@ -124,6 +134,8 @@ impl Diag {
         };
         const BLUE: &str = "1;34";
         const RED: &str = "1;31";
+        const YELLOW: &str = "1;33";
+        let main = if self.warning { YELLOW } else { RED };
         let bar = paint(BLUE, "|");
         let ind = LineIndex::new(src);
         let primary = self.primary_span();
@@ -137,8 +149,8 @@ impl Diag {
             text: Option<String>,
         }
         impl Ann {
-            fn code(&self) -> &'static str {
-                if self.primary { RED } else { BLUE }
+            fn code(&self, main: &'static str) -> &'static str {
+                if self.primary { main } else { BLUE }
             }
         }
         let mut lines: Vec<(usize, Vec<Ann>)> = Vec::new();
@@ -170,7 +182,7 @@ impl Diag {
         let _ = writeln!(
             out,
             "{}{}",
-            paint(RED, "error"),
+            paint(main, if self.warning { "warning" } else { "error" }),
             paint("1", &format!(": {}", self.msg))
         );
         let _ = writeln!(out, "{pad}{} {file}:{pl}:{pc}", paint(BLUE, "-->"));
@@ -196,9 +208,9 @@ impl Diag {
                 for c in &mut row[a.start..a.end] {
                     // A primary mark is never overwritten by a secondary one.
                     if a.primary {
-                        *c = ('^', a.code());
+                        *c = ('^', a.code(main));
                     } else if c.0 == ' ' {
-                        *c = ('-', a.code());
+                        *c = ('-', a.code(main));
                     }
                 }
             }
@@ -206,7 +218,7 @@ impl Diag {
             let inline = anns[last].text.is_some();
             if inline {
                 row.push((' ', ""));
-                let code = anns[last].code();
+                let code = anns[last].code(main);
                 row.extend(
                     anns[last]
                         .text
@@ -229,7 +241,7 @@ impl Diag {
                         while s.len() < a.start {
                             s.push((' ', ""));
                         }
-                        s.push(('|', a.code()));
+                        s.push(('|', a.code(main)));
                     }
                     s
                 };
@@ -239,7 +251,7 @@ impl Diag {
                     while s.len() < pending[i].start {
                         s.push((' ', ""));
                     }
-                    let code = pending[i].code();
+                    let code = pending[i].code(main);
                     s.extend(
                         pending[i]
                             .text

@@ -1,0 +1,38 @@
+# A dropped value that cannot have an effect: at the top level, before a block's last
+# statement, in a loop body, or ending an `if` branch or `match` arm whose value is dropped.
+s = [3, 1, 2]
+s[0]
+f = {x:
+    x
+    x + 1
+}
+for i in 0..2 { i }
+if true { s.sort } else { "no" }
+f(1).print
+#== output
+# 2
+#== stderr
+# warning: this value is unused
+#  --> warn_unused_value.fox:4:1
+#   |
+# 4 | s[0]
+#   | ^^^^
+#   = hint: print it with `print(s[0])` or `s[0].print`
+# warning: this value is unused
+#  --> warn_unused_value.fox:6:5
+#   |
+# 6 |     x
+#   |     ^
+#   = hint: print it with `print(x)` or `x.print`
+# warning: this value is unused
+#  --> warn_unused_value.fox:9:17
+#   |
+# 9 | for i in 0..2 { i }
+#   |                 ^
+#   = hint: print it with `print(i)` or `i.print`
+# warning: this value is unused
+#   --> warn_unused_value.fox:10:27
+#    |
+# 10 | if true { s.sort } else { "no" }
+#    |                           ^^^^
+#    = hint: print it with `print("no")` or `"no".print`

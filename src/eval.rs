@@ -232,6 +232,9 @@ pub fn run_source(
         Ok(p) => p,
         Err(errs) => return (report(&errs, &mut err), none),
     };
+    for w in &prog.warnings {
+        let _ = err.write_all(w.render(file, src, color).as_bytes());
+    }
     let mut interp = Interp::new(input, out, err);
     interp.set_source(src);
     interp.set_report(file, color);

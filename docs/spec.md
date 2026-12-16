@@ -21,7 +21,7 @@ s.take(3).sum.print
 
 ### Run
 
-The input has CRLF line endings normalized to LF. With no input argument `$$` is `""`: stdin is never read implicitly. Scripts have no file or I/O access: input in, output out.
+The input has CRLF line endings normalized to LF. A leading UTF-8 byte order mark is ignored in the script, the input and the expected file. *Why: Windows editors and PowerShell may write one.* With no input argument `$$` is `""`: stdin is never read implicitly. Scripts have no file or I/O access: input in, output out.
 
 ### Check
 

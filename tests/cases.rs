@@ -234,13 +234,14 @@ fn golden_cases() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+/// Files are read as text: CRLF becomes LF and a leading UTF-8 byte order mark is dropped.
 #[test]
 fn input_from_file() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    fs::write(dir.join("in.txt"), "ab\r\ncd\r\n").unwrap();
+    fs::write(dir.join("in.txt"), "\u{feff}ab\r\ncd\r\n").unwrap();
     fs::write(
         dir.join("s.fox"),
-        "$$.dbg\n\"\\r\".dbg\n$$.lines.map(.len).print",
+        "\u{feff}$$.dbg\n\"\\r\".dbg\n$$.lines.map(.len).print",
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_fox"))

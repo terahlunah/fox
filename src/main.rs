@@ -243,8 +243,8 @@ fn checks_note(c: Checks, color: bool) -> String {
 
 /// Runs the script once and prints the comparison with the expected file.
 fn expect_once(script: &str, input: &str, expected: &str, color: bool) -> (expect::Status, Checks) {
-    let Ok(expected) = std::fs::read_to_string(expected)
-        .inspect_err(|e| eprintln!("error: cannot read `{expected}`: {e}"))
+    let Ok(expected) =
+        read_text(expected).inspect_err(|e| eprintln!("error: cannot read `{expected}`: {e}"))
     else {
         return (expect::Status::Failed, Checks::default());
     };
@@ -311,8 +311,21 @@ fn expect_cmd(watch: bool, [script, input, expected]: [&str; 3]) -> ExitCode {
     }
 }
 
+/// A text file as a str. Windows editors and PowerShell may start UTF-8 files with a byte order
+/// mark; it is not part of the text.
+fn read_text(path: &str) -> std::io::Result<String> {
+    std::fs::read_to_string(path).map(without_bom)
+}
+
+fn without_bom(s: String) -> String {
+    match s.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => s,
+    }
+}
+
 fn read_script(script: &str) -> Result<String, u8> {
-    match std::fs::read_to_string(script) {
+    match read_text(script) {
         Ok(s) => Ok(s.replace("\r\n", "\n")),
         Err(e) => {
             eprintln!("error: cannot read `{script}`: {e}");
@@ -354,9 +367,11 @@ fn fmt_cmd(script: &str) -> u8 {
     let stdin = script == "-";
     let src = if stdin {
         let mut s = String::new();
-        std::io::stdin().read_to_string(&mut s).map(|_| s)
+        std::io::stdin()
+            .read_to_string(&mut s)
+            .map(|_| without_bom(s))
     } else {
-        std::fs::read_to_string(script)
+        read_text(script)
     };
     let src = match src {
         Ok(s) => s,
@@ -406,9 +421,11 @@ fn run_to(script: &str, input_path: Option<&str>, out: Box<dyn Write>) -> (u8, C
     let input = match input_path {
         Some("-") => {
             let mut s = String::new();
-            std::io::stdin().read_to_string(&mut s).map(|_| s)
+            std::io::stdin()
+                .read_to_string(&mut s)
+                .map(|_| without_bom(s))
         }
-        Some(p) => std::fs::read_to_string(p),
+        Some(p) => read_text(p),
         // Never read stdin implicitly: a script run without input must not hang on a terminal.
         None => Ok(String::new()),
     };

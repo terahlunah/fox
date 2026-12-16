@@ -991,3 +991,27 @@ output:
 [3, 2, 1]
 3
 ```
+
+### First n that works
+
+When the answer is the smallest value that passes a test, write the test as a function and search an unbounded range: `find` stops at the first hit. For a repeating pattern, the test compares each position with the one `n` earlier (or folds position `i` into slot `i % n`).
+
+```fox
+s = $$.trim
+repeats = {n: (n..s.len).all({s[$] == s[$ - n]})}
+@ (1..).find(repeats)
+@ (1..).find({$ * ($ + 1) / 2 >= 100})
+```
+
+input:
+
+```
+abcabcab
+```
+
+output:
+
+```
+3
+14
+```

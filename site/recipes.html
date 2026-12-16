@@ -345,6 +345,21 @@ sizes = adj.keys.map(visit).filter(.&gt; 0)
 </div>
 </article>
 <!-- /recipe -->
+      <!-- recipe:first_n -->
+<article class="recipe" id="first_n">
+<h3>First n that works</h3>
+<p>When the answer is the smallest value that passes a test, write the test as a function and search an unbounded range: <code>find</code> stops at the first hit. For a repeating pattern, the test compares each position with the one <code>n</code> earlier (or folds position <code>i</code> into slot <code>i % n</code>).</p>
+<div class="codebox"><div class="bar"><b>first_n.fox</b></div>
+<pre data-fox><code>s = $$.trim
+repeats = {n: (n..s.len).all({s[$] == s[$ - n]})}
+@ (1..).find(repeats)
+@ (1..).find({$ * ($ + 1) / 2 &gt;= 100})</code></pre>
+<div class="label">input</div><pre class="out"><code>abcabcab</code></pre>
+<div class="label">output</div><pre class="out"><code>3
+14</code></pre>
+</div>
+</article>
+<!-- /recipe -->
     </div>
   </section>
 </main>

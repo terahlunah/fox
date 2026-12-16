@@ -20,11 +20,11 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "join",
-        params: "xs, sep",
+        params: "xs, sep?",
         arity: 2,
         lift: false,
-        sig: r#"join(xs: iter, sep: str) → str"#,
-        doc: r#"Joins the elements with `sep`; strings raw, other values as literals."#,
+        sig: r#"join(xs: iter, sep?: str) → str"#,
+        doc: r#"Joins the elements with `sep` (none when omitted); strings raw, other values as literals."#,
         example: r#"[1, 2, 3].join("-")  # "1-2-3""#,
         f: join,
     },
@@ -106,7 +106,7 @@ fn trim(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 
 /// Elements are shown like top-level output: strings raw, everything else as literals.
 fn join(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let sep = str_arg(c, &a, 1)?;
+    let sep = if c.argc < 2 { "" } else { str_arg(c, &a, 1)? };
     let mut out = String::new();
     for (i, v) in finite_arg(c, &a, 0)?.enumerate() {
         if i > 0 {

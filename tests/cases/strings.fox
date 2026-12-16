@@ -35,7 +35,7 @@ s = "héllo, wörld"
 # ord / chr convert between a one-character string and its code point.
 [ord("a"), ord("A"), ord("é"), ord("😀"), ord("0")].print
 [chr(97), chr(65), chr(233), chr(128512), chr(0x41)].print
-["abc".map(ord), [72, 105].map(chr).join(""), chr(ord("a") + 1), ord("c") - ord("a")].print
+["abc".map(ord), [72, 105].map(chr).join, [1, 2].join("-"), chr(ord("a") + 1), ord("c") - ord("a")].print
 #== output
 # a=3 sum=4 list=[3, "s"] nested=<3> lambda=6
 # brace { and } and \ and "q"
@@ -60,4 +60,4 @@ s = "héllo, wörld"
 # ["HELLO, WORLD 1", "hello, world 1", "STRASSE", "àé", ""]
 # [97, 65, 233, 128512, 48]
 # ["a", "A", "é", "😀", "A"]
-# [[97, 98, 99], "Hi", "b", 2]
+# [[97, 98, 99], "Hi", "1-2", "b", 2]

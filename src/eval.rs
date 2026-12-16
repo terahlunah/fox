@@ -553,6 +553,45 @@ impl Interp {
         Ok(shown)
     }
 
+    /// `name |= [e, ...]` or `name |= &[e, ...]` with the literal's elements already evaluated:
+    /// they go straight into the list or set, with no temporary collection. Any other left side
+    /// falls back to `assign_compound`.
+    pub(crate) fn extend_name<const CELLS: bool>(
+        &mut self,
+        f: &mut Frame,
+        (n, var): (&Name, &Var),
+        items: Vec<Value>,
+        set: bool,
+        spans: [Span; 3],
+        want: bool,
+    ) -> R {
+        let Some(cur) = self.take_var::<CELLS>(f, n, var) else {
+            return Err(self.unknown_name(n, spans[0], f).into());
+        };
+        let new = match (cur, set) {
+            (Value::Set(mut s), true) => {
+                Rc::make_mut(&mut s).extend(items);
+                Value::Set(s)
+            }
+            (mut l, false) if l.is_list() => {
+                l.make_list_mut().expect("a list").extend(items);
+                l
+            }
+            (cur, _) => {
+                self.assign_name::<CELLS>(f, n, var, cur);
+                let rhs = if set {
+                    Value::Set(Rc::new(items.into_iter().collect()))
+                } else {
+                    Value::list(items)
+                };
+                return self.assign_compound::<CELLS>(f, (n, var), BinOp::BitOr, rhs, spans, want);
+            }
+        };
+        let shown = if want { new.clone() } else { Value::Nil };
+        self.assign_name::<CELLS>(f, n, var, new);
+        Ok(shown)
+    }
+
     /// `name[i][j]... = rhs` or `op=`. Gives the stored value when `want`, else nil.
     pub(crate) fn assign_index<const CELLS: bool>(
         &mut self,

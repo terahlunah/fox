@@ -596,8 +596,24 @@ impl Compiler<'_> {
         value: &Expr,
         want: bool,
     ) -> Code {
-        let rhs = self.expr(value);
         let value_span = value.span;
+        if let (Target::Pattern(Pattern::Name(n, var, name_span)), Some(BinOp::BitOr)) =
+            (target, op)
+            && let ExprKind::List(items) | ExprKind::Set(items) = &value.kind
+        {
+            let set = matches!(value.kind, ExprKind::Set(_));
+            let items = self.exprs(items);
+            let (n, var) = (n.clone(), var.clone());
+            let spans = [site, *name_span, value_span];
+            return by_cells!(self.plain(&var), C => Box::new(move |it, f| {
+                let mut vals = Vec::with_capacity(items.len());
+                for i in &items {
+                    vals.push(i(it, f)?);
+                }
+                it.extend_name::<C>(f, (&n, &var), vals, set, spans, want)
+            }));
+        }
+        let rhs = self.expr(value);
         match (target, op) {
             (Target::Pattern(Pattern::Name(n, var, name_span)), Some(op)) => {
                 let (n, var) = (n.clone(), var.clone());

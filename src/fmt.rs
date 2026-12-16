@@ -1,6 +1,7 @@
-//! `fox fmt`: layout-only formatter. It recomputes indentation and collapses runs of spaces between
-//! tokens; it never adds or removes spaces around operators, moves line breaks, or touches
-//! strings and comment text (strings never span lines), so golfed one-liners keep their shape.
+//! `fox fmt`: layout-only formatter. It recomputes indentation, collapses runs of spaces between
+//! tokens and removes the spaces around a member-call `.`; it never adds or removes spaces around
+//! other operators, moves line breaks, or touches strings and comment text (strings never span
+//! lines), so golfed one-liners keep their shape.
 
 use crate::{
     diag::Diag,
@@ -78,6 +79,18 @@ fn continues(t: &Tok) -> bool {
     )
 }
 
+/// A space between `a` and `b` is dropped: before a `.` that follows an operand (a member call,
+/// `xs .len`) and after any `.` (`xs. len`, `map(. len)`). A number keeps its space
+/// (`1 .str`): joined, the lexer could read the `.` as part of a float.
+fn tight(a: &Tok, b: &Tok) -> bool {
+    use Tok::*;
+    let operand = matches!(
+        a,
+        Ident(_) | Str(_) | Param(_) | Input | True | False | Nil | RParen | RBracket | RBrace
+    );
+    (*b == Dot && operand) || (*a == Dot && matches!(b, Ident(_) | LBracket | LBrace))
+}
+
 /// Indentation rule: `stack` holds, for every open bracket, the indent of the line that opened it.
 /// A line indents one level past the innermost opener's line (so `f({` puts the body one level in,
 /// not two). A line starting with closers sits at the indent of the line that opened the
@@ -152,7 +165,7 @@ fn layout(src: &str, toks: &[&Token]) -> String {
         text.push_str(&INDENT.repeat(level));
         let depth_before = stack.len();
         for (k, t) in row.iter().enumerate() {
-            if k > 0 && t.span.start > prev_end {
+            if k > 0 && t.span.start > prev_end && !tight(&row[k - 1].kind, &t.kind) {
                 text.push(' ');
             }
             let tend = t.span.end;
@@ -240,6 +253,11 @@ mod tests {
                 "a = 1    # x\nb = 2 # y\n",
             ),
             ("tabs and spacing", "\tx\t=  [1,\t2]  \n", "x = [1, 2]\n"),
+            (
+                "dot spacing",
+                "a = xs .flat. map(. fold(0, f)) .len\nb = f(x) .y + 1 .str\nc = [1, . [0]]\n",
+                "a = xs.flat.map(.fold(0, f)).len\nb = f(x).y + 1 .str\nc = [1, .[0]]\n",
+            ),
             (
                 "golfed line untouched",
                 "a=$$.lines.map(.nums.sum).max\n@a+1\n",

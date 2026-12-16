@@ -32,8 +32,8 @@ The input has CRLF line endings normalized to LF. A leading UTF-8 byte order mar
 `fox fmt script.fox` rewrites the file in place (nothing is written when it is already formatted; prints nothing, exit 0). `fox fmt -` formats stdin to stdout, for editors. Source that does not parse is left unchanged: its syntax errors are printed like `fox check`'s, exit 1. Formatting is idempotent and changes layout only:
 
 - Indentation is 4 spaces per level of open `( [ {`. A line indents one level past the line that opened its innermost bracket; a line starting with closers aligns with the line that opened them; a line starting with `.`, or following a trailing binary operator, `?` or ternary `:`, gets one more level.
-- Runs of spaces between tokens collapse to one, trailing whitespace is removed, at most one blank line is kept in a row, and the file ends with one newline. The file's line ending style (LF or CRLF) is kept.
-- Spaces around operators, line breaks, strings and comment text are never touched, and the gap before a trailing `#` comment is kept (alignment).
+- Runs of spaces between tokens collapse to one, spaces around a member-call `.` are removed (`xs .flat. map(. len)` becomes `xs.flat.map(.len)`), trailing whitespace is removed, at most one blank line is kept in a row, and the file ends with one newline. The file's line ending style (LF or CRLF) is kept.
+- Spaces around other operators, line breaks, strings and comment text are never touched, and the gap before a trailing `#` comment is kept (alignment).
 
 *Why: layout only, so golfed code keeps its shape.*
 

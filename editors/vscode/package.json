@@ -2,7 +2,7 @@
   "name": "fox",
   "displayName": "Fox",
   "description": "Syntax highlighting, completion, hover docs, signature help, diagnostics, formatting, run/watch/expect and debug-console runs for the Fox language",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "publisher": "local",
   "engines": {
     "vscode": "^1.80.0"

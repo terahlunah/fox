@@ -23,6 +23,13 @@
 [1, 1.0, 2].uniq.print
 [].uniq.print
 (0..6).map(.%3).uniq.print
+# uniq(f): the first element of each key, keeping the container type.
+[[0, 0, "N"], [1, 0, "E"], [0, 0, "S"]].uniq(.take(2)).print
+["apple", "avocado", "banana", "kiwi"].uniq(.[0]).print
+["fox", "dog", "owl"].uniq(.len).print
+"Hello".uniq(.lower).print
+&[1, 2, 3, 4].uniq(.%2).len.print
+["a": 1, "b": 2, "c": 1].uniq(.[1]).print
 #== output
 # ["a": ["apple", "avocado"], "b": ["banana", "blueberry"], "c": ["cherry"]]
 # [1: [1, 4, 7, 10], 2: [2, 5, 8], 0: [3, 6, 9]]
@@ -44,3 +51,9 @@
 # [1, 2]
 # []
 # [0, 1, 2]
+# [[0, 0, "N"], [1, 0, "E"]]
+# ["apple", "banana", "kiwi"]
+# ["fox"]
+# Helo
+# 2
+# ["a": 1, "b": 2]

@@ -211,6 +211,14 @@ pub fn func_arg<'a>(c: &Ctx, args: &'a [Value], i: usize) -> Result<&'a Value, F
     }
 }
 
+/// A function argument that may be omitted (nil).
+pub fn optional_fn<'a>(c: &Ctx, a: &'a [Value], i: usize) -> Result<Option<&'a Value>, Flow> {
+    match &a[i] {
+        Value::Nil => Ok(None),
+        _ => func_arg(c, a, i).map(Some),
+    }
+}
+
 /// Any iterable; unbounded ranges are fine for builtins that stop early.
 pub fn iter_arg(c: &Ctx, args: &[Value], i: usize) -> Result<ValIter, Flow> {
     args[i]

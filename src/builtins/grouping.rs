@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use super::{Builtin, Ctx, finite_arg, func_arg, rebuilt};
+use super::{Builtin, Ctx, finite_arg, func_arg, optional_fn, rebuilt};
 use crate::{
     eval::{Interp, R},
     value::{Dict, VMap, VSet, Value},
@@ -31,11 +31,11 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: "uniq",
-        params: "xs",
-        arity: 1,
+        params: "xs, f?",
+        arity: 2,
         lift: false,
-        sig: r#"uniq(xs: iter) → list | str | set | dict"#,
-        doc: r#"The elements without duplicates, first occurrences in order. A str gives a str; a set and a dict have none to remove."#,
+        sig: r#"uniq(xs: iter, f?: x → any) → list | str | set | dict"#,
+        doc: r#"The elements without duplicates, first occurrences in order; with `f`, the first element of each key `f(x)` (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict (default kept), anything else a list."#,
         example: r#"[1, 2, 1, 3].uniq  # [1, 2, 3]"#,
         f: uniq,
     },
@@ -73,7 +73,17 @@ fn freq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     ))
 }
 
-fn uniq(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let seen: VSet = finite_arg(c, &a, 0)?.collect();
-    Ok(rebuilt(&a[0], seen.into_iter().collect()))
+fn uniq(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
+    let Some(f) = optional_fn(c, &a, 1)? else {
+        let seen: VSet = finite_arg(c, &a, 0)?.collect();
+        return Ok(rebuilt(&a[0], seen.into_iter().collect()));
+    };
+    let mut keys = VSet::default();
+    let mut out = Vec::new();
+    for x in finite_arg(c, &a, 0)? {
+        if keys.insert(it.call_cb(f, vec![x.clone()], c)?) {
+            out.push(x);
+        }
+    }
+    Ok(rebuilt(&a[0], out))
 }

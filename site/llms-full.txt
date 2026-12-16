@@ -396,7 +396,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `[1, 2, 3, 4].group({$%2})  # [1: [1, 3], 0: [2, 4]]`
 - `freq(xs: iter) → dict[any, num]`: A dict from each element to how often it occurs, in first-seen order.
   Example: `"abca".freq  # ["a": 2, "b": 1, "c": 1]`
-- `uniq(xs: iter) → list | str | set | dict`: The elements without duplicates, first occurrences in order. A str gives a str; a set and a dict have none to remove.
+- `uniq(xs: iter, f?: x → any) → list | str | set | dict`: The elements without duplicates, first occurrences in order; with `f`, the first element of each key `f(x)` (on a dict `f` gets the `[k, v]` pair). A str gives a str, a set a set, a dict a dict (default kept), anything else a list.
   Example: `[1, 2, 1, 3].uniq  # [1, 2, 3]`
 
 ### Math

@@ -3,7 +3,7 @@
 
 use std::{cmp::Ordering, rc::Rc};
 
-use super::{Builtin, Ctx, finite_arg, func_arg, int_arg, iter_arg, rebuilt};
+use super::{Builtin, Ctx, finite_arg, func_arg, int_arg, iter_arg, optional_fn, rebuilt};
 use crate::{
     ast::BinOp,
     diag::Diag,
@@ -514,14 +514,6 @@ fn extreme(it: &mut Interp, c: &Ctx, a: &[Value], want: Ordering) -> R {
     }
     best.map(|(_, x)| x)
         .ok_or_else(|| c.err("empty sequence has no element to pick"))
-}
-
-/// A function argument that may be omitted (nil).
-fn optional_fn<'a>(c: &Ctx, a: &'a [Value], i: usize) -> Result<Option<&'a Value>, Flow> {
-    match &a[i] {
-        Value::Nil => Ok(None),
-        _ => func_arg(c, a, i).map(Some),
-    }
 }
 
 fn min(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {

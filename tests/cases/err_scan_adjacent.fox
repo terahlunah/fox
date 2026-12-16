@@ -1,8 +1,8 @@
-"1 2".scan("_ __")
+"1 2".scan("_ _#")
 #== error
 # error: `scan` pattern has two adjacent holes
 #  --> err_scan_adjacent.fox:1:12
 #   |
-# 1 | "1 2".scan("_ __")
-#   |            ^^^^^^ `__` cannot be split into two captures
-#   = hint: separate the holes with literal text, or capture them as one and split afterwards
+# 1 | "1 2".scan("_ _#")
+#   |            ^^^^^^ two holes in a row cannot be split into two captures
+#   = hint: separate the holes with literal text, or write `__` or `##` for a literal `_` or `#`

@@ -1,6 +1,6 @@
 # Parse lines with scan
-# `scan` matches a line against a pattern where each `_` captures a number or a string, and gives `nil` on a mismatch. `nums` is enough when only the integers matter.
-moves = $$.lines.scan("move _ from _ to _")
+# `scan` matches a line against a pattern where each `_` captures a number or a string, each `#` only an integer, and gives `nil` on a mismatch. `nums` is enough when only the integers matter.
+moves = $$.lines.scan("move # from # to #")
 @ moves
 @ moves.map(.[0]).sum
 @ $$.lines.nums

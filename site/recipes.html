@@ -61,9 +61,9 @@
       <!-- recipe:parse -->
 <article class="recipe" id="parse">
 <h3>Parse lines with scan</h3>
-<p><code>scan</code> matches a line against a pattern where each <code>_</code> captures a number or a string, and gives <code>nil</code> on a mismatch. <code>nums</code> is enough when only the integers matter.</p>
+<p><code>scan</code> matches a line against a pattern where each <code>_</code> captures a number or a string, each <code>#</code> only an integer, and gives <code>nil</code> on a mismatch. <code>nums</code> is enough when only the integers matter.</p>
 <div class="codebox"><div class="bar"><b>parse.fox</b></div>
-<pre data-fox><code>moves = $$.lines.scan(&quot;move _ from _ to _&quot;)
+<pre data-fox><code>moves = $$.lines.scan(&quot;move # from # to #&quot;)
 @ moves
 @ moves.map(.[0]).sum
 @ $$.lines.nums</code></pre>

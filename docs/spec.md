@@ -273,8 +273,8 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
   Example: `"x=-5, 2-4".nums  # [-5, 2, 4]`
 - `split(s: str, sep: str | list[str]) → list[str]`: Splits `s` at every occurrence of `sep`, or of any separator in a list of them (the longest wins where several match); empty pieces are kept, an empty separator is an error. Maps over lists.
   Example: `"a,b,,c".split(",")  # ["a", "b", "", "c"]`
-- `scan(s: str, pattern: str) → list | nil`: Matches all of `s` against `pattern`, where each `_` is a hole and the text between holes must match exactly. Returns the captures as a list, each a num if it is an integer literal (`-5`, `007`) and a str otherwise, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. Two adjacent holes are an error. Maps over lists.
-  Example: `"move 3 from 1 to 2".scan("move _ from _ to _")  # [3, 1, 2]`
+- `scan(s: str, pattern: str) → list | nil`: Matches all of `s` against `pattern`, where each `_` or `#` is a hole and the text between holes must match exactly. `_` captures anything, as a num if it is an integer literal (`-5`, `007`) and a str otherwise; `#` captures only an integer literal, as a num. Returns the captures as a list, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. `__` and `##` stand for a literal `_` and `#`. Two adjacent holes are an error. Maps over lists.
+  Example: `"move 3 from 1 to 2".scan("move # from _ to _")  # [3, 1, 2]`
 - `grid(s: str) → dict[[num, num], str]`: A dict `[x, y]: char` of the lines of `s`; x is the column, y the row (down). Maps over lists.
   Example: `"ab\ncd".grid[[1, 0]]  # "b"`
 

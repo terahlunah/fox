@@ -19,6 +19,9 @@ $$.lines.map(.words.len).print
 ["a-b-c".scan("_-_"), "x=1;y=2".scan("x=_;y=_"), "ab".scan("_b"), "b".scan("_b"), "abc".scan("a_"), "xabc".scan("a_"), "ab".scan("ab"), "ab".scan("a"), "ü-é".scan("_-_")].print
 $$.lines.scan("_ _").print
 ["add 1", "mul x"].map({l: l.scan("add _") ?? l.scan("mul _")}).print
+# A `#` hole captures only an integer literal; `__` and `##` are a literal `_` and `#`.
+["[9]", "[*9]", "[-12]", "[1.5]"].scan("[#]").print
+["12,3".scan("#,#"), "#7 a_b".scan("##_ a___")].print
 #== input
 # 10 20
 # -3 x7
@@ -43,3 +46,5 @@ $$.lines.scan("_ _").print
 # [["a", "b-c"], [1, 2], ["a"], nil, ["bc"], nil, [], nil, ["ü", "é"]]
 # [[10, 20], [-3, "x7"], nil, nil, nil, nil, nil]
 # [[1], ["x"]]
+# [[9], nil, [-12], nil]
+# [[12, 3], [7, "b"]]

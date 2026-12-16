@@ -36,6 +36,10 @@ const POLL: Duration = Duration::from_millis(200);
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() == 1 && matches!(args[0].as_str(), "-v" | "--version") {
+        println!("fox {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     if args.first().is_some_and(|a| a == "check") {
         return match args.get(1) {
             Some(script) if args.len() == 2 => ExitCode::from(check(script)),

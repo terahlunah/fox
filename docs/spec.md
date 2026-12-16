@@ -18,6 +18,7 @@ s.take(3).sum.print
 | `fox fmt script.fox` / `fox fmt -` | Normalize layout in place / from stdin to stdout. |
 | `fox watch script.fox [input.txt]` | Re-run on every change. |
 | `fox expect [-w] script.fox input.txt expected.txt` | Compare the output to an expected answer. |
+| `fox -v` / `fox --version` | Print the version (`fox 1.0.0`). |
 
 ### Run
 

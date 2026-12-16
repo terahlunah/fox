@@ -42,6 +42,7 @@ cargo install --path .                                  # from a clone (or `just
 | `fox watch script.fox [input.txt]` | Re-run whenever the script or input changes. Ctrl+C quits. |
 | `fox expect [-w] script.fox input.txt expected.txt` | Compare the output to an expected answer: Passed, Partial (later lines not output yet) or Failed (exit 1). `-w` re-runs on changes. |
 | `fox builtins --json` | Print the builtin docs used by the editor extension. |
+| `fox -v` | Print the version. |
 
 Errors go to stderr with exit code 1; output printed before the error is kept. Exact behavior of each command is in the spec's Running section.
 

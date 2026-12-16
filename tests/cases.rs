@@ -256,6 +256,21 @@ fn input_from_file() {
     );
 }
 
+#[test]
+fn version_flag() {
+    for flag in ["-v", "--version"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_fox"))
+            .arg(flag)
+            .output()
+            .expect("run fox");
+        assert!(out.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            format!("fox {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
 /// `fox check` parses only: syntax errors render like a run's, a runtime-only error passes.
 #[test]
 fn check_subcommand() {

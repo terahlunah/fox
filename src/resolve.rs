@@ -155,7 +155,7 @@ impl Resolver {
     fn check_assign_pattern(&mut self, p: &Pattern) {
         match p {
             Pattern::Name(n, _, span) => self.check_assign(n, *span),
-            Pattern::Wild(_) => {}
+            Pattern::Wild(_) | Pattern::Lit(..) | Pattern::Same(..) => {}
             Pattern::List(ps, _) => ps.iter().for_each(|p| self.check_assign_pattern(p)),
         }
     }
@@ -174,7 +174,7 @@ impl Resolver {
     fn check_declared_pattern(&mut self, p: &Pattern) {
         match p {
             Pattern::Name(n, _, span) => self.check_binding(n, *span),
-            Pattern::Wild(_) => {}
+            Pattern::Wild(_) | Pattern::Lit(..) | Pattern::Same(..) => {}
             Pattern::List(ps, _) => ps.iter().for_each(|p| self.check_declared_pattern(p)),
         }
     }
@@ -193,8 +193,8 @@ impl Resolver {
 
     fn pattern(&mut self, p: &mut Pattern) {
         match p {
-            Pattern::Name(n, var, _) => *var = self.func().var(n.id),
-            Pattern::Wild(_) => {}
+            Pattern::Name(n, var, _) | Pattern::Same(n, var, _) => *var = self.func().var(n.id),
+            Pattern::Wild(_) | Pattern::Lit(..) => {}
             Pattern::List(ps, _) => ps.iter_mut().for_each(|p| self.pattern(p)),
         }
     }
@@ -337,6 +337,18 @@ impl Resolver {
                 }
             }
             ExprKind::Block(b) => self.block(b),
+            ExprKind::Match { subject, arms } => {
+                self.expr(subject);
+                for arm in arms {
+                    let mut ids = Vec::new();
+                    pattern_names(&arm.pat, &mut ids);
+                    arm.scope = self.func().enter(&ids);
+                    self.check_declared_pattern(&arm.pat);
+                    self.pattern(&mut arm.pat);
+                    self.block(&mut arm.body);
+                    self.func().leave();
+                }
+            }
             ExprKind::While { cond, body } => {
                 self.expr(cond);
                 self.block(body);
@@ -469,6 +481,10 @@ fn children(e: &Expr, f: &mut impl FnMut(&Expr)) {
             }
         }
         ExprKind::Block(b) => block(b, f),
+        ExprKind::Match { subject, arms } => {
+            f(subject);
+            arms.iter().for_each(|a| block(&a.body, f));
+        }
         ExprKind::While { cond, body } => {
             f(cond);
             block(body, f);
@@ -499,7 +515,7 @@ fn children(e: &Expr, f: &mut impl FnMut(&Expr)) {
 fn pattern_names(p: &Pattern, out: &mut Vec<u32>) {
     match p {
         Pattern::Name(n, ..) => out.push(n.id),
-        Pattern::Wild(_) => {}
+        Pattern::Wild(_) | Pattern::Lit(..) | Pattern::Same(..) => {}
         Pattern::List(ps, _) => ps.iter().for_each(|p| pattern_names(p, out)),
     }
 }
@@ -573,6 +589,7 @@ fn collect(e: &Expr, out: &mut Vec<u32>) {
             }
         }
         ExprKind::While { cond, .. } => collect(cond, out),
+        ExprKind::Match { subject, .. } => collect(subject, out),
         ExprKind::For { iter, .. } => collect(iter, out),
         ExprKind::Nil
         | ExprKind::Bool(_)

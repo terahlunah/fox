@@ -1,0 +1,9 @@
+k = "x"
+match "a" { "{k}": 1; _: 2 }
+#== error
+# error: a pattern string cannot interpolate
+#  --> err_match_interp.fox:2:13
+#   |
+# 2 | match "a" { "{k}": 1; _: 2 }
+#   |             ^^^^^
+#   = hint: match a plain string, or bind a name and compare it in the arm

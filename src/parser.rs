@@ -10,6 +10,7 @@ use crate::{
     diag::{Diag, Span, line_col},
     lexer::{StrPart, Tok, Token},
     resolve,
+    value::Value,
 };
 
 type PResult<T> = Result<T, Diag>;
@@ -120,6 +121,7 @@ fn starts_expr(t: &Tok) -> bool {
             | Tok::Minus
             | Tok::Not
             | Tok::If
+            | Tok::Match
     )
 }
 
@@ -281,6 +283,7 @@ impl Parser<'_> {
             e.kind,
             ExprKind::Call { .. }
                 | ExprKind::If { .. }
+                | ExprKind::Match { .. }
                 | ExprKind::Assign { .. }
                 | ExprKind::While { .. }
                 | ExprKind::For { .. }
@@ -906,6 +909,7 @@ impl Parser<'_> {
             }
             Tok::LBrace => self.lambda(),
             Tok::If => self.if_expr(),
+            Tok::Match => self.match_expr(),
             Tok::While | Tok::For | Tok::Break | Tok::Continue | Tok::Ret => Err(Diag::new(
                 format!("{} is a statement, not an expression", t.describe()),
                 sp,
@@ -1341,6 +1345,139 @@ impl Parser<'_> {
             },
             kw.to(end),
         ))
+    }
+
+    // ---- match ----
+
+    fn match_expr(&mut self) -> PResult<Expr> {
+        let kw = self.next().span;
+        let subject = self.expr()?;
+        if *self.peek() != Tok::LBrace {
+            return Err(self.expected("'{' after the match value"));
+        }
+        let open = self.next().span;
+        let saved = std::mem::replace(&mut self.nl_depth, 0);
+        let arms = self.arms();
+        self.nl_depth = saved;
+        let arms = arms?;
+        let close = self.expect_closer(Tok::RBrace, open, "{", "}", false)?;
+        Ok(mk(
+            ExprKind::Match {
+                subject: Box::new(subject),
+                arms,
+            },
+            kw.to(close),
+        ))
+    }
+
+    /// The arms of a `match`, up to its closing `}`.
+    fn arms(&mut self) -> PResult<Vec<Arm>> {
+        let mut arms = Vec::new();
+        loop {
+            while matches!(self.peek(), Tok::Newline | Tok::Semi) {
+                self.next();
+            }
+            if matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+                return Ok(arms);
+            }
+            let pat = self.match_pattern(&mut Vec::new())?;
+            self.expect(&Tok::Colon, "':' after the arm pattern")?;
+            // `{` opens the arm's block: an arm never evaluates to a lambda literal.
+            let body = if *self.peek() == Tok::LBrace {
+                self.block_after("arm pattern")?
+            } else {
+                let stmt = self.statement()?;
+                Block {
+                    span: stmt.span,
+                    stmts: vec![stmt],
+                    scope: 0..0,
+                }
+            };
+            arms.push(Arm {
+                pat,
+                body,
+                scope: 0..0,
+            });
+            if !matches!(self.peek(), Tok::Newline | Tok::Semi | Tok::RBrace) {
+                return Err(self.expected("newline or ';' after the arm"));
+            }
+        }
+    }
+
+    /// A pattern of a `match` arm: also literals, and names repeated from `seen` (the names
+    /// bound earlier in the pattern), which must match equal values.
+    fn match_pattern(&mut self, seen: &mut Vec<u32>) -> PResult<Pattern> {
+        let sp = self.peek_span();
+        let lit = |p: &mut Self, v| {
+            p.next();
+            Ok(Pattern::Lit(v, sp))
+        };
+        match self.peek().clone() {
+            Tok::Ident(n) if n == "_" => {
+                self.next();
+                Ok(Pattern::Wild(sp))
+            }
+            Tok::Ident(n) => {
+                self.next();
+                let n = self.intern(&n);
+                Ok(if seen.contains(&n.id) {
+                    Pattern::Same(n, Var::default(), sp)
+                } else {
+                    seen.push(n.id);
+                    Pattern::Name(n, Var::default(), sp)
+                })
+            }
+            Tok::LBracket => {
+                self.next();
+                self.nl_depth += 1;
+                let r = self.match_pattern_list(sp, seen);
+                self.nl_depth -= 1;
+                r
+            }
+            Tok::Int(n) => lit(self, Value::Int(n)),
+            Tok::Big(n) => lit(self, Value::big(n)),
+            Tok::Float(n) => lit(self, Value::Float(n)),
+            Tok::True => lit(self, Value::Bool(true)),
+            Tok::False => lit(self, Value::Bool(false)),
+            Tok::Nil => lit(self, Value::Nil),
+            Tok::Str(parts) => match parts.as_slice() {
+                [] => lit(self, Value::str("")),
+                [StrPart::Lit(s)] => lit(self, Value::str(s.as_str())),
+                // Reported in place, so that the rest of the `match` still parses.
+                _ => {
+                    self.errors
+                        .push(Diag::new("a pattern string cannot interpolate", sp).hint(
+                            "match a plain string, or bind a name and compare it in the arm",
+                        ));
+                    lit(self, Value::Nil)
+                }
+            },
+            Tok::Minus => {
+                let i = self.idx();
+                let v = match &self.toks[i + 1].kind {
+                    Tok::Int(n) => Value::Int(-n),
+                    Tok::Big(n) => Value::big(-n),
+                    Tok::Float(n) => Value::Float(-n),
+                    _ => return Err(self.expected("a pattern (name, `_`, literal or `[...]`)")),
+                };
+                self.next();
+                let end = self.next().span;
+                Ok(Pattern::Lit(v, sp.to(end)))
+            }
+            _ => Err(self.expected("a pattern (name, `_`, literal or `[...]`)")),
+        }
+    }
+
+    fn match_pattern_list(&mut self, open: Span, seen: &mut Vec<u32>) -> PResult<Pattern> {
+        let mut ps = Vec::new();
+        while *self.peek() != Tok::RBracket {
+            ps.push(self.match_pattern(seen)?);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        let close = self.expect_closer(Tok::RBracket, open, "[", "]", true)?;
+        Ok(Pattern::List(ps, open.to(close)))
     }
 
     /// The `{...}` block following a condition (or `else`).

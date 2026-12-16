@@ -160,6 +160,23 @@ impl Frame {
         }
     }
 
+    /// Matches `v` against a `match` arm's pattern, declaring its names in their arm slots.
+    pub(crate) fn matches(&mut self, p: &Pattern, v: &Value) -> bool {
+        match p {
+            Pattern::Name(_, var, _) => {
+                self.declare(var.0[0] as usize, v.clone());
+                true
+            }
+            Pattern::Wild(_) => true,
+            Pattern::Lit(x, _) => x == v,
+            // The first occurrence was just declared, so its value is in the slot.
+            Pattern::Same(_, var, _) => self.slots[var.0[0] as usize].as_ref() == Some(v),
+            Pattern::List(ps, _) => v.as_list().is_some_and(|l| {
+                l.len() == ps.len() && ps.iter().zip(l.iter()).all(|(p, x)| self.matches(p, x))
+            }),
+        }
+    }
+
     fn var_mut<const CELLS: bool>(&mut self, i: usize) -> Option<VarMut<'_>> {
         match &mut self.slots[i] {
             Some(v) => Some(VarMut::Plain(v)),
@@ -454,6 +471,9 @@ impl Interp {
                 Ok(())
             }
             Pattern::Wild(_) => Ok(()),
+            Pattern::Lit(..) | Pattern::Same(..) => {
+                unreachable!("refutable patterns only appear in match arms")
+            }
             Pattern::List(ps, span) => match v.as_list() {
                 Some(l) if l.len() == ps.len() => {
                     for (p, x) in ps.iter().zip(l.iter()) {
@@ -922,6 +942,14 @@ pub(crate) fn truth(v: &Value, span: Span) -> Result<bool, Flow> {
             .hint("call the function (`f(x)`), or check for a `.` lambda nested by mistake")
             .into()
     })
+}
+
+/// No arm of a `match` matched `v`, the value of the expression at `span`.
+pub(crate) fn no_arm(v: &Value, span: Span) -> Flow {
+    Diag::new("no match arm matches the value", span)
+        .primary_text(format!("is {}", v.preview()))
+        .hint("add a final `_:` arm for the other values")
+        .into()
 }
 
 /// Names how the builtin `via` calls its callback, from the function parameter of its `sig`

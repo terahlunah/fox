@@ -28,6 +28,7 @@ pub enum Tok {
     Input,
     If,
     Else,
+    Match,
     While,
     For,
     In,
@@ -109,6 +110,7 @@ impl Tok {
             Tok::Input => sym("$$"),
             Tok::If => sym("if"),
             Tok::Else => sym("else"),
+            Tok::Match => sym("match"),
             Tok::While => sym("while"),
             Tok::For => sym("for"),
             Tok::In => sym("in"),
@@ -203,6 +205,7 @@ fn keyword(s: &str) -> Option<Tok> {
     Some(match s {
         "if" => Tok::If,
         "else" => Tok::Else,
+        "match" => Tok::Match,
         "while" => Tok::While,
         "for" => Tok::For,
         "in" => Tok::In,

@@ -69,7 +69,7 @@ Exit code is 0 for Passed and Partial, 1 for Failed, 2 for usage errors. Colors 
 - Comments: `#` to end of line.
 - Statements are separated by newlines or `;`. A newline does not end a statement inside `()`, `[]`, after a binary operator, or before a line starting with `.` (so chains can span lines).
 - Identifiers: `[a-zA-Z_][a-zA-Z0-9_]*`. `_` alone is the wildcard pattern.
-- Keywords: `if else while for in break continue ret and or not true false nil`.
+- Keywords: `if else match while for in break continue ret and or not true false nil`.
 - Numbers: `42`, `0x1f`, `0b101`, `1.5`; integer literals may exceed 64 bits. A float needs a leading digit (`0.5`, not `.5`): a leading `.` starts a lambda.
 - Strings: `"..."` only. Escapes: `\n \r \t \\ \" \{`. Interpolation: `"x={x+1}"`. A character is a string of length 1.
 - `$$` is the input. `$`, `$1`, `$2`, … are implicit lambda parameters.
@@ -165,7 +165,7 @@ From lowest to highest precedence:
 
 ## Statements
 
-- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print` and `@`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, loop, `break`, `continue` or `ret` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
+- **Expression**: a value is computed and discarded; nothing prints implicitly (see `print` and `@`). At the top level, an expression statement that is not a call (`f(x)`, `x.f`, `x.f(y)`), assignment, `if`, `match`, loop, `break`, `continue` or `ret` is an error ("this value is unused"). *Why: it catches a forgotten `print`.*
 - **Print**: `@ e` prints the value of `e` exactly like `print(e)`. Printing a function (`@ count`, `f.print`) is an error, `dbg` and `@@` excepted. *Why: it is almost always a misspelled variable that names a builtin, or a missing call.* It is a statement valid anywhere a statement is, its value is `nil`, and it never counts as an unused value. Nothing after the `@` is an error. The expression may be an assignment, which is performed and shows the value stored: `@ x = e` and `@ [a, b] = e` show `e`, `@ x += 1` the new value of `x`, `@ d[k] += 1` the new value at `d[k]`. A line starting with `@` does not continue the previous statement (only a leading `.` does). *Why: while building a pipeline, mark the line as output at its start (`@ $$.nums.freq`) instead of moving a trailing `.print` around.*
 - **Dbg**: `@@ e` writes what `dbg(e)` writes (`[line N] e` as a literal, to stderr; N is the line of the `@@`), with the same placement rules as `@`: a statement valid anywhere, value `nil`, never an unused value, nothing after it is an error. Being stderr-only, `fox expect` shows it above the result like any `dbg`. *Why: the `@` habit for debugging, marked at the start of the line.*
 - **Check**: `? e` asserts that `e` is truthy (normal truthiness rules; a function is the usual error). It is a statement valid anywhere a statement is, its value is `nil`, and nothing after the `?` is an error (an assignment is not accepted). Passing prints nothing. Failing is not fatal and is not an error: a compact report goes to stderr and the script continues; at the end the exit code is 1. The report is `✗ check  path:line:col` (the expression's start, magenta when color is on), the statement's source (`? e`, on one line), then the values behind it, indented and `=`-aligned: for a comparison (`== != < <= > >= in`, `not in`) one line `<operand source> = <value>` per operand (each evaluated once); otherwise `<e source> = <value>`. Values are the truncated preview errors use; a line whose source is its own value (a literal) is left out.
@@ -180,12 +180,22 @@ From lowest to highest precedence:
 - **Assignment**: `x = e` binds or rebinds `x`. The left side may be a pattern (`[a, b] = e`, `[_, x] = e`) or an index target (`d[k] = e`, `g[y][x] = e`). Compound forms: `+= -= *= /= //= %= **= |= &= ^= <<= >>=`. `d[k] += 1` reads the default of a defaulted dict. A builtin's name cannot be bound by an assignment, a parameter or a `for` pattern (`min = 1`, `{len: len}`, `for sum in xs` are errors), so a name that reads as a builtin always is one. *Why: shadowing `min`, `sum` or `step` silently turns later calls into confusing errors; renaming is cheap.*
 - **`if c {...} else if c {...} else {...}`**: also an expression; a missing branch yields `nil`. `else` may start the line after the closing `}`.
 - **`while c {...}`**, **`for p in xs {...}`**: `p` is a pattern. Iterating a dict yields `[k, v]` pairs (`for [k, v] in d`).
+- **`match e { p: s ... }`**: also an expression. The arms are tried in order and the first whose pattern matches `e` runs; its value is the arm's. An arm is a pattern, `:` and one statement (`p: x += 1`, `p: continue`) or a block (`p: {...}`, here a block, not a lambda; `{}` is nil). Arms are separated by newlines or `;`. No matching arm is an error: end with `_:` to handle the rest. Match patterns add literals (numbers, `-n`, strings without interpolation, `true`, `false`, `nil`), which match an equal value (`==`), and repeated names: a name that appears twice must match equal values (`[a, a]` matches `[1, 1]`, not `[1, 2]`). A pattern's names are local to its arm and always bind: a name never compares with an existing variable. *Why: AoC input lines are instructions; `match line.words { ["cpy", a, b]: ... }` dispatches and destructures in one step.*
+
+  ```
+  match [c, shape[i]] {
+      ["?", _]: continue
+      [_, "?"]: shape[i] = c
+      [a, a]: {}
+      _: ret
+  }
+  ```
 - **`break`**, **`continue`**.
 - **`ret e`**: exits the innermost enclosing lambda with value `e`; bare `ret` (followed by a newline, `;` or `}`) returns `nil`. It works from inside `for`/`while` loops of that lambda, and a builtin that calls the lambda (`xs.map({...})`) just receives the value. Outside any lambda it is an error. *Why: a guard clause (`if bad {ret 0}`) replaces nesting the whole body in an `else`.*
 
 Each block `{...}` is a scope. Assigning a name that exists in an enclosing block of the same function (for an anonymous lambda, also of the functions it shares variables with, see Capture) rebinds it; otherwise a top-level variable of that name is written (see Globals); otherwise it creates a name local to the block. The loop pattern of `for` is local to the loop. A block's value is its last statement's value.
 
-Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length.
+Patterns: a name, `_`, or `[p1, p2, ...]` matching a list of exactly that length. `match` adds literals and repeated names.
 
 ## Functions
 

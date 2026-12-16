@@ -1,0 +1,11 @@
+op = "dec"
+match [op, 1] {
+    ["inc", n]: n
+}
+#== error
+# error: no match arm matches the value
+#  --> err_match_no_arm.fox:2:7
+#   |
+# 2 | match [op, 1] {
+#   |       ^^^^^^^ is ["dec", 1]
+#   = hint: add a final `_:` arm for the other values

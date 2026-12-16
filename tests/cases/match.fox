@@ -1,0 +1,33 @@
+# Arms are tried in order: literals compare with `==`, names bind, `_` matches anything.
+reg = [:0]
+run = {line: match line.words {
+    ["cpy", n, r]: reg[r] = n.num
+    ["inc", r]: reg[r] += 1
+    [op, _]: "unknown {op}"
+    _: ret "bad"
+}}
+["cpy 41 a", "inc a", "dec a", "nop"].map(run).print
+reg.print
+# Literal kinds: negative numbers, floats, bools and nil; a number never matches a bool.
+kind = {v: match v { -1: "minus one"; 1.5: "float"; true: "true"; nil: "nil"; 1: "one"; _: "other" }}
+[-1, 1.5, true, nil, 1.0, false].map(kind).print
+# A repeated name matches equal values only.
+same = {p: match p { [a, a]: "pair of {a}"; [a, [b, a]]: "nested {a}{b}"; _: "differ" }}
+[[2, 2], [2, 3], [1, [0, 1]]].map(same).print
+# An arm's `{...}` is a block (`{}` is nil); a statement arm may assign, `continue` or `ret`.
+for x in 0..5 {
+    match x % 3 {
+        0: continue
+        1: { y = x * 10; @ y }
+        _: {}
+    }
+}
+@ match "a" { "a": {} }
+#== output
+# [nil, nil, "unknown dec", "bad"]
+# ["a": 42]
+# ["minus one", "float", "true", "nil", "one", "other"]
+# ["pair of 2", "differ", "nested 10"]
+# 10
+# 40
+# nil

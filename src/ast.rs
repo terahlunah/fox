@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, ops::Range, rc::Rc};
 
 use num_bigint::BigInt;
 
-use crate::{compile::CodeCell, diag::Span};
+use crate::{compile::CodeCell, diag::Span, value::Value};
 
 /// An identifier interned by the parser: equal names share one `id`, which the evaluator uses as
 /// a variable slot. Ids below the builtin count are the builtins, in registry order.
@@ -185,12 +185,20 @@ pub enum Pattern {
     Name(Name, Var, Span),
     Wild(Span),
     List(Vec<Pattern>, Span),
+    /// A literal in a `match` arm: matches an equal value.
+    Lit(Value, Span),
+    /// A name repeated in a `match` arm: matches a value equal to its first binding.
+    Same(Name, Var, Span),
 }
 
 impl Pattern {
     pub fn span(&self) -> Span {
         match self {
-            Pattern::Name(_, _, s) | Pattern::Wild(s) | Pattern::List(_, s) => *s,
+            Pattern::Name(_, _, s)
+            | Pattern::Wild(s)
+            | Pattern::List(_, s)
+            | Pattern::Lit(_, s)
+            | Pattern::Same(_, _, s) => *s,
         }
     }
 }
@@ -198,7 +206,8 @@ impl Pattern {
 impl fmt::Display for Pattern {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Pattern::Name(n, ..) => write!(f, "{n}"),
+            Pattern::Name(n, ..) | Pattern::Same(n, ..) => write!(f, "{n}"),
+            Pattern::Lit(v, _) => f.write_str(&v.preview()),
             Pattern::Wild(_) => write!(f, "_"),
             Pattern::List(ps, _) => {
                 write!(f, "[")?;
@@ -212,6 +221,15 @@ impl fmt::Display for Pattern {
             }
         }
     }
+}
+
+/// A `match` arm: `pat: body`.
+#[derive(Debug)]
+pub struct Arm {
+    pub pat: Pattern,
+    pub body: Block,
+    /// The slots of the pattern's names, cleared after the arm is tried.
+    pub scope: Range<u32>,
 }
 
 #[derive(Debug)]
@@ -303,6 +321,10 @@ pub enum ExprKind {
         els: Option<Box<Expr>>,
     },
     Block(Block),
+    Match {
+        subject: Box<Expr>,
+        arms: Vec<Arm>,
+    },
     While {
         cond: Box<Expr>,
         body: Block,

@@ -38,7 +38,7 @@ The parser interns every identifier into a `Name { id, text }` (`ast::Interner`)
 `resolve.rs` annotates the tree in place; `compile.rs` lowers the annotated tree.
 
 - Each function (a lambda, or the script) has one `Frame` of `Option<Value>` slots, `None` meaning unassigned. A slot that an anonymous lambda may share (`FrameInfo::shared`) can instead hold its variable in `Frame::cells` (see Capture).
-- A scope (a lambda's root, a `for` pattern, a `{...}` block) owns a contiguous slot range for the names it declares directly: assignment targets, index-target names, parameters, captured names, loop patterns. `Block::scope` and `For::scope` are these ranges, cleared on every exit (including `break`, `continue`, `ret` and errors), so a re-entered block starts unassigned.
+- A scope (a lambda's root, a `for` pattern or `match` arm pattern, a `{...}` block) owns a contiguous slot range for the names it declares directly: assignment targets, index-target names, parameters, captured names, loop patterns. `Block::scope`, `For::scope` and `Arm::scope` are these ranges, cleared on every exit (including `break`, `continue`, `ret` and errors), so a re-entered block starts unassigned.
 - The script's outermost level is not a scope: its names are `Interp::globals` (a `Vec<Option<Value>>` indexed by id), which is how functions see top-level names at call time. Only the script's top-level blocks get slots (`Program::frame`).
 
 Scoping stays partly dynamic because a name may be assigned on some paths only. Every `Name`, pattern name and index target carries a `Var`: the slots of all scopes of its function that declare the name, innermost first. The rules, in `eval.rs`:

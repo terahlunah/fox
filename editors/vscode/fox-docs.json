@@ -87,6 +87,7 @@
   "notes": [
     {"kind": "Keywords", "token": "if", "doc": "`if c {...} else if c {...} else {...}`: also an expression; a missing branch yields `nil`.", "example": "x = 7; if x > 5 {\"big\"} else {\"small\"}  # \"big\""},
     {"kind": "Keywords", "token": "else", "doc": "`else {...}` or `else if c {...}`: the branch taken when the `if` condition is false.", "example": "if 1 > 2 {\"a\"} else if 2 > 1 {\"b\"} else {\"c\"}  # \"b\""},
+    {"kind": "Keywords", "token": "match", "doc": "`match e { p: s ... }`: runs the first arm whose pattern matches `e` (an error if none does; end with `_:`). An arm is one statement or a `{...}` block. Patterns add literals and repeated names (`[a, a]` matches equal values).", "example": "match [\"add\", 2, 2] {[\"add\", a, a]: \"double\"}  # \"double\""},
     {"kind": "Keywords", "token": "while", "doc": "`while c {...}`: repeats the block while `c` is true.", "example": "i = 0; while i < 3 {i += 1}; i  # 3"},
     {"kind": "Keywords", "token": "for", "doc": "`for p in xs {...}`: `p` is a pattern (`x`, `_` or `[a, b]`), local to the loop. A dict yields `[k, v]` pairs.", "example": "s = 0; for [a, b] in [[1, 2], [3, 4]] {s += a * b}; s  # 14"},
     {"kind": "Keywords", "token": "in", "doc": "The loop `for p in xs`, or the test `x in c`: element of a list, set or range; key of a dict (not a pair); substring of a str. `not in` negates the test.", "example": "\"b\" in \"abc\"  # true"},

@@ -62,6 +62,12 @@ pub const NOTES: &[Note] = &[
     ),
     n(
         K,
+        "match",
+        "`match e { p: s ... }`: runs the first arm whose pattern matches `e` (an error if none does; end with `_:`). An arm is one statement or a `{...}` block. Patterns add literals and repeated names (`[a, a]` matches equal values).",
+        "match [\"add\", 2, 2] {[\"add\", a, a]: \"double\"}  # \"double\"",
+    ),
+    n(
+        K,
         "while",
         "`while c {...}`: repeats the block while `c` is true.",
         "i = 0; while i < 3 {i += 1}; i  # 3",

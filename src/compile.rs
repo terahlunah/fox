@@ -14,7 +14,7 @@ use crate::{
     diag::Span,
     eval::{
         Flow, Frame, IndexAssign, Interp, R, binary_values, index_value, iter_items, make_closure,
-        negate_value, op_diag, range_value, truth,
+        negate_value, no_arm, op_diag, range_value, truth,
     },
     ops,
     value::{Dict, VSet, Value},
@@ -96,7 +96,7 @@ impl Compiler<'_> {
     fn plain_pattern(&self, p: &Pattern) -> bool {
         match p {
             Pattern::Name(_, var, _) => self.plain(var),
-            Pattern::Wild(_) => true,
+            Pattern::Wild(_) | Pattern::Lit(..) | Pattern::Same(..) => true,
             Pattern::List(ps, _) => ps.iter().all(|p| self.plain_pattern(p)),
         }
     }
@@ -258,6 +258,25 @@ impl Compiler<'_> {
                 })
             }
             ExprKind::Block(b) => self.block(b),
+            ExprKind::Match { subject, arms } => {
+                let (ss, subject) = (subject.span, self.expr(subject));
+                let arms: Vec<_> = arms
+                    .iter()
+                    .map(|a| (a.pat.clone(), a.scope.clone(), self.block(&a.body)))
+                    .collect();
+                Box::new(move |it, f| {
+                    let v = subject(it, f)?;
+                    for (pat, scope, body) in &arms {
+                        if f.matches(pat, &v) {
+                            let r = body(it, f);
+                            f.clear(scope);
+                            return r;
+                        }
+                        f.clear(scope);
+                    }
+                    Err(no_arm(&v, ss))
+                })
+            }
             ExprKind::While { cond, body } => {
                 let c = self.cond(cond, cond.span);
                 let body = self.block(body);

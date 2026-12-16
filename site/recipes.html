@@ -46,6 +46,7 @@
       <p class="lede">Small patterns that come back regularly, each a runnable script with a made-up input and its output. Copy and adapt.</p>
       <nav class="toc" aria-label="Recipes">
         <a href="#parse">Parse lines with scan</a>
+        <a href="#dispatch">Dispatch lines with scan</a>
         <a href="#grid_bfs">Shortest distance on a grid</a>
         <a href="#path">Path from distances</a>
         <a href="#regions">Connected regions</a>
@@ -57,6 +58,7 @@
         <a href="#guard">Guard clauses with ret</a>
         <a href="#counters">Counters</a>
         <a href="#dfs">Recursive DFS with a shared set</a>
+        <a href="#first_n">First n that works</a>
       </nav>
       <!-- recipe:parse -->
 <article class="recipe" id="parse">
@@ -72,6 +74,26 @@ move 10 from 2 to 1</code></pre>
 <div class="label">output</div><pre class="out"><code>[[3, 1, 2], [10, 2, 1]]
 13
 [[3, 1, 2], [10, 2, 1]]</code></pre>
+</div>
+</article>
+<!-- /recipe -->
+      <!-- recipe:dispatch -->
+<article class="recipe" id="dispatch">
+<h3>Dispatch lines with scan</h3>
+<p>Given a dict of patterns to functions, <code>scan</code> tries the patterns in order and calls the first that matches with its captures. Here each line becomes a function, and <code>fold</code> runs them in turn. A line that matches no pattern gives <code>nil</code>.</p>
+<div class="codebox"><div class="bar"><b>dispatch.fox</b></div>
+<pre data-fox><code>ops = $$.lines.scan([
+    &quot;add #&quot;: {n: {$ + n}},
+    &quot;sub #&quot;: {n: {$ - n}},
+    &quot;double&quot;: {{$ * 2}},
+    &quot;replace # with #&quot;: {a, b: {$.str.sub(a.str, b.str).num}},
+])
+@ ops.fold(0, {x, f: f(x)})</code></pre>
+<div class="label">input</div><pre class="out"><code>add 5
+double
+replace 0 with 7
+sub 3</code></pre>
+<div class="label">output</div><pre class="out"><code>14</code></pre>
 </div>
 </article>
 <!-- /recipe -->

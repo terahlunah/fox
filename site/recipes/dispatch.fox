@@ -1,0 +1,16 @@
+# Dispatch lines with scan
+# Given a dict of patterns to functions, `scan` tries the patterns in order and calls the first that matches with its captures. Here each line becomes a function, and `fold` runs them in turn. A line that matches no pattern gives `nil`.
+ops = $$.lines.scan([
+    "add #": {n: {$ + n}},
+    "sub #": {n: {$ - n}},
+    "double": {{$ * 2}},
+    "replace # with #": {a, b: {$.str.sub(a.str, b.str).num}},
+])
+@ ops.fold(0, {x, f: f(x)})
+#== input
+# add 5
+# double
+# replace 0 with 7
+# sub 3
+#== output
+# 14

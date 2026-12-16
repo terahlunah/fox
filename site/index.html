@@ -244,6 +244,7 @@ xs = [10, 20, 30, 40, 50]
       <article class="panel" id="tour-control">
         <h3>Control flow</h3>
         <p><code>if</code> is an expression. <code>??</code> replaces <code>nil</code>; <code>c ? a : b</code> picks a branch. Loops are <code>while</code> and <code>for p in xs</code>, with <code>break</code> and <code>continue</code>. <code>ret</code> leaves a lambda early.</p>
+        <p><code>match</code> runs the first arm whose pattern fits: literals compare, names bind, a repeated name needs equal values and <code>_</code> takes the rest.</p>
         <div class="snips">
 <!-- tour:control -->
 <div class="codebox"><div class="bar"><b>control.fox</b></div>
@@ -258,6 +259,26 @@ d = [&quot;a&quot;: 1]
 <div class="label">output</div><pre class="out"><code>[&quot;Buzz&quot;, 11, &quot;Fizz&quot;, 13, 14, &quot;FizzBuzz&quot;]
 0
 pos</code></pre>
+</div>
+<!-- /tour -->
+<!-- tour:match -->
+<div class="codebox"><div class="bar"><b>match.fox</b></div>
+<pre data-fox><code>pos = [0, 0]
+for line in $$.lines {
+    match line.words {
+        [&quot;up&quot;, n]: pos[1] -= n.num
+        [&quot;down&quot;, n]: pos[1] += n.num
+        [dir, n]: pos[0] += n.num * (dir == &quot;back&quot; ? -1 : 1)
+    }
+}
+@ pos
+@ match pos { [a, a]: &quot;diagonal&quot;; [_, 0]: &quot;level&quot;; _: &quot;off&quot; }</code></pre>
+<div class="label">input</div><pre class="out"><code>forward 5
+down 3
+back 3
+up 1</code></pre>
+<div class="label">output</div><pre class="out"><code>[2, 2]
+diagonal</code></pre>
 </div>
 <!-- /tour -->
         </div>

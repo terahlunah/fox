@@ -1,0 +1,18 @@
+pos = [0, 0]
+for line in $$.lines {
+    match line.words {
+        ["up", n]: pos[1] -= n.num
+        ["down", n]: pos[1] += n.num
+        [dir, n]: pos[0] += n.num * (dir == "back" ? -1 : 1)
+    }
+}
+@ pos
+@ match pos { [a, a]: "diagonal"; [_, 0]: "level"; _: "off" }
+#== input
+# forward 5
+# down 3
+# back 3
+# up 1
+#== output
+# [2, 2]
+# diagonal

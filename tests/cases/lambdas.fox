@@ -21,6 +21,7 @@
 [[1, 2], [3, 4]].map(.[1]).print
 [1, 2, 3].map(.*2).print
 ["a", "bbbbbbb"].map(.len > 3*2).print
+[{$ + 1}, {$ * 2}].map(.(3)).print
 # `$` inside a leading-dot lambda is the same parameter.
 [1, 2, 3].map(.*$).print
 [5, 3, 4].sort(.%3).print
@@ -57,6 +58,7 @@ fs = [{
 # [2, 4]
 # [2, 4, 6]
 # [false, true]
+# [4, 6]
 # [1, 4, 9]
 # [3, 4, 5]
 # [6, 24, 5]

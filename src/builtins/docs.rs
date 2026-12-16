@@ -293,7 +293,7 @@ pub const NOTES: &[Note] = &[
     n(
         S,
         ".expr",
-        "Leading-dot lambda: `.nums.sum` is `{$.nums.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`. It covers a postfix chain and at most one binary operator.",
+        "Leading-dot lambda: `.nums.sum` is `{$.nums.sum}`, `.*2` is `{$*2}`, `.+` is `{$1+$2}`, `.(x)` is `{$(x)}` (call each function of a list on `x`: `fs.map(.(x))`). It covers a postfix chain and at most one binary operator.",
         "[\"a\", \"bcd\"].map(.len * 2)  # [2, 6]",
     ),
     n(

@@ -27,8 +27,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "x, base?",
         arity: 2,
         lift: true,
-        sig: r#"num(x: str | num, base?: num) → num"#,
-        doc: r#"Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. With `base` (2 to 36), `x` must be a str of digits in that base (any case, optional leading `-`), parsed as an integer of any size."#,
+        sig: r#"num(x: str | num | bool, base?: num) → num"#,
+        doc: r#"Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through; `true` is 1 and `false` is 0. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. With `base` (2 to 36), `x` must be a str of digits in that base (any case, optional leading `-`), parsed as an integer of any size."#,
         example: r#""42".num  # 42"#,
         f: to_num,
     },
@@ -139,6 +139,7 @@ fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     }
     match &a[0] {
         Value::Int(_) | Value::Big(_) | Value::Float(_) => Ok(a[0].clone()),
+        Value::Bool(b) => Ok(Value::Int(i64::from(*b))),
         Value::Str(s) => parse_num(s).ok_or_else(|| {
             let d = c.arg_diag(0, "a string holding exactly one number", &a[0]);
             match scan_ints(s).len() {
@@ -152,7 +153,7 @@ fn to_num(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
             }
             .into()
         }),
-        v => Err(c.arg_err(0, "a num or a str", v)),
+        v => Err(c.arg_err(0, "a num, a str or a bool", v)),
     }
 }
 

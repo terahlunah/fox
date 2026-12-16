@@ -348,7 +348,7 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 - `str(x: any, base?: num) → str`: Converts to a str as `print` shows it (strings raw, other values as literals). With `base` (2 to 36), `x` must be an integer and is written in that base with lowercase digits and a `-` for negatives.
   Example: `[1, "a"].str  # "[1, \"a\"]"`
-- `num(x: str | num, base?: num) → num`: Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. With `base` (2 to 36), `x` must be a str of digits in that base (any case, optional leading `-`), parsed as an integer of any size. Maps over lists.
+- `num(x: str | num | bool, base?: num) → num`: Parses a whole str (surrounding whitespace ignored) as an integer or float; a num passes through; `true` is 1 and `false` is 0. A str that is not exactly one number is an error: `nums` extracts the numbers of a text. With `base` (2 to 36), `x` must be a str of digits in that base (any case, optional leading `-`), parsed as an integer of any size. Maps over lists.
   Example: `"42".num  # 42`
 - `float(x: str | num) → num`: Converts to a float (parsing a str); a value beyond the float range is an error.
   Example: `"3".float  # 3.0`

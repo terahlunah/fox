@@ -22,10 +22,10 @@ build:
 test:
     cargo test
 
-# Time the bench/ workloads: `just bench [-Filter name] [-Runs n] [-Save]` (-Save sets the baseline).
+# Time the bench/ workloads: `just bench [filter] [--runs n] [--save]` (--save sets the baseline).
 bench *args:
     cargo build --profile profiling -q
-    {{ if os() == "windows" { "powershell" } else { "pwsh" } }} -NoProfile -ExecutionPolicy Bypass -File bench/run.ps1 {{args}}
+    {{python}} bench/run.py {{args}}
 
 # Install the fox CLI into ~/.cargo/bin.
 install:

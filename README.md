@@ -58,8 +58,8 @@ The repository pins nightly (`rust-toolchain.toml`) because formatting uses nigh
 | `just bless` | Rewrite golden expectations and the snippets embedded in the site; review with `git diff`. |
 | `just docs` | Regenerate the builtin docs (spec section, `fox-docs.json`, site reference list, `llms*.txt`). |
 | `just wasm` | Build the interpreter as WebAssembly for the playground (`site/fox.wasm`). |
-| `just site` | Regenerate the docs, build the playground's interpreter and serve the site at `http://localhost:8000`. |
-| `just bench` | Time the workloads in `bench/*.fox`. |
+| `just site` | Regenerate the docs, build the playground's interpreter and serve the site at `http://localhost:8000` (needs Python 3). |
+| `just bench` | Time the workloads in `bench/*.fox` (needs Python 3). |
 
 ### Golden tests
 
@@ -83,7 +83,7 @@ Lines in a block start with `# ` (or `#` when empty). The tour (`site/tour/*.fox
 
 ### Benchmarks
 
-`just bench` builds with the `profiling` profile (release with symbols) and prints the best and median time per script. Options: `-Save` records a baseline that later runs compare against, `-Filter name` runs a subset, `-Runs n` sets the repetitions. For hotspots, profile `target/profiling/fox.exe` with a sampling profiler such as [samply](https://github.com/mstange/samply) (on Windows it needs admin and the Windows Performance Toolkit).
+`just bench` builds with the `profiling` profile (release with symbols) and prints the best and median time per script. Options: `--save` records a baseline that later runs compare against, a name filter (`just bench dicts`) runs a subset, `--runs n` sets the repetitions. For hotspots, profile `target/profiling/fox` (`fox.exe` on Windows) with a sampling profiler such as [samply](https://github.com/mstange/samply) (on Windows it needs admin and the Windows Performance Toolkit).
 
 ### Website
 

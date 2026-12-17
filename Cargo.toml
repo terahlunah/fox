@@ -2,7 +2,7 @@
 name = "fox"
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 publish = false
 
 # The WebAssembly build of the interpreter for the website's playground (`just wasm`); empty on

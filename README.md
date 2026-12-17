@@ -24,7 +24,7 @@ s.take(3).sum.print
 
 ## Install
 
-Requires Rust 1.85 or later.
+Requires Rust 1.95 or later.
 
 ```
 cargo install --git https://github.com/terahlunah/fox   # without cloning

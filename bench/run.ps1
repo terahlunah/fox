@@ -4,7 +4,7 @@ param([string]$Filter = "", [int]$Runs = 5, [switch]$Save)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
-$exe = Join-Path $root "target/profiling/fox.exe"
+$exe = Join-Path $root ("target/profiling/fox" + $(if ($env:OS -eq "Windows_NT") { ".exe" } else { "" }))
 $baseFile = Join-Path $root "target/bench-baseline.csv"
 $base = @{}
 if (Test-Path $baseFile) {

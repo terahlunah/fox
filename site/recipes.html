@@ -174,14 +174,14 @@ for c in pts {
       <!-- recipe:dijkstra -->
 <article class="panel" id="dijkstra">
 <h3>Weighted shortest path</h3>
-<p>Build an adjacency dict with a defaulted dict <code>[:[]]</code>, then <code>dijkstra</code> from a start node. <code>next</code> returns <code>[node, cost]</code> pairs.</p>
+<p>Build an adjacency dict with a defaulted dict <code>[:[]]</code>, then pass it to <code>dijkstra</code> as <code>next</code>: it maps each node to its <code>[node, cost]</code> pairs.</p>
 <div class="codebox"><div class="bar"><b>dijkstra.fox</b></div>
 <pre data-fox><code>adj = [:[]]
 for [a, b, w] in $$.lines.scan(&quot;_-_: _&quot;) {
     adj[a] |= [[b, w]]
     adj[b] |= [[a, w]]
 }
-d = dijkstra(&quot;a&quot;, {adj[$]})
+d = dijkstra(&quot;a&quot;, adj)
 @ d
 @ d[&quot;d&quot;]</code></pre>
 <div class="label">input</div><pre class="out"><code>a-b: 4

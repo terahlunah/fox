@@ -1,6 +1,6 @@
 bfs(1, 5).print
 #== error
-# error: `bfs` expects a function, found num
+# error: `bfs` expects a function or dict, found num
 #  --> err_graph_arg.fox:1:8
 #   |
 # 1 | bfs(1, 5).print

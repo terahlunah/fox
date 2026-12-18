@@ -1,6 +1,7 @@
 # bfs: distance in steps, in discovery order with the start first; unreachable nodes are absent.
-adj = [1: [2, 3], 2: [4], 3: [4, 1], 4: [4], 5: [1]]
-d = bfs(1, {n: adj[n]})
+# `next` may be a dict of neighbors; a node it lacks (4) has none.
+adj = [1: [2, 3], 2: [4], 3: [4, 1], 5: [1]]
+d = bfs(1, adj)
 d.print
 [d[4], d.get(5), 1 in d, 5 in d].print
 # `next` may return any iterable, and nodes may be any value (here a string).
@@ -21,6 +22,9 @@ fill = bfs([0, 0], {p: p.ortho.filter({q: g.get(q) == "."})})
 fill.keys.take(5).print
 # Distances are minimal even with several routes.
 bfs(0, {n: [n + 1, n + 2, n + 3].filter(.<= 7)}).vals.print
+# A set start holds several sources at 0: distances are to the nearest; an empty set reaches nothing.
+bfs(&[0, 6], {n: [n - 1, n + 1].filter({m: 0 <= m and m <= 6})}).print
+bfs(&[], {n: [n + 1]}).print
 #== input
 # ..#..
 # .#...
@@ -38,3 +42,5 @@ bfs(0, {n: [n + 1, n + 2, n + 3].filter(.<= 7)}).vals.print
 # [12, 8, 8, false, false]
 # [[0, 0], [1, 0], [0, 1], [0, 2], [1, 2]]
 # [0, 1, 1, 1, 2, 2, 2, 3]
+# [0: 0, 6: 0, 1: 1, 5: 1, 2: 2, 4: 2, 3: 3]
+# [:]

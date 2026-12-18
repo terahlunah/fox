@@ -445,9 +445,9 @@ The list below is generated from the registry in `src/builtins` (`just docs`), w
 
 ### Graphs
 
-- `bfs(start: any, next: node → iter) → dict[any, num]`: Breadth-first search. `next(node)` returns an iterable of neighbors. Gives a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0).
+- `bfs(start: any | set, next: dict | node → iter) → dict[any, num]`: Breadth-first search. `next(node)` returns an iterable of neighbors. Gives a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0). A set `start` holds several sources, all at 0, so distances are to the nearest one. A dict `next` maps nodes to their neighbors; a node it lacks has none (or the dict's default).
   Example: `bfs(0, {n: n < 3 ? [n+1] : []})  # [0: 0, 1: 1, 2: 2, 3: 3]`
-- `dijkstra(start: any, next: node → iter[[any, num]]) → dict[any, num]`: Shortest paths. `next(node)` returns an iterable of `[node, cost]` pairs with costs of at least 0. Gives a dict from every reachable node to its minimal cost, in settling order; unreachable nodes are absent.
+- `dijkstra(start: any | set, next: dict | node → iter[[any, num]]) → dict[any, num]`: Shortest paths. `next(node)` returns an iterable of `[node, cost]` pairs with costs of at least 0. Gives a dict from every reachable node to its minimal cost, in settling order; unreachable nodes are absent. A set `start` holds several sources, all at cost 0. A dict `next` maps nodes to their pairs, as for `bfs`.
   Example: `dijkstra(0, {n: n < 2 ? [[n+1, 2]] : []})  # [0: 0, 1: 2, 2: 4]`
 
 ### Output and memo

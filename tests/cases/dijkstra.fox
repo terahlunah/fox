@@ -1,6 +1,7 @@
 # Minimal total cost, keyed in the order nodes are settled; unreachable nodes are absent.
-edges = ["a": [["b", 7], ["c", 2]], "c": [["b", 3], ["d", 8]], "b": [["d", 1]], "d": [], "e": [["a", 1]]]
-d = dijkstra("a", {n: edges[n]})
+# `next` may be a dict of pairs; a node it lacks ("d") has no edges.
+edges = ["a": [["b", 7], ["c", 2]], "c": [["b", 3], ["d", 8]], "b": [["d", 1]], "e": [["a", 1]]]
+d = dijkstra("a", edges)
 d.print
 [d["b"], d.get("e"), d.keys].print
 # Ties keep the order they were found in.
@@ -31,6 +32,8 @@ cost = dijkstra([0, 0], {p: p.ortho.filter({q: q in g}).map({q: [q, num(g[q])]})
 cost.keys.take(4).print
 # Large costs stay exact.
 dijkstra(0, {n: n < 2 ? [[n + 1, 9223372036854775807]] : []}).vals.print
+# A set start holds several sources at cost 0, each node priced from its cheapest one.
+dijkstra(&["b", "c"], edges).print
 #== input
 # 119
 # 191
@@ -49,3 +52,4 @@ dijkstra(0, {n: n < 2 ? [[n + 1, 9223372036854775807]] : []}).vals.print
 # [4, 10, 9, 10]
 # [[0, 0], [1, 0], [0, 1], [0, 2]]
 # [0, 9223372036854775807, 18446744073709551614]
+# ["b": 0, "c": 0, "d": 1]

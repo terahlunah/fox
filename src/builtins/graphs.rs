@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use super::{Builtin, Ctx, func_arg};
+use super::{Builtin, Ctx};
 use crate::{
     ast::BinOp,
     diag::Diag,
@@ -21,8 +21,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "start, next",
         arity: 2,
         lift: false,
-        sig: r#"bfs(start: any, next: node → iter) → dict[any, num]"#,
-        doc: r#"Breadth-first search. `next(node)` returns an iterable of neighbors. Gives a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0)."#,
+        sig: r#"bfs(start: any | set, next: dict | node → iter) → dict[any, num]"#,
+        doc: r#"Breadth-first search. `next(node)` returns an iterable of neighbors. Gives a dict from every reachable node to its distance in steps, in discovery order (`start` first, at 0). A set `start` holds several sources, all at 0, so distances are to the nearest one. A dict `next` maps nodes to their neighbors; a node it lacks has none (or the dict's default)."#,
         example: r#"bfs(0, {n: n < 3 ? [n+1] : []})  # [0: 0, 1: 1, 2: 2, 3: 3]"#,
         f: bfs,
     },
@@ -31,8 +31,8 @@ pub const BUILTINS: &[Builtin] = &[
         params: "start, next",
         arity: 2,
         lift: false,
-        sig: r#"dijkstra(start: any, next: node → iter[[any, num]]) → dict[any, num]"#,
-        doc: r#"Shortest paths. `next(node)` returns an iterable of `[node, cost]` pairs with costs of at least 0. Gives a dict from every reachable node to its minimal cost, in settling order; unreachable nodes are absent."#,
+        sig: r#"dijkstra(start: any | set, next: dict | node → iter[[any, num]]) → dict[any, num]"#,
+        doc: r#"Shortest paths. `next(node)` returns an iterable of `[node, cost]` pairs with costs of at least 0. Gives a dict from every reachable node to its minimal cost, in settling order; unreachable nodes are absent. A set `start` holds several sources, all at cost 0. A dict `next` maps nodes to their pairs, as for `bfs`."#,
         example: r#"dijkstra(0, {n: n < 2 ? [[n+1, 2]] : []})  # [0: 0, 1: 2, 2: 4]"#,
         f: dijkstra,
     },
@@ -71,15 +71,55 @@ fn neighbors(
     })
 }
 
+/// The `next` argument: a function, or a dict of adjacency lists read as `{d[$]}`.
+enum Next<'a> {
+    Func(&'a Value),
+    Dict(&'a Dict),
+}
+
+impl<'a> Next<'a> {
+    fn arg(c: &Ctx, a: &'a [Value]) -> Result<Self, Flow> {
+        match &a[1] {
+            f @ Value::Func(_) => Ok(Next::Func(f)),
+            Value::Dict(d) => Ok(Next::Dict(d)),
+            v => Err(c.arg_err(1, "a function or dict", v)),
+        }
+    }
+
+    /// A node missing from a dict has no neighbors (or the dict's default), so sinks need no entry.
+    fn call(&self, it: &mut Interp, c: &Ctx, node: &Value) -> R {
+        match self {
+            Next::Func(f) => it.call_cb(f, vec![node.clone()], c),
+            Next::Dict(d) => Ok(d
+                .map
+                .get(node)
+                .or(d.default.as_ref())
+                .cloned()
+                .unwrap_or_else(|| Value::list(vec![]))),
+        }
+    }
+}
+
+/// The source nodes: a set's elements, or `start` itself. A set is never a single node, since
+/// nodes that are lists (points, `[pos, dir]` states) are the common case.
+fn sources(start: &Value) -> Vec<Value> {
+    match start {
+        Value::Set(s) => s.iter().cloned().collect(),
+        _ => vec![start.clone()],
+    }
+}
+
 /// Distance in steps from `start` to every reachable node, in discovery order.
 fn bfs(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let next = func_arg(c, &a, 1)?;
+    let next = Next::arg(c, &a)?;
     let mut dist: VMap<Value> = Default::default();
     let mut queue = VecDeque::new();
-    dist.insert(a[0].clone(), Value::Int(0));
-    queue.push_back((a[0].clone(), 0i64));
+    for s in sources(&a[0]) {
+        dist.insert(s.clone(), Value::Int(0));
+        queue.push_back((s, 0i64));
+    }
     while let Some((node, d)) = queue.pop_front() {
-        let r = it.call_cb(next, vec![node.clone()], c)?;
+        let r = next.call(it, c, &node)?;
         let ns = neighbors(
             c,
             &node,
@@ -130,24 +170,27 @@ impl Ord for Entry {
 
 /// Minimal total cost from `start` to every reachable node, in the order they are settled.
 fn dijkstra(it: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
-    let next = func_arg(c, &a, 1)?;
+    let next = Next::arg(c, &a)?;
     let mut settled: VMap<Value> = Default::default();
     let mut best: VMap<Value> = Default::default();
     let mut heap = BinaryHeap::new();
     let mut seq = 0u64;
-    best.insert(a[0].clone(), Value::Int(0));
-    heap.push(Reverse(Entry {
-        cost: Value::Int(0),
-        seq,
-        node: a[0].clone(),
-    }));
+    for s in sources(&a[0]) {
+        best.insert(s.clone(), Value::Int(0));
+        seq += 1;
+        heap.push(Reverse(Entry {
+            cost: Value::Int(0),
+            seq,
+            node: s,
+        }));
+    }
     while let Some(Reverse(Entry { cost, node, .. })) = heap.pop() {
         // A cheaper entry for this node was settled earlier; this one is stale.
         if settled.contains_key(&node) {
             continue;
         }
         settled.insert(node.clone(), cost.clone());
-        let r = it.call_cb(next, vec![node.clone()], c)?;
+        let r = next.call(it, c, &node)?;
         let pairs = neighbors(
             c,
             &node,

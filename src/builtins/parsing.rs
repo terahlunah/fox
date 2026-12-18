@@ -76,7 +76,7 @@ pub const BUILTINS: &[Builtin] = &[
         arity: 2,
         lift: true,
         sig: r#"scan(s: str, pattern: str | dict[str, fn]) → any"#,
-        doc: r#"Matches all of `s` against `pattern`, where each `_` or `#` is a hole and the text between holes must match exactly. `_` captures anything, as a num if it is an integer literal (`-5`, `007`) and a str otherwise; `#` captures only an integer literal, as a num. Returns the captures as a list, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. `__` and `##` stand for a literal `_` and `#`. Two adjacent holes are an error. With a dict of patterns to functions, the patterns are tried in order and the first that matches calls its function with the captures as arguments: the result is its value, or `nil` if no pattern matches."#,
+        doc: r#"Matches all of `s` against `pattern`, where each `_` or `#` is a hole and the text between holes must match exactly. `_` captures anything, as a num if it is an integer literal (`-5`, `+5`, `007`) and a str otherwise; `#` captures only an integer literal, as a num. Returns the captures as a list, or `nil` if `s` does not match. A hole takes at least one character, as few as possible; a final hole takes the rest. `__` and `##` stand for a literal `_` and `#`. Two adjacent holes are an error. With a dict of patterns to functions, the patterns are tried in order and the first that matches calls its function with the captures as arguments: the result is its value, or `nil` if no pattern matches."#,
         example: r#""move 3 from 1 to 2".scan("move # from _ to _")  # [3, 1, 2]"#,
         f: scan,
     },
@@ -279,8 +279,9 @@ fn scan_from<'a>(s: &'a str, lits: &[String], holes: &[bool], caps: &mut Vec<&'a
     false
 }
 
+/// Digits with an optional sign; `+` appears in AoC inputs as in `+3` offsets.
 fn is_int(text: &str) -> bool {
-    let digits = text.strip_prefix('-').unwrap_or(text);
+    let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
     !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
 }
 

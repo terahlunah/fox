@@ -20,7 +20,7 @@ $$.lines.map(.words.len).print
 $$.lines.scan("_ _").print
 ["add 1", "mul x"].map({l: l.scan("add _") ?? l.scan("mul _")}).print
 # A `#` hole captures only an integer literal; `__` and `##` are a literal `_` and `#`.
-["[9]", "[*9]", "[-12]", "[1.5]"].scan("[#]").print
+["[9]", "[*9]", "[-12]", "[+12]", "[+-1]", "[1.5]"].scan("[#]").print
 ["12,3".scan("#,#"), "#7 a_b".scan("##_ a___")].print
 # With a dict, the first matching pattern in order calls its function with the captures; nil if none matches.
 ["on 1,2", "on x,2", "off 3", "?"].scan(["on #,#": {a, b: a + b}, "on _,#": {a, b: a | b.str}, "off _": {$ * 2}, "?": {"none"}]).print
@@ -49,7 +49,7 @@ $$.lines.scan("_ _").print
 # [["a", "b-c"], [1, 2], ["a"], nil, ["bc"], nil, [], nil, ["ü", "é"]]
 # [[10, 20], [-3, "x7"], nil, nil, nil, nil, nil]
 # [[1], ["x"]]
-# [[9], nil, [-12], nil]
+# [[9], nil, [-12], [12], nil, nil]
 # [[12, 3], [7, "b"]]
 # [3, "x2", 6, "none"]
 # nil

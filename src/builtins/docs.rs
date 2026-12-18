@@ -936,16 +936,14 @@ mod tests {
     }
 
     #[test]
-    fn llms_files_are_current() {
+    fn llms_txt_is_current() {
         check_generated("site/llms.txt", &llms_txt());
-        check_generated(
-            "site/llms-full.txt",
-            &llms_full(&read_lf("docs/spec.md"), read_lf),
-        );
     }
 
+    /// One test for both: `llms-full.txt` embeds the spec, so building it from the regenerated
+    /// spec, not the file a parallel test may be rewriting, lets one `just docs` run suffice.
     #[test]
-    fn spec_builtins_section_is_current() {
+    fn spec_and_llms_full_are_current() {
         let spec = read_lf("docs/spec.md");
         let (b, e) = (
             spec.find(BEGIN).expect("begin marker in spec"),
@@ -953,5 +951,6 @@ mod tests {
         );
         let want = format!("{}{}{}", &spec[..b], markdown(), &spec[e + END.len()..]);
         check_generated("docs/spec.md", &want);
+        check_generated("site/llms-full.txt", &llms_full(&want, read_lf));
     }
 }

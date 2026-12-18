@@ -836,7 +836,7 @@ fn windows(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
 fn chunks(_: &mut Interp, c: &Ctx, a: Vec<Value>) -> R {
     let n = size_arg(c, &a)?;
     let mut xs: Vec<Value> = finite_arg(c, &a, 0)?.collect();
-    if c.argc == 3 && xs.len() % n != 0 {
+    if c.argc == 3 && !xs.len().is_multiple_of(n) {
         let len = xs.len().next_multiple_of(n);
         xs.resize(len, a[2].clone());
     }
